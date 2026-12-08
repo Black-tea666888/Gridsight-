@@ -21,5 +21,5 @@ jobs:
       - run: node tests/fixtures.mjs
       - run: |
           node tests/serve.mjs 8765 &
-          sleep 1
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
           python tests/e2e.py
