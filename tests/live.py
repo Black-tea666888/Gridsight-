@@ -6,13 +6,13 @@ import json, os, sys
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
-CASES = [("optical", "Bhadla optical"), ("radar", "Bhadla radar")]
+CASES = [("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3), ("radar", "Topaz control radar", 3)]
 
 
-def run_case(page, source, label):
+def run_case(page, source, label, preset):
     page.goto(BASE + "/index.html")
     page.wait_for_selector("#preset option:nth-child(2)", state="attached")
-    page.select_option("#preset", "0")
+    page.select_option("#preset", str(preset))
     page.select_option("#source", source)
     page.evaluate("window.__gridsight.state.result = null")
     page.click("#runBtn")
@@ -25,24 +25,9 @@ def run_case(page, source, label):
         const out = {}; for (const k of ['before', 'after']) { const b = r[k + 'Bands']; out[k] = Object.fromEntries(['blue', 'red', 'nir', 'swir', 'vv', 'vh'].filter((x) => b[x]).map((x) => [x, m(b[x])])); out[k].baseline = r[k].baseline; }
         return out; }""")
     print(f"::notice title={label} bands::{json.dumps(diag)}")
-    if source == "optical":
-        meta = page.evaluate("""async () => { const r = window.__gridsight.state.result; const out = {};
-            for (const k of ['before', 'after']) {
-              for (const col of ['sentinel-2-l2a', 'sentinel-2-c1-l2a']) {
-                const res = await fetch(`https://earth-search.aws.element84.com/v1/collections/${col}/items/${r[k].id}`);
-                if (!res.ok) { out[k + ' ' + col] = res.status; continue; }
-                const j = await res.json(); const p = j.properties;
-                out[k + ' ' + col] = { rb: j.assets.red['raster:bands'], keys: Object.keys(p).filter((x) => /offset|baseline|processing|harmon/i.test(x)).map((x) => x + '=' + p[x]) };
-              }
-            }
-            const c1 = await fetch('https://earth-search.aws.element84.com/v1/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collections: ['sentinel-2-c1-l2a'], bbox: r.bbox, datetime: '2017-01-20T00:00:00Z/2017-02-20T00:00:00Z', limit: 3 }) });
-            const cj = await c1.json(); out.c1_2017 = (cj.features || []).map((f) => [f.id, f.properties['s2:processing_baseline'], f.properties['eo:cloud_cover'], Object.keys(f.assets).slice(0, 14).join(' ')]);
-            return out; }""")
-        for k, v in meta.items():
-            print(f"::notice title=meta {k}::{json.dumps(v)[:900]}")
     r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
     s = r["stats"]
-    print(f"::notice title={label}::{r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
+    print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
     print(json.dumps(r, default=str)[:1500])
     return s["validPct"] > 10
 
@@ -56,9 +41,9 @@ def main():
         page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
         page.on("requestfailed", lambda r: logs.append(f"error: request failed {r.url[:200]} {r.failure}"))
         page.on("response", lambda r: r.status >= 400 and logs.append(f"error: HTTP {r.status} {r.url[:200]}"))
-        for source, label in CASES:
+        for source, label, preset in CASES:
             try:
-                ok = run_case(page, source, label) and ok
+                ok = run_case(page, source, label, preset) and ok
             except Exception as e:  # noqa: BLE001
                 print(f"::error title={label}::{type(e).__name__}: {e}")
                 ok = False
