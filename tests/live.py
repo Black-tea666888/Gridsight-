@@ -25,6 +25,21 @@ def run_case(page, source, label):
         const out = {}; for (const k of ['before', 'after']) { const b = r[k + 'Bands']; out[k] = Object.fromEntries(['blue', 'red', 'nir', 'swir', 'vv', 'vh'].filter((x) => b[x]).map((x) => [x, m(b[x])])); out[k].baseline = r[k].baseline; }
         return out; }""")
     print(f"::notice title={label} bands::{json.dumps(diag)}")
+    if source == "optical":
+        meta = page.evaluate("""async () => { const r = window.__gridsight.state.result; const out = {};
+            for (const k of ['before', 'after']) {
+              for (const col of ['sentinel-2-l2a', 'sentinel-2-c1-l2a']) {
+                const res = await fetch(`https://earth-search.aws.element84.com/v1/collections/${col}/items/${r[k].id}`);
+                if (!res.ok) { out[k + ' ' + col] = res.status; continue; }
+                const j = await res.json(); const p = j.properties;
+                out[k + ' ' + col] = { rb: j.assets.red['raster:bands'], keys: Object.keys(p).filter((x) => /offset|baseline|processing|harmon/i.test(x)).map((x) => x + '=' + p[x]) };
+              }
+            }
+            const c1 = await fetch('https://earth-search.aws.element84.com/v1/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collections: ['sentinel-2-c1-l2a'], bbox: r.bbox, datetime: '2017-01-20T00:00:00Z/2017-02-20T00:00:00Z', limit: 3 }) });
+            const cj = await c1.json(); out.c1_2017 = (cj.features || []).map((f) => [f.id, f.properties['s2:processing_baseline'], f.properties['eo:cloud_cover'], Object.keys(f.assets).slice(0, 14).join(' ')]);
+            return out; }""")
+        for k, v in meta.items():
+            print(f"::notice title=meta {k}::{json.dumps(v)[:900]}")
     r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
     s = r["stats"]
     print(f"::notice title={label}::{r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
