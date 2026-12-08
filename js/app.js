@@ -18,6 +18,16 @@ import { siteReportHtml } from './core/report.js';
 
   const stac = new StacClient();
   const reader = new RasterReader({ GeoTIFF: window.GeoTIFF, proj4: window.proj4 });
+  // Load a vendor script once, on demand.
+  const scripts = {};
+  const loadScript = (src) => scripts[src] || (scripts[src] = new Promise((res, rej) => {
+    const el = Object.assign(document.createElement('script'), { src, async: true });
+    el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error(`Failed to fetch ${src}`)); };
+    document.head.appendChild(el);
+  }));
+  const ensureGeoTIFF = async () => { if (!window.GeoTIFF) await loadScript('vendor/geotiff.js'); reader.GeoTIFF = window.GeoTIFF; };
+  // Warm it up when the browser is idle so the first analysis starts fast.
+  (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(() => ensureGeoTIFF().catch(() => {}));
   // Pixel comparison in a Web Worker; falls back to the main thread if workers are unavailable.
   const runJob = (() => {
     let worker = null, seq = 0;
@@ -308,6 +318,7 @@ import { siteReportHtml } from './core/report.js';
     state.abort = new AbortController();
     const steps = { search: 'stepSearch', read: 'stepRead', compare: 'stepCompare', done: 'stepDone' };
     try {
+      await ensureGeoTIFF();
       if (mode === 'radar') {
         return await pipeline.analyzeRadar({
           bbox, polygon, beforeDate, afterDate, windowDays: Math.min(windowDays, 30),
@@ -751,6 +762,7 @@ import { siteReportHtml } from './core/report.js';
     stopTimelapse(); state.seriesBbox = state.bbox.slice();
     const pts = [];
     try {
+      await ensureGeoTIFF();
       state.series = await pipeline.series({
         bbox: state.bbox, from: `${from}-01`, to: `${to}-01`, maxCloud: clampNum($('sCloud').value, 0, 100, 40),
         maxPoints: clampNum($('sPts').value, 3, 24, 12), signal: state.sAbort.signal, frames: true, mode: $('sSource').value,
@@ -852,11 +864,7 @@ import { siteReportHtml } from './core/report.js';
     if (!window.Chart) {
       if (!sr.length || renderSeries.loading) return;
       renderSeries.loading = true;
-      const s = document.createElement('script');
-      s.src = 'vendor/chart.umd.js';
-      s.onload = () => { renderSeries.loading = false; renderSeries(); };
-      s.onerror = () => { renderSeries.loading = false; };
-      document.head.appendChild(s);
+      loadScript('vendor/chart.umd.js').then(() => { renderSeries.loading = false; renderSeries(); }, () => { renderSeries.loading = false; });
       return;
     }
     state.chart = new Chart($('seriesChart'), {
