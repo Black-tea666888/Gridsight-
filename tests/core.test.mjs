@@ -437,3 +437,27 @@ test('optical pipeline skips scenes that are cloudy over the area', async () => 
   const allCloud = { ...readerFake, async readScene() { return bands(true); } };
   await assert.rejects(new Pipeline({ stac: stacFake, reader: allCloud }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' }), (e) => e.code === 'allCloud');
 });
+
+test('real desert-to-solar-park readings classify as built/panel, not vegetation gain', () => {
+  // Mean Sentinel-2 L2A reflectance measured at Bhadla Solar Park (2017 sand vs 2020 panels).
+  const sand = { red: 0.2401, nir: 0.3044, swir: 0.3609 };
+  const park = { red: 0.1153, nir: 0.1666, swir: 0.2449 };
+  const ix = (x) => ({ ...x, ndvi: an.nd(x.nir, x.red), ndbi: an.nd(x.swir, x.nir), ndwi: -0.3 });
+  assert.equal(an.classifyPixel(ix(sand), ix(park)), an.CLASSES.BUILT);
+  // a park pixel with gaps whose NDVI ratio rises sharply must still not count as vegetation gain
+  const gappy = { red: 0.08, nir: 0.15, swir: 0.2 };
+  assert.notEqual(an.classifyPixel(ix(sand), ix(gappy)), an.CLASSES.VEG_GAIN);
+  const b = { blue: Float32Array.of(0.0201), red: Float32Array.of(0.1153), nir: Float32Array.of(0.1666), swir: Float32Array.of(0.2449) };
+  assert.ok(an.isPV(b, 0));
+  const s = { blue: Float32Array.of(0.1177), red: Float32Array.of(0.2401), nir: Float32Array.of(0.3044), swir: Float32Array.of(0.3609) };
+  assert.ok(!an.isPV(s, 0));
+});
+
+test('withRetry retries transient errors only', async () => {
+  let n = 0;
+  assert.equal(await stac.withRetry(async () => { if (++n < 3) throw Object.assign(new Error('502'), { retryable: true }); return 'ok'; }, 3, 1), 'ok');
+  assert.equal(n, 3);
+  let m = 0;
+  await assert.rejects(stac.withRetry(async () => { m++; throw new Error('400'); }, 3, 1));
+  assert.equal(m, 1);
+});

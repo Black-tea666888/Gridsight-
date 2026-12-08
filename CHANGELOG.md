@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- Upgrade 14 (from a live check against real data): change rules no longer read sand→solar-panel darkening as "vegetation gain" or "other" — it now counts as new built/panel surface; vegetation classes require real vegetation; solar-panel rule retuned on real Bhadla readings; catalogue and token requests retry on transient 5xx/429 errors (fixes intermittent radar failures); example dates moved inside the Sentinel-2 L2A archive.
 - Upgrade 13: phone polish — tabs stay on one swipeable row, thumbnail captions show the date on its own line, and the page scrolls to the result when an analysis finishes.
 - Upgrade 12: the GeoTIFF reader (300 KB) loads in the background after the page appears instead of blocking it; GitHub Actions runs unit and browser tests on every push; dependency versions pinned.
 - Upgrade 11: automatically skips scenes that are cloudy over the area (catalogue cloud is per tile) and reports % clear over the area; clear error when both dates are cloud-covered; "Try again" and "Try radar" buttons on errors; network timeouts; offline notice.

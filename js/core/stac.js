@@ -126,6 +126,16 @@ export function timeoutSignal(ms) {
   return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
 }
 
+/** Retry transient failures (5xx, 429) with short backoff. */
+export async function withRetry(fn, tries = 3, delayMs = 800) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (!e.retryable || i >= tries - 1) throw e;
+      await new Promise((r) => setTimeout(r, delayMs * (i + 1)));
+    }
+  }
+}
+
 export class StacClient {
   constructor(fetchImpl = (...a) => fetch(...a)) {
     this.fetch = fetchImpl;
@@ -138,14 +148,16 @@ export class StacClient {
     for (const id of order) {
       const provider = PROVIDERS[id];
       try {
-        const res = await this.fetch(provider.searchUrl, {
-          signal: timeoutSignal(25000),
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildSearchBody(provider, bbox, datetime, maxCloud)),
+        const json = await withRetry(async () => {
+          const res = await this.fetch(provider.searchUrl, {
+            signal: timeoutSignal(25000),
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildSearchBody(provider, bbox, datetime, maxCloud)),
+          });
+          if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
+          return res.json();
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
         const items = rankItems(json.features || [], bbox, provider, targetDate);
         this.lastProvider = provider;
         return { provider, items };
@@ -160,9 +172,11 @@ export class StacClient {
     if (provider.sign !== 'sas') return href;
     const cached = this.tokens[provider.id];
     if (!cached || cached.expires < Date.now() + 60e3) {
-      const res = await this.fetch(provider.tokenUrl, { signal: timeoutSignal(15000) });
-      if (!res.ok) throw new Error(`Token HTTP ${res.status}`);
-      const j = await res.json();
+      const j = await withRetry(async () => {
+        const res = await this.fetch(provider.tokenUrl, { signal: timeoutSignal(15000) });
+        if (!res.ok) throw Object.assign(new Error(`Token HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
+        return res.json();
+      });
       this.tokens[provider.id] = { token: j.token, expires: Date.parse(j['msft:expiry'] || '') || Date.now() + 30 * 60e3 };
     }
     const tok = this.tokens[provider.id].token;

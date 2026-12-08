@@ -36,14 +36,14 @@
   <table>
     <tr><th>Class</th><th>Rule (medium sensitivity)</th></tr>
     <tr><td><span class="sw" style="background:rgb(69,123,157)"></span>Water change</td><td>|ΔNDWI| ≥ 0.20 and water present on either date</td></tr>
-    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>New built / panel surface</td><td>ΔNDBI ≥ 0.10 and ΔNDVI ≤ −0.075</td></tr>
-    <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>Vegetation loss</td><td>ΔNDVI ≤ −0.15</td></tr>
-    <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>Vegetation gain</td><td>ΔNDVI ≥ 0.15</td></tr>
+    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>New built / panel surface</td><td>ΔNDBI ≥ 0.10 and ΔNDVI ≤ −0.075; or a bare surface (NDVI &lt; 0.35 on both dates) getting darker by ≥ 0.05 on average (sand or soil → panels, asphalt, roofs)</td></tr>
+    <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>Vegetation loss</td><td>ΔNDVI ≤ −0.15, with NDVI ≥ 0.30 before</td></tr>
+    <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>Vegetation gain</td><td>ΔNDVI ≥ 0.15, with NDVI ≥ 0.35 after</td></tr>
     <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>Other change</td><td>Reflectance change magnitude ≥ 0.08 (red, NIR, SWIR)</td></tr>
   </table>
   <p>Low sensitivity multiplies all thresholds by 1.5; high multiplies them by 0.6.</p>
   <h2>Solar panels (beta)</h2>
-  <p>A pixel in the after image is flagged as a likely solar panel when it is dark and spectrally flat: mean of red, NIR and SWIR between 0.03 and 0.16, NDVI below 0.25, blue at least 85% of red, and SWIR at most 1.25 × NIR. Pixels that did not pass the same test in the before image are counted as new. This is an experimental rule: dark roofs, asphalt and wet soil can pass it, and bright or bifacial panels on light ground can be missed.</p>
+  <p>A pixel in the after image is flagged as a likely solar panel when it is dark and spectrally flat: mean of red, NIR and SWIR between 0.03 and 0.20, NDVI below 0.30, and SWIR at most 1.6 × NIR (tuned on Sentinel-2 readings over a desert solar park). Pixels that did not pass the same test in the before image are counted as new. This is an experimental rule: dark roofs, asphalt and wet soil can pass it, and bright or bifacial panels on light ground can be missed.</p>
   <h2>Radar mode (Sentinel-1)</h2>
   <p>Radar sees through cloud and works at night, so it helps where optical images are cloudy for months. GridSight reads terrain-corrected Sentinel-1 RTC backscatter (VV and VH) from Microsoft Planetary Computer, pairs two passes on the same relative orbit and direction, applies a 3 × 3 speckle filter, and flags pixels whose backscatter rose or fell by at least 3 dB (4 dB at low sensitivity, 2 dB at high). New metal structures and panel frames usually raise backscatter; removal, smooth surfaces and standing water lower it. Radar has no colour and is noisier than optical: treat small changes with caution.</p>
   <h2>Drawn polygons</h2>
@@ -72,14 +72,14 @@
   <table>
     <tr><th>類別</th><th>規則（中靈敏度）</th></tr>
     <tr><td><span class="sw" style="background:rgb(69,123,157)"></span>水體變化</td><td>|ΔNDWI| ≥ 0.20，且任一日期有水</td></tr>
-    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>新增建物／光電板</td><td>ΔNDBI ≥ 0.10 且 ΔNDVI ≤ −0.075</td></tr>
-    <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>植被減少</td><td>ΔNDVI ≤ −0.15</td></tr>
-    <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>植被增加</td><td>ΔNDVI ≥ 0.15</td></tr>
+    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>新增建物／光電板</td><td>ΔNDBI ≥ 0.10 且 ΔNDVI ≤ −0.075；或裸露地表（兩期 NDVI 都低於 0.35）平均變暗至少 0.05（沙地或土壤 → 光電板、柏油、屋頂）</td></tr>
+    <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>植被減少</td><td>ΔNDVI ≤ −0.15，且之前 NDVI ≥ 0.30</td></tr>
+    <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>植被增加</td><td>ΔNDVI ≥ 0.15，且之後 NDVI ≥ 0.35</td></tr>
     <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>其他變化</td><td>反射率變化量 ≥ 0.08（紅、近紅外、短波紅外）</td></tr>
   </table>
   <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
   <h2>光電板（測試版）</h2>
-  <p>「之後」影像中，偏暗且光譜平坦的像素會被標為疑似光電板：紅、近紅外、短波紅外平均值介於 0.03 到 0.16、NDVI 低於 0.25、藍光至少是紅光的 85%、短波紅外不超過近紅外的 1.25 倍。「之前」影像沒通過同一規則的像素算作新增。這是實驗性規則：深色屋頂、柏油與濕土可能誤判，淺色地面上的亮面或雙面光電板可能漏判。</p>
+  <p>「之後」影像中，偏暗且光譜平坦的像素會被標為疑似光電板：紅、近紅外、短波紅外平均值介於 0.03 到 0.20、NDVI 低於 0.30、短波紅外不超過近紅外的 1.6 倍（依沙漠光電園區的 Sentinel-2 實測值調整）。「之前」影像沒通過同一規則的像素算作新增。這是實驗性規則：深色屋頂、柏油與濕土可能誤判，淺色地面上的亮面或雙面光電板可能漏判。</p>
   <h2>雷達模式（Sentinel-1）</h2>
   <p>雷達可以穿透雲層、夜間也能拍攝，適合長期多雲的地區。GridSight 從 Microsoft Planetary Computer 讀取經地形校正的 Sentinel-1 RTC 回波（VV 與 VH），配對同一相對軌道與方向的兩次過境，套用 3 × 3 斑點濾波，並標出回波增強或減弱至少 3 dB 的像素（低靈敏度 4 dB、高靈敏度 2 dB）。新增的金屬結構與光電板支架通常讓回波增強；拆除、平滑地面與積水則讓回波減弱。雷達影像沒有顏色、雜訊也比光學多，小範圍的變化請保守看待。</p>
   <h2>多邊形範圍</h2>

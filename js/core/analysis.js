@@ -23,7 +23,7 @@ export const CLASS_COLORS = {
   7: [0, 150, 200],
 };
 
-export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2 };
+export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2, darken: 0.05 };
 
 // SCL classes treated as invalid: 0 no data, 1 saturated, 3 cloud shadow, 8/9 cloud, 10 cirrus, 11 snow.
 const BAD_SCL = new Set([0, 1, 3, 8, 9, 10, 11]);
@@ -68,8 +68,13 @@ export function classifyPixel(a, b, t = DEFAULT_THRESHOLDS) {
   if (mag < t.magnitude && Math.abs(dNdvi) < t.ndvi && Math.abs(dNdwi) < t.ndwi) return CLASSES.NONE;
   if (Math.abs(dNdwi) >= t.ndwi && (a.ndwi > 0 || b.ndwi > 0)) return CLASSES.WATER;
   if (dNdbi >= t.ndbi && dNdvi <= -t.ndvi * 0.5) return CLASSES.BUILT;
-  if (dNdvi <= -t.ndvi) return CLASSES.VEG_LOSS;
-  if (dNdvi >= t.ndvi) return CLASSES.VEG_GAIN;
+  // A bare or sparse surface turning clearly darker (sand or soil → panels, asphalt, roofs).
+  // Ratio indices are unreliable here: darkening alone can push NDVI up without any vegetation.
+  const dBright = (dr + dn + ds) / 3;
+  if (dBright <= -t.darken && b.ndvi < 0.35 && a.ndvi < 0.35) return CLASSES.BUILT;
+  // Vegetation classes need real vegetation on the relevant date.
+  if (dNdvi <= -t.ndvi && a.ndvi >= 0.3) return CLASSES.VEG_LOSS;
+  if (dNdvi >= t.ndvi && b.ndvi >= 0.35) return CLASSES.VEG_GAIN;
   return mag >= t.magnitude ? CLASSES.OTHER : CLASSES.NONE;
 }
 
@@ -79,13 +84,14 @@ export function classifyPixel(a, b, t = DEFAULT_THRESHOLDS) {
  * Returns class array plus summary statistics.
  */
 /**
- * Experimental solar-panel test for one pixel (surface reflectance). PV arrays are dark and spectrally
- * flat: low brightness, little vegetation signal, blue not far below red, SWIR not above bare-soil levels.
+ * Experimental solar-panel test for one pixel (surface reflectance). PV arrays read as dark, non-vegetated
+ * surfaces: moderate-to-low brightness, little vegetation signal, SWIR not far above NIR. Tuned on
+ * Sentinel-2 L2A over desert solar parks, where panels mixed with gaps average about 0.10–0.20.
  */
 export function isPV(b, i) {
-  const r = b.red[i], n = b.nir[i], s = b.swir[i], bl = b.blue[i];
+  const r = b.red[i], n = b.nir[i], s = b.swir[i];
   const bright = (r + n + s) / 3;
-  return bright > 0.03 && bright < 0.16 && nd(n, r) < 0.25 && bl >= r * 0.85 && s <= n * 1.25;
+  return bright > 0.03 && bright < 0.2 && nd(n, r) < 0.3 && s <= n * 1.6;
 }
 
 export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts = {}) {
