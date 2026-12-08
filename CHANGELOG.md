@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08 (night)
+- Upgrade 5: printable one-page report per monitored site (history chart, table, latest images; Print / PDF); keyboard shortcuts (R, /, D, P, 1-3, ?); skip link and map label for screen readers.
 - Upgrade 4: experimental solar-panel layer (existing vs new arrays, hectares in results); draw a polygon so analysis counts only pixels inside it; polygons saved with sites and shared links.
 
 ## 2026-12-08 (evening)

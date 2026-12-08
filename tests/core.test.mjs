@@ -308,3 +308,21 @@ test('solar panel test and polygon-limited comparison', () => {
   assert.ok(Math.abs(same.stats.pvHa - 0.04) < 1e-9);
   assert.deepEqual(Array.from(an.pvOverlay(Uint8Array.from([0, 1, 2])).slice(4, 12)), [31, 60, 255, 220, 255, 90, 31, 220]);
 });
+
+test('site report escapes text and charts history', async () => {
+  const { siteReportHtml, historySvg } = await import('../js/core/report.js');
+  const site = normalizeSite({ name: '<b>Farm</b> & co', type: 'solar', bbox: [120, 23, 120.02, 23.02], threshold: 5, baselineDate: '2024-01-01', notes: 'x<script>',
+    history: [{ before: '2024-01-01', after: '2025-01-01', changedPct: 2, changedHa: 3, validPct: 90 }, { before: '2024-01-01', after: '2025-06-01', changedPct: 8, changedHa: 12, validPct: 95, alert: true }] });
+  site.alert = true;
+  const html = siteReportHtml(site, makeT('en'), { before: 'data:image/png;base64,AA' });
+  assert.ok(html.startsWith('<!DOCTYPE html>'));
+  assert.ok(html.includes('&lt;b&gt;Farm&lt;/b&gt; &amp; co'));
+  assert.ok(!html.includes('x<script>'));
+  assert.ok(html.includes('Change above threshold'));
+  assert.equal((html.match(/<tr><td>/g) || []).length, 2);
+  assert.ok(html.indexOf('2025-06-01') < html.lastIndexOf('2025-01-01'), 'newest check first in table');
+  const svg = historySvg(site.history, 5);
+  assert.equal((svg.match(/<circle/g) || []).length, 2);
+  assert.ok(svg.includes('#ff5a1f'));
+  assert.equal(historySvg([], 5), '');
+});

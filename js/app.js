@@ -8,6 +8,7 @@ import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } f
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang } from './core/i18n.js';
 import { PRESETS } from './presets.js';
+import { siteReportHtml } from './core/report.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -560,6 +561,7 @@ import { PRESETS } from './presets.js';
         <div class="actions">
           <button class="btn primary" type="button" data-act="check">${esc(t('checkNow'))}</button>
           <button class="btn" type="button" data-act="open">${esc(t('open'))}</button>
+          <button class="btn" type="button" data-act="report">${esc(t('report'))}</button>
           ${s.alert ? `<button class="btn" type="button" data-act="ack">${esc(t('ack'))}</button>` : ''}
           <button class="btn ghost" type="button" data-act="del">${esc(t('del'))}</button>
         </div></li>`;
@@ -582,6 +584,14 @@ import { PRESETS } from './presets.js';
       $('dBefore').value = site.baselineDate || last?.before || $('dBefore').value;
       if (last?.after) $('dAfter').value = last.after;
       location.hash = '#analyze';
+    } else if (act === 'report') {
+      const imgs = state.activeSiteId === id && state.result ? { before: $('cBefore').toDataURL(), after: $('cAfter').toDataURL(), change: $('cChange').toDataURL() } : null;
+      const html = siteReportHtml(site, t, imgs);
+      const blob = new Blob([html], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const w = window.open(url, '_blank');
+      if (!w) download(`${safeFileName(site.name)}-report.html`, blob);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     } else if (act === 'ack') { store.acknowledge(id); renderSites(); }
     else if (act === 'del') {
       $('confirmText').textContent = `${site.name}: ${t('confirmDelete')}`;
@@ -714,11 +724,26 @@ import { PRESETS } from './presets.js';
   }
   window.addEventListener('hashchange', route);
 
+  // keyboard shortcuts (ignored while typing)
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, dialog')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'r' && !$('view-analyze').hidden && !$('runBtn').disabled) { e.preventDefault(); $('runBtn').click(); }
+    else if (k === '/') { e.preventDefault(); location.hash = '#analyze'; $('place').focus(); }
+    else if (k === 'd') { e.preventDefault(); $('drawBtn').click(); }
+    else if (k === 'p') { e.preventDefault(); $('polyBtn').click(); }
+    else if (k === '1') location.hash = '#analyze';
+    else if (k === '2') location.hash = '#sites';
+    else if (k === '3') location.hash = '#trends';
+    else if (e.key === '?') toast(t('shortcuts'));
+  });
+
   function applyLang() {
     t = makeT(lang);
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
     $('langBtn').textContent = t('langBtn');
     const keep = $('preset').value;
     renderPresets(); $('preset').value = keep;

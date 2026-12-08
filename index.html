@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<a class="skip" href="#view-analyze" data-i18n="skip">Skip to controls</a>
 <header class="top">
   <a class="brand" href="#analyze" aria-label="GridSight home">
     <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="6" fill="currentColor"/><path d="M6 22h20M6 16h20M6 10h20" stroke="var(--panel)" stroke-width="2"/><circle cx="21" cy="16" r="4" fill="var(--alarm)"/></svg>
@@ -33,7 +34,7 @@
 
 <main class="layout">
   <section class="mapwrap" aria-label="Map">
-    <div id="map"></div>
+    <div id="map" role="application" aria-label="Map" data-i18n-aria="mapLabel"></div>
     <div class="mapstat" id="mapStat" hidden></div>
     <button class="btn tooltoggle" id="toolToggle" type="button" aria-expanded="false" aria-controls="mapTools" data-i18n="layers">Layers</button>
     <div class="maptools" id="mapTools">

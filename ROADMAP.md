@@ -12,12 +12,12 @@ Work top to bottom. Each upgrade must keep `npm test` and `tests/e2e.py` passing
 - [x] Web Worker for pixel classification and hotspots so the page never freezes on 20 km areas
 - [x] Solar-panel likelihood layer (spectral rule for PV arrays) with its own class and legend
 - [ ] Time-lapse: animate the monthly trend scenes on the map, with play/pause and export as WebM
-- [ ] Printable site report (one page per monitored site: map, history chart, latest stats)
+- [x] Printable site report (one page per monitored site: map, history chart, latest stats)
 - [x] Polygon drawing (not only rectangles); stats limited to the polygon
 - [x] Place search suggestions while typing
 - [x] Share a monitored-site list by link (encoded in the URL hash) and import it
 - [x] Dark basemap in dark mode
 - [ ] More interface languages for the global market: 日本語, Español
-- [ ] Accessibility pass: keyboard shortcuts, screen-reader labels on map controls, contrast check
+- [x] Accessibility pass: keyboard shortcuts, screen-reader labels on map controls, contrast check
 - [ ] Sentinel-1 radar fallback for areas that are cloudy for months (research feasibility first)
 - [x] Performance budget: lazy-load Chart.js (geotiff stays eager; it is needed for every analysis)

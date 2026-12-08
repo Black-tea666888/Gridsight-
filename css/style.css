@@ -32,6 +32,8 @@ a { color: var(--cobalt) }
 small { font-size: 13px }
 .sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 .leaflet-image-layer { image-rendering: pixelated }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 3000; background: var(--cobalt); color: var(--on-cobalt); padding: 10px 14px; border-radius: 999px; font-weight: 600; text-decoration: none }
+.skip:focus { top: 8px }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 
 /* header */

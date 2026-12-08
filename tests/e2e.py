@@ -171,6 +171,20 @@ def main():
         assert p2.evaluate("location.hash") == "#sites"
         c2.close()
 
+        with ctx.expect_page() as rp:
+            page.click('.site button[data-act="report"]')
+        rep = rp.value
+        rep.wait_for_load_state()
+        assert "Test farm" in rep.text_content("h1")
+        assert rep.locator(".imgs img").count() == 3
+        assert rep.locator("svg circle").count() >= 1
+        print("report ok:", rep.title())
+        rep.close()
+        page.keyboard.press("1")
+        page.wait_for_selector("#view-analyze", state="visible")
+        page.keyboard.press("2")
+        page.wait_for_selector("#view-sites", state="visible")
+
         page.click("#langBtn")
         assert page.text_content("#view-sites h2") == "監測場站", page.text_content("#view-sites h2")
         page.click('.site button[data-act="ack"]')
