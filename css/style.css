@@ -60,7 +60,11 @@ small { font-size: 13px }
 .seg input[type=range] { width: 90px }
 .mapstat { position: absolute; z-index: 500; left: 56px; top: 12px; background: var(--alarm); color: #fff; padding: 10px 14px; border-radius: 10px; font: 600 13px/1.3 "IBM Plex Sans", sans-serif; box-shadow: 0 6px 18px rgb(0 0 0 / .18) }
 .mapstat b { display: block; font: 600 26px/1.05 "IBM Plex Mono", monospace }
+.tooltoggle { display: none }
 @media (max-width: 600px) {
+  .tooltoggle { display: inline-flex; position: absolute; z-index: 501; right: 10px; bottom: 26px; min-height: 40px; box-shadow: 0 4px 12px rgb(0 0 0 / .18) }
+  .maptools { display: none !important }
+  .maptools.open { display: flex !important; bottom: 74px }
   .maptools { left: 8px; right: 8px; justify-content: flex-start; bottom: 18px; gap: 4px }
   .seg { padding: 4px 9px; font-size: 12px; min-height: 32px }
   .mapstat { left: 52px; top: 8px; padding: 8px 10px } .mapstat b { font-size: 20px }

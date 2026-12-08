@@ -25,8 +25,16 @@ import { PRESETS } from './presets.js';
   const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([23.7, 120.9], 7);
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
+  const osmDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO' });
   sat.addTo(map);
-  L.control.layers({ Satellite: sat, Map: osm }, null, { position: 'topright' }).addTo(map);
+  const darkMq = window.matchMedia?.('(prefers-color-scheme: dark)');
+  L.control.layers({ Satellite: sat, Map: osm, 'Map (dark)': osmDark }, null, { position: 'topright' }).addTo(map);
+  // The plain street map follows the system theme.
+  darkMq?.addEventListener?.('change', (e) => {
+    if (e.matches && map.hasLayer(osm)) { map.removeLayer(osm); osmDark.addTo(map); }
+    else if (!e.matches && map.hasLayer(osmDark)) { map.removeLayer(osmDark); osm.addTo(map); }
+  });
+  map.on('baselayerchange', (e) => { if (e.layer === osm && darkMq?.matches) { map.removeLayer(osm); osmDark.addTo(map); } });
   const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff5a1f', weight: 3, fill: false, dashArray: '6 4' });
   const overlays = { change: null, before: null, after: null };
 
@@ -295,6 +303,11 @@ import { PRESETS } from './presets.js';
   }
   ['layerChange', 'layerNone', 'layerBefore', 'layerAfter', 'layerSwipe'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
   $('swipe').addEventListener('input', applySwipe);
+  $('toolToggle').addEventListener('click', () => {
+    const open = $('mapTools').classList.toggle('open');
+    $('toolToggle').setAttribute('aria-expanded', String(open));
+  });
+  L.DomEvent.disableClickPropagation($('toolToggle'));
   ['swipe', 'opacity'].forEach((id) => L.DomEvent.disableClickPropagation($(id)));
   L.DomEvent.disableClickPropagation(document.querySelector('.maptools'));
   $('opacity').addEventListener('input', () => Object.values(overlays).forEach((o) => o?.setOpacity(Number($('opacity').value))));

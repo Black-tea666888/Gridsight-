@@ -35,7 +35,8 @@
   <section class="mapwrap" aria-label="Map">
     <div id="map"></div>
     <div class="mapstat" id="mapStat" hidden></div>
-    <div class="maptools">
+    <button class="btn tooltoggle" id="toolToggle" type="button" aria-expanded="false" aria-controls="mapTools" data-i18n="layers">Layers</button>
+    <div class="maptools" id="mapTools">
       <label class="seg"><input type="checkbox" id="layerChange" checked> <span data-i18n="layerChange">Change overlay</span></label>
       <label class="seg"><input type="radio" name="img" id="layerNone" checked> <span data-i18n="layerNone">No image</span></label>
       <label class="seg"><input type="radio" name="img" id="layerBefore"> <span data-i18n="layerBefore">Before image</span></label>
