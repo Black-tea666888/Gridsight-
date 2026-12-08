@@ -1,0 +1,23 @@
+# GridSight roadmap
+
+Work top to bottom. Each upgrade must keep `npm test` and `tests/e2e.py` passing, add tests for new logic, and be logged in CHANGELOG.md. Tick items here when shipped.
+
+## Done
+- [x] Change analysis, monitored sites, monthly trends, exports, EN/中文
+- [x] Redesign distinct from Earth Diff (white / cobalt / signal orange, full-width map, dashboard)
+- [x] Change hotspots, swipe compare, draw area, my location, recent analyses, installable app (PWA)
+
+## Next
+- [ ] Mobile: collapse the map layer tools into one toggle button so they don't cover the map
+- [ ] Web Worker for pixel classification and hotspots so the page never freezes on 20 km areas
+- [ ] Solar-panel likelihood layer (spectral rule for PV arrays) with its own class and legend
+- [ ] Time-lapse: animate the monthly trend scenes on the map, with play/pause and export as WebM
+- [ ] Printable site report (one page per monitored site: map, history chart, latest stats)
+- [ ] Polygon drawing (not only rectangles); stats limited to the polygon
+- [ ] Place search suggestions while typing
+- [ ] Share a monitored-site list by link (encoded in the URL hash) and import it
+- [ ] Dark basemap in dark mode
+- [ ] More interface languages for the global market: 日本語, Español
+- [ ] Accessibility pass: keyboard shortcuts, screen-reader labels on map controls, contrast check
+- [ ] Sentinel-1 radar fallback for areas that are cloudy for months (research feasibility first)
+- [ ] Performance budget: lazy-load Chart.js and geotiff only when first needed
