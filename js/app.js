@@ -1,9 +1,9 @@
 // GridSight UI. Core logic lives in ./core (pure, unit-tested).
-import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm } from './core/geo.js';
+import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa } from './core/geo.js';
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { trueColor, classOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair } from './core/analysis.js';
+import { trueColor, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang } from './core/i18n.js';
@@ -41,7 +41,7 @@ import { PRESETS } from './presets.js';
   })();
   const pipeline = new Pipeline({ stac, reader, compareFn });
 
-  const state = { bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
+  const state = { polygon: null, bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
 
   // ---------- map ----------
   const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([23.7, 120.9], 7);
@@ -58,13 +58,15 @@ import { PRESETS } from './presets.js';
   });
   map.on('baselayerchange', (e) => { if (e.layer === osm && darkMq?.matches) { map.removeLayer(osm); osmDark.addTo(map); } });
   const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff5a1f', weight: 3, fill: false, dashArray: '6 4' });
-  const overlays = { change: null, before: null, after: null };
+  const overlays = { change: null, before: null, after: null, pv: null };
+  const aoiPoly = L.polygon([], { color: '#ff5a1f', weight: 3, fillOpacity: 0.06 });
 
-  map.on('click', (e) => !drawing && setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
+  map.on('click', (e) => !drawing && !polyMode && setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
 
-  function setBbox(b, fit = true) {
+  function setBbox(b, fit = true, keepPolygon = false) {
     if (!validBbox(b)) { toast(t('errors.area')); return false; }
     state.bbox = b;
+    if (!keepPolygon) { state.polygon = null; map.removeLayer(aoiPoly); }
     aoi.setBounds([[b[1], b[0]], [b[3], b[2]]]);
     if (!map.hasLayer(aoi)) aoi.addTo(map);
     $('bbox').value = b.map((v) => v.toFixed(5)).join(', ');
@@ -108,6 +110,55 @@ import { PRESETS } from './presets.js';
       () => toast(t('locFail')), { enableHighAccuracy: false, timeout: 10000 },
     );
   });
+
+  // ---------- polygon drawing ----------
+  let polyMode = false, polyPts = [];
+  const polyLine = L.polyline([], { color: '#1f3cff', weight: 2, dashArray: '4 4' });
+  const polyDots = L.layerGroup();
+  function setPolygon(ring, fit = true) {
+    if (!validRing(ring)) { toast(t('errors.area')); return false; }
+    if (!setBbox(ringBbox(ring), fit, true)) return false;
+    state.polygon = ring;
+    aoiPoly.setLatLngs(ring.map(([lon, lat]) => [lat, lon]));
+    if (!map.hasLayer(aoiPoly)) aoiPoly.addTo(map);
+    return true;
+  }
+  function updatePolyBtn() {
+    $('polyBtn').setAttribute('aria-pressed', String(polyMode));
+    $('polyBtn').textContent = polyMode ? t('polyFinish', { n: polyPts.length }) : t('drawPolygon');
+    $('polyCancel').hidden = !polyMode;
+  }
+  function endPoly(commit) {
+    if (commit && polyPts.length >= 3) setPolygon(polyPts.slice());
+    else if (commit) toast(t('polyHelp'));
+    if (commit && polyPts.length < 3) return;
+    polyMode = false; polyPts = [];
+    polyLine.setLatLngs([]); polyDots.clearLayers();
+    map.removeLayer(polyLine); map.removeLayer(polyDots);
+    map.doubleClickZoom.enable();
+    mapEl.classList.remove('drawing');
+    updatePolyBtn();
+  }
+  $('polyBtn').addEventListener('click', () => {
+    if (polyMode) { endPoly(true); return; }
+    if (drawing) setDrawing(false);
+    polyMode = true; polyPts = [];
+    polyLine.addTo(map); polyDots.addTo(map);
+    map.doubleClickZoom.disable();
+    mapEl.classList.add('drawing');
+    updatePolyBtn();
+    toast(t('polyHelp'));
+  });
+  $('polyCancel').addEventListener('click', () => endPoly(false));
+  map.on('click', (e) => {
+    if (!polyMode) return;
+    polyPts.push([Math.round(e.latlng.lng * 1e6) / 1e6, Math.round(e.latlng.lat * 1e6) / 1e6]);
+    polyLine.setLatLngs([...polyPts, polyPts[0]].map(([lon, lat]) => [lat, lon]));
+    L.circleMarker(e.latlng, { radius: 5, color: '#1f3cff', fillColor: '#fff', fillOpacity: 1, weight: 2 }).addTo(polyDots);
+    updatePolyBtn();
+  });
+  map.on('dblclick', () => polyMode && endPoly(true));
+  document.addEventListener('keydown', (e) => { if (polyMode && e.key === 'Escape') endPoly(false); });
 
   // ---------- recent analyses ----------
   function renderRecent() {
@@ -225,14 +276,14 @@ import { PRESETS } from './presets.js';
     $(txt).textContent = step;
   }
 
-  async function runAnalysis({ bbox, beforeDate, afterDate, windowDays, maxCloud }) {
+  async function runAnalysis({ bbox, polygon = null, beforeDate, afterDate, windowDays, maxCloud }) {
     if (!validBbox(bbox)) throw Object.assign(new Error('area'), { code: 'area' });
     if (!(afterDate > beforeDate)) throw Object.assign(new Error('dates'), { code: 'dates' });
     state.abort = new AbortController();
     const steps = { search: 'stepSearch', read: 'stepRead', compare: 'stepCompare', done: 'stepDone' };
     try {
       return await pipeline.analyze({
-        bbox, beforeDate, afterDate, windowDays, maxCloud, thresholds: thresholds(), signal: state.abort.signal,
+        bbox, polygon, beforeDate, afterDate, windowDays, maxCloud, thresholds: thresholds(), signal: state.abort.signal,
         onProgress: (s, f) => progress('', t(steps[s]), f),
       });
     } finally { state.abort = null; }
@@ -244,7 +295,7 @@ import { PRESETS } from './presets.js';
     $('runBtn').disabled = true; $('cancelBtn').hidden = false;
     try {
       const r = await runAnalysis({
-        bbox: state.bbox, beforeDate: $('dBefore').value, afterDate: $('dAfter').value,
+        bbox: state.bbox, polygon: state.polygon, beforeDate: $('dBefore').value, afterDate: $('dAfter').value,
         windowDays: clampNum($('win').value, 3, 90, 20), maxCloud: clampNum($('cloud').value, 0, 100, 30),
       });
       state.result = r;
@@ -300,6 +351,8 @@ import { PRESETS } from './presets.js';
       [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
       [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
       [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
+      [t('pvStat'), `${fmt(s.pvHa, 1)} ha · ${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
+      ...(r.polygon ? [[t('drawPolygon'), `${fmt(ringAreaHa(r.polygon), 1)} ha`]] : []),
       [t('catalogue'), r.provider],
       ['ID', `${r.before.id} / ${r.after.id}`],
     ];
@@ -351,8 +404,9 @@ import { PRESETS } from './presets.js';
     overlays.before = L.imageOverlay(drawRgba(tmp, trueColor(r.beforeBands, r.width, r.height), r.width, r.height).toDataURL(), bounds, { opacity: op });
     overlays.after = L.imageOverlay(drawRgba(tmp, trueColor(r.afterBands, r.width, r.height), r.width, r.height).toDataURL(), bounds, { opacity: op });
     overlays.change = L.imageOverlay(drawRgba(tmp, classOverlay(r.classes), r.width, r.height).toDataURL(), bounds, { opacity: op, className: 'pix' });
+    overlays.pv = r.pv ? L.imageOverlay(drawRgba(tmp, pvOverlay(r.pv), r.width, r.height).toDataURL(), bounds, { opacity: op }) : null;
     applyLayerToggles();
-    setBbox(r.bbox, true);
+    if (r.polygon) setPolygon(r.polygon, true); else setBbox(r.bbox, true);
   }
   function applySwipe() {
     const el = overlays.after?.getElement();
@@ -360,15 +414,16 @@ import { PRESETS } from './presets.js';
     el.style.clipPath = $('layerSwipe').checked ? `inset(0 0 0 ${$('swipe').value}%)` : '';
   }
   function applyLayerToggles() {
-    for (const k of ['before', 'after', 'change']) overlays[k] && map.removeLayer(overlays[k]);
+    for (const k of ['before', 'after', 'change', 'pv']) overlays[k] && map.removeLayer(overlays[k]);
     const swipe = $('layerSwipe').checked;
     $('swipeSeg').hidden = !swipe;
     if (($('layerBefore').checked || swipe) && overlays.before) overlays.before.addTo(map);
     if (($('layerAfter').checked || swipe) && overlays.after) overlays.after.addTo(map);
     applySwipe();
     if ($('layerChange').checked && overlays.change) overlays.change.addTo(map);
+    if ($('layerPv').checked && overlays.pv) overlays.pv.addTo(map);
   }
-  ['layerChange', 'layerNone', 'layerBefore', 'layerAfter', 'layerSwipe'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
+  ['layerChange', 'layerPv', 'layerNone', 'layerBefore', 'layerAfter', 'layerSwipe'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
   $('swipe').addEventListener('input', applySwipe);
   $('toolToggle').addEventListener('click', () => {
     const open = $('mapTools').classList.toggle('open');
@@ -462,7 +517,7 @@ import { PRESETS } from './presets.js';
   $('siteDlg').addEventListener('close', () => {
     if ($('siteDlg').returnValue !== 'save' || !state.result) return;
     const site = store.addSite({
-      name: $('fName').value.trim() || 'Site', type: $('fType').value, bbox: state.result.bbox,
+      name: $('fName').value.trim() || 'Site', type: $('fType').value, bbox: state.result.bbox, polygon: state.result.polygon,
       threshold: Number($('fThr').value), baselineDate: $('fBase').value || state.result.before.date, notes: $('fNotes').value,
     });
     store.addCheck(site.id, checkRecord(state.result, site));
@@ -522,7 +577,7 @@ import { PRESETS } from './presets.js';
     if (!site) return;
     const act = btn.dataset.act;
     if (act === 'open') {
-      setBbox(site.bbox);
+      if (site.polygon) setPolygon(site.polygon); else setBbox(site.bbox);
       const last = site.history[site.history.length - 1];
       $('dBefore').value = site.baselineDate || last?.before || $('dBefore').value;
       if (last?.after) $('dAfter').value = last.after;
@@ -546,7 +601,7 @@ import { PRESETS } from './presets.js';
     try {
       const today = ymd(new Date());
       const baseline = site.baselineDate || site.history[0]?.before;
-      const r = await runAnalysis({ bbox: site.bbox, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30) });
+      const r = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30) });
       store.addCheck(site.id, checkRecord(r, site));
       state.result = r; state.activeSiteId = site.id;
       renderResult();
@@ -670,6 +725,7 @@ import { PRESETS } from './presets.js';
     renderTypeOptions();
     renderRecent();
     if (!drawing) $('drawBtn').textContent = t('drawArea');
+    updatePolyBtn();
     renderSites();
     if (state.result) renderResult();
     renderSeries();

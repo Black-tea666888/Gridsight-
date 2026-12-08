@@ -42,6 +42,10 @@
     <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>Other change</td><td>Reflectance change magnitude ≥ 0.08 (red, NIR, SWIR)</td></tr>
   </table>
   <p>Low sensitivity multiplies all thresholds by 1.5; high multiplies them by 0.6.</p>
+  <h2>Solar panels (beta)</h2>
+  <p>A pixel in the after image is flagged as a likely solar panel when it is dark and spectrally flat: mean of red, NIR and SWIR between 0.03 and 0.16, NDVI below 0.25, blue at least 85% of red, and SWIR at most 1.25 × NIR. Pixels that did not pass the same test in the before image are counted as new. This is an experimental rule: dark roofs, asphalt and wet soil can pass it, and bright or bifacial panels on light ground can be missed.</p>
+  <h2>Drawn polygons</h2>
+  <p>When you draw a polygon, imagery is read for its bounding box and only pixels whose centres fall inside the polygon are counted.</p>
   <h2>Monitoring and alerts</h2>
   <p>A monitored site compares its baseline date with the newest clear scene in the last 30 days. If the changed share of clear pixels reaches the site's threshold and at least 40% of pixels are clear, the site is flagged. Sites and history are stored only in this browser; use Export backup to keep or move them. Alerts appear when you open GridSight — there are no emails or push notifications.</p>
   <h2>Limits</h2>
@@ -72,6 +76,10 @@
     <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>其他變化</td><td>反射率變化量 ≥ 0.08（紅、近紅外、短波紅外）</td></tr>
   </table>
   <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
+  <h2>光電板（測試版）</h2>
+  <p>「之後」影像中，偏暗且光譜平坦的像素會被標為疑似光電板：紅、近紅外、短波紅外平均值介於 0.03 到 0.16、NDVI 低於 0.25、藍光至少是紅光的 85%、短波紅外不超過近紅外的 1.25 倍。「之前」影像沒通過同一規則的像素算作新增。這是實驗性規則：深色屋頂、柏油與濕土可能誤判，淺色地面上的亮面或雙面光電板可能漏判。</p>
+  <h2>多邊形範圍</h2>
+  <p>畫出多邊形時，會讀取它外框範圍的影像，但只計算中心點落在多邊形內的像素。</p>
   <h2>監測與警示</h2>
   <p>監測場站會拿基準日期與最近 30 天內最清晰的影像比對。若變化像素占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。場站與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
   <h2>限制</h2>

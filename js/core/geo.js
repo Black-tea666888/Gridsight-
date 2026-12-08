@@ -109,3 +109,46 @@ function clamp(v, lo, hi) {
 function round6(v) {
   return Math.round(v * 1e6) / 1e6;
 }
+
+/** Point-in-polygon (ray casting) for [lon, lat] rings. */
+export function pointInRing(lon, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Rasterize a polygon ring onto the analysis grid (linear lon/lat mapping over bbox). 1 = inside. */
+export function polygonMask(ring, bbox, width, height) {
+  const m = new Uint8Array(width * height);
+  const dx = (bbox[2] - bbox[0]) / width, dy = (bbox[3] - bbox[1]) / height;
+  for (let y = 0; y < height; y++) {
+    const lat = bbox[3] - (y + 0.5) * dy;
+    for (let x = 0; x < width; x++) if (pointInRing(bbox[0] + (x + 0.5) * dx, lat, ring)) m[y * width + x] = 1;
+  }
+  return m;
+}
+
+/** Bounding box of a polygon ring. */
+export function ringBbox(ring) {
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((v) => Math.round(v * 1e6) / 1e6);
+}
+
+/** Valid polygon: at least 3 distinct points, finite, bbox within limits. */
+export function validRing(ring) {
+  if (!Array.isArray(ring) || ring.length < 3 || ring.length > 200) return false;
+  if (ring.some((p) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) return false;
+  return validBbox(ringBbox(ring));
+}
+
+/** Polygon area in hectares (spherical approximation, small areas). */
+export function ringAreaHa(ring) {
+  const lat0 = (ring.reduce((s, p) => s + p[1], 0) / ring.length) * Math.PI / 180;
+  const kx = 111.32 * Math.cos(lat0), ky = 110.574;
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += ring[j][0] * kx * ring[i][1] * ky - ring[i][0] * kx * ring[j][1] * ky;
+  return Math.abs(a / 2) * 100;
+}

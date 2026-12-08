@@ -268,3 +268,43 @@ test('site lists round-trip through a share code', () => {
   assert.deepEqual(decodeShare('not-valid!!'), []);
   assert.deepEqual(decodeShare(''), []);
 });
+
+test('polygon helpers rasterize and validate', () => {
+  const tri = [[0, 0], [0.01, 0], [0, 0.01]];
+  assert.ok(geo.pointInRing(0.002, 0.002, tri));
+  assert.ok(!geo.pointInRing(0.009, 0.009, tri));
+  const m = geo.polygonMask(tri, [0, 0, 0.01, 0.01], 10, 10);
+  const inside = m.reduce((s, v) => s + v, 0);
+  assert.ok(inside >= 40 && inside <= 55, inside);
+  assert.equal(m[9 * 10 + 0], 1); // bottom-left inside
+  assert.equal(m[0 * 10 + 9], 0); // top-right outside
+  assert.deepEqual(geo.ringBbox(tri), [0, 0, 0.01, 0.01]);
+  assert.ok(geo.validRing(tri));
+  assert.ok(!geo.validRing([[0, 0], [1, 1]]));
+  assert.ok(!geo.validRing([[0, 0], [1, 0], [0, 1]]));
+  const sq = [[120, 23], [120.01, 23], [120.01, 23.01], [120, 23.01]];
+  const ha = geo.ringAreaHa(sq);
+  assert.ok(Math.abs(ha - 1.0247 * 110.574 * 1.0) < 2, ha);
+});
+
+test('solar panel test and polygon-limited comparison', () => {
+  const n = 4;
+  const mk = (vals) => ({ ...Object.fromEntries(['blue', 'green', 'red', 'nir', 'swir'].map((k) => [k, new Float32Array(n).fill(vals[k])])), raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(4) });
+  const veg = mk({ blue: 0.04, green: 0.08, red: 0.05, nir: 0.35, swir: 0.2 });
+  const pv = mk({ blue: 0.09, green: 0.09, red: 0.08, nir: 0.11, swir: 0.1 });
+  const desert = mk({ blue: 0.15, green: 0.22, red: 0.3, nir: 0.35, swir: 0.45 });
+  assert.ok(an.isPV(pv, 0));
+  assert.ok(!an.isPV(veg, 0));
+  assert.ok(!an.isPV(desert, 0));
+  const r = an.compare(veg, pv, 100, an.DEFAULT_THRESHOLDS, { aoiMask: Uint8Array.from([1, 1, 1, 0]) });
+  assert.equal(r.stats.pixels, 3);
+  assert.equal(r.classes[3], an.CLASSES.OUTSIDE);
+  assert.equal(r.classes[0], an.CLASSES.BUILT);
+  assert.deepEqual(Array.from(r.pv), [2, 2, 2, 0]);
+  assert.ok(Math.abs(r.stats.newPvHa - 0.03) < 1e-9);
+  assert.equal(an.classOverlay(r.classes)[3 * 4 + 3], 0);
+  const same = an.compare(pv, pv, 100);
+  assert.equal(same.stats.newPvHa, 0);
+  assert.ok(Math.abs(same.stats.pvHa - 0.04) < 1e-9);
+  assert.deepEqual(Array.from(an.pvOverlay(Uint8Array.from([0, 1, 2])).slice(4, 12)), [31, 60, 255, 220, 255, 90, 31, 220]);
+});

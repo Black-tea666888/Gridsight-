@@ -7,6 +7,7 @@ export const CLASSES = {
   VEG_GAIN: 3,   // vegetation gain
   WATER: 4,      // water extent change
   OTHER: 5,      // strong spectral change of another kind
+  OUTSIDE: 254,  // outside a drawn polygon
   INVALID: 255,  // cloud, shadow or no data in either date
 };
 
@@ -73,15 +74,31 @@ export function classifyPixel(a, b, t = DEFAULT_THRESHOLDS) {
  * before/after: { red, green, blue, nir, swir, scl?, raw0 } typed arrays of equal length.
  * Returns class array plus summary statistics.
  */
-export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS) {
+/**
+ * Experimental solar-panel test for one pixel (surface reflectance). PV arrays are dark and spectrally
+ * flat: low brightness, little vegetation signal, blue not far below red, SWIR not above bare-soil levels.
+ */
+export function isPV(b, i) {
+  const r = b.red[i], n = b.nir[i], s = b.swir[i], bl = b.blue[i];
+  const bright = (r + n + s) / 3;
+  return bright > 0.03 && bright < 0.16 && nd(n, r) < 0.25 && bl >= r * 0.85 && s <= n * 1.25;
+}
+
+export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts = {}) {
   const n = before.red.length;
+  const aoi = opts.aoiMask || null;
+  const pv = new Uint8Array(n);
+  let pvN = 0, newPvN = 0, inside = 0;
   const ia = indices(before), ib = indices(after);
   const va = validMask(before.scl, before), vb = validMask(after.scl, after);
   const cls = new Uint8Array(n);
   const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
   let sumA = 0, sumB = 0, sumBa = 0, sumBb = 0, valid = 0;
   for (let i = 0; i < n; i++) {
+    if (aoi && !aoi[i]) { cls[i] = CLASSES.OUTSIDE; continue; }
+    inside++;
     if (!va[i] || !vb[i]) { cls[i] = CLASSES.INVALID; counts[255]++; continue; }
+    if (isPV(after, i)) { const isNew = !isPV(before, i); pv[i] = isNew ? 2 : 1; pvN++; if (isNew) newPvN++; }
     const c = classifyPixel(
       { red: before.red[i], nir: before.nir[i], swir: before.swir[i], ndvi: ia.ndvi[i], ndbi: ia.ndbi[i], ndwi: ia.ndwi[i] },
       { red: after.red[i], nir: after.nir[i], swir: after.swir[i], ndvi: ib.ndvi[i], ndbi: ib.ndbi[i], ndwi: ib.ndwi[i] },
@@ -97,13 +114,16 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS) {
   const changed = counts[1] + counts[2] + counts[3] + counts[4] + counts[5];
   return {
     classes: cls,
+    pv,
     stats: {
-      pixels: n,
-      validPct: n ? (valid / n) * 100 : 0,
+      pixels: inside,
+      validPct: inside ? (valid / inside) * 100 : 0,
       changedPct: valid ? (changed / valid) * 100 : 0,
       changedHa: (changed * pixelAreaM2) / 1e4,
       validHa: (valid * pixelAreaM2) / 1e4,
       byClassHa: { built: ha(1), vegLoss: ha(2), vegGain: ha(3), water: ha(4), other: ha(5) },
+      pvHa: (pvN * pixelAreaM2) / 1e4,
+      newPvHa: (newPvN * pixelAreaM2) / 1e4,
       ndviBefore: valid ? sumA / valid : null,
       ndviAfter: valid ? sumB / valid : null,
       ndbiBefore: valid ? sumBa / valid : null,
@@ -149,6 +169,7 @@ export function classOverlay(cls, alpha = 200) {
   for (let i = 0; i < cls.length; i++) {
     const c = CLASS_COLORS[cls[i]];
     if (c) { out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = alpha; }
+    else if (cls[i] === CLASSES.OUTSIDE) { out[i * 4 + 3] = 0; }
     else if (cls[i] === CLASSES.INVALID) { out[i * 4] = 120; out[i * 4 + 1] = 120; out[i * 4 + 2] = 120; out[i * 4 + 3] = 70; }
   }
   return out;
@@ -216,7 +237,18 @@ export function hotspots(classes, width, height, minPixels = 4, max = 50) {
 }
 
 /** Full comparison job (classification + hotspots); runs in a Web Worker or inline. */
-export function analyzePair(before, after, pixelAreaM2, t, width, height) {
-  const { classes, stats } = compare(before, after, pixelAreaM2, t);
-  return { classes, stats, rawHotspots: hotspots(classes, width, height, 4, 12) };
+export function analyzePair(before, after, pixelAreaM2, t, width, height, opts = {}) {
+  const { classes, stats, pv } = compare(before, after, pixelAreaM2, t, opts);
+  return { classes, stats, pv, rawHotspots: hotspots(classes, width, height, 4, 12) };
+}
+
+/** RGBA overlay for the solar layer: existing arrays cobalt, new arrays signal orange. */
+export function pvOverlay(pv, alpha = 220) {
+  const out = new Uint8ClampedArray(pv.length * 4);
+  for (let i = 0; i < pv.length; i++) {
+    if (!pv[i]) continue;
+    const c = pv[i] === 2 ? [255, 90, 31] : [31, 60, 255];
+    out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = alpha;
+  }
+  return out;
 }

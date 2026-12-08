@@ -8,7 +8,7 @@ import tifffile
 
 out, x0, y0, half, epsg = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5])
 VEG = {"blue": 400, "green": 800, "red": 500, "nir": 3500, "swir": 2000}
-PANEL = {"blue": 1500, "green": 1800, "red": 2000, "nir": 2200, "swir": 3200}
+PANEL = {"blue": 900, "green": 900, "red": 800, "nir": 1100, "swir": 1000}
 
 
 def geotags(res):

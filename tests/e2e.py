@@ -107,6 +107,35 @@ def main():
         geo = page.evaluate("""() => { const s = window.__gridsight.state; return s.result.hotspots.length }""")
         assert geo == 1
         assert page.evaluate("Array.isArray(window.__gridsight.state.result.rawHotspots)"), "worker result missing hotspots"
+        newpv = page.evaluate("window.__gridsight.state.result.stats.newPvHa")
+        print("new solar ha:", newpv)
+        assert 85 <= newpv <= 115, newpv
+        n_layers = page.locator(".leaflet-image-layer").count()
+        page.check("#layerPv")
+        assert page.locator(".leaflet-image-layer").count() == n_layers + 1
+        page.uncheck("#layerPv")
+        full_pixels = page.evaluate("window.__gridsight.state.result.stats.pixels")
+
+        # polygon drawing limits the analysis to the shape
+        page.click("#polyBtn")
+        box = page.locator("#map").bounding_box()
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        for dx, dy in [(-60, -60), (60, -60), (60, 60), (-60, 60)]:
+            page.mouse.click(cx + dx, cy + dy)
+            page.wait_for_timeout(250)
+        assert "4" in page.text_content("#polyBtn"), page.text_content("#polyBtn")
+        page.click("#polyBtn")
+        assert page.evaluate("window.__gridsight.state.polygon.length") == 4
+        page.click("#runBtn")
+        page.wait_for_function("window.__gridsight.state.result && window.__gridsight.state.result.polygon")
+        poly_pixels = page.evaluate("window.__gridsight.state.result.stats.pixels")
+        print("pixels full vs polygon:", full_pixels, poly_pixels)
+        assert 0 < poly_pixels < full_pixels
+        page.fill("#place", "23.13, 120.09")
+        page.click("#searchForm button")
+        assert page.evaluate("window.__gridsight.state.polygon") is None
+        page.click("#runBtn")
+        page.wait_for_function("window.__gridsight.state.result && !window.__gridsight.state.result.polygon")
 
         for btn in ["#expCsv", "#expGeo", "#expPng"]:
             with page.expect_download() as d:

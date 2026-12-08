@@ -13,7 +13,8 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Exports**: CSV, GeoJSON (area + changed pixels), report PNG, site backup JSON (import/export), shareable links.
 - **Change hotspots**: connected areas of change ranked by size; tap one to zoom the map to it (also exported as GeoJSON polygons).
 - **Swipe compare**: drag a slider to reveal before vs after imagery on the map.
-- **Draw area / My location**: drag a rectangle on the map or centre on your position.
+- **Draw area / polygon / My location**: drag a rectangle, tap out a polygon (analysis counts only pixels inside), or centre on your position.
+- **Solar panels (beta)**: experimental layer marking likely PV arrays, split into existing and new, with hectares.
 - **Share by link**: send your monitored-site list to another phone or person; opening the link offers to import it.
 - **Place suggestions** while typing, and a background worker that keeps the page responsive.
 - **Recent analyses**: the last 10 runs are remembered in the browser.

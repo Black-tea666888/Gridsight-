@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-08 (night)
+- Upgrade 4: experimental solar-panel layer (existing vs new arrays, hectares in results); draw a polygon so analysis counts only pixels inside it; polygons saved with sites and shared links.
+
 ## 2026-12-08 (evening)
 - Upgrade 3: pixel comparison runs in a Web Worker (page stays responsive on large areas); share a monitored-site list by link and import it on another device; place suggestions while typing; Chart.js loads only when the trend view needs it.
 

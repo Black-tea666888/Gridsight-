@@ -1,7 +1,7 @@
 // Orchestration: find scenes, read them on a shared grid, compare, build time series.
 
 import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER } from './stac.js';
-import { itemEpsg } from './geo.js';
+import { itemEpsg, polygonMask, validRing } from './geo.js';
 import { analyzePair, sceneSummary, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
@@ -44,7 +44,7 @@ export class Pipeline {
   }
 
   async analyzeWith(opts, order) {
-    const { bbox, beforeDate, afterDate, windowDays = 20, maxCloud = 30, thresholds = DEFAULT_THRESHOLDS, onProgress = () => {}, signal } = opts;
+    const { bbox, polygon = null, beforeDate, afterDate, windowDays = 20, maxCloud = 30, thresholds = DEFAULT_THRESHOLDS, onProgress = () => {}, signal } = opts;
     const check = () => { if (signal?.aborted) throw new CancelledError(); };
 
     onProgress('search', 0.05);
@@ -74,14 +74,15 @@ export class Pipeline {
 
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
-    const { classes, stats, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height);
+    const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
+    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, aoiMask ? { aoiMask } : {});
     check();
     onProgress('done', 1);
     return {
       bbox, provider: provider.name, providerId: provider.id, grid,
       width: grid.width, height: grid.height,
       before: sceneInfo(before, provider), after: sceneInfo(after, provider),
-      beforeBands: sa, afterBands: sb, classes, stats, rawHotspots, thresholds,
+      beforeBands: sa, afterBands: sb, classes, pv, stats, rawHotspots, thresholds, polygon: aoiMask ? polygon : null,
       alternatives: { before: a.items.length, after: b.items.length },
     };
   }
