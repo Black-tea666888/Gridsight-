@@ -27,7 +27,7 @@ def run_case(page, source, label, preset):
     print(f"::notice title={label} bands::{json.dumps(diag)}")
     r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
     s = r["stats"]
-    print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | solar {round(s.get('pvHa') or 0)} ha (new {round(s.get('newPvHa') or 0)}) | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
+    print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | infra {round(s.get('infraHa') or 0)} ha | solar {round(s.get('pvHa') or 0)} ha (new {round(s.get('newPvHa') or 0)}) | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
     print(json.dumps(r, default=str)[:1500])
     return s["validPct"] > 10
 

@@ -141,6 +141,8 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .readout { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 8px }
 .big { font: 600 clamp(34px, 5vw, 50px)/1.05 "IBM Plex Mono", monospace; color: var(--alarm); white-space: nowrap; letter-spacing: -0.03em }
 .readout b { font-family: "IBM Plex Mono", monospace }
+.readout .infra { margin-top: 6px; font-size: 13px; color: var(--muted) }
+.readout .infra b { color: var(--ink) }
 .bars { margin: 8px 0 0 }
 .barrow { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0 }
 .barrow .sw { width: 12px; height: 12px; border-radius: 50% }

@@ -38,7 +38,7 @@ export class Pipeline {
       try {
         return await this.analyzeWith(opts, PROVIDER_ORDER.slice(i));
       } catch (e) {
-        if (e instanceof CancelledError || e.code) throw e;
+        if (e instanceof CancelledError || (e.code && e.code !== 'serviceDown')) throw e;
         lastErr = e;
       }
     }

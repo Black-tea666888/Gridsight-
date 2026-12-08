@@ -389,6 +389,7 @@ import { siteReportHtml } from './core/report.js';
     $('resultEmpty').hidden = true; $('resultBody').hidden = false;
     $('rChanged').textContent = `${fmt(s.changedHa, 1)} ha`;
     $('rChangedPct').textContent = `${fmt(s.changedPct, 1)}%`;
+    $('rInfra').textContent = `${fmt(s.infraHa, 1)} ha`;
     const rows = r.mode === 'radar'
       ? [['radarUp', 6, s.byClassHa.radarUp], ['radarDown', 7, s.byClassHa.radarDown]]
       : [['built', 1, s.byClassHa.built], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],

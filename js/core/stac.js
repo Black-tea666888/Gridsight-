@@ -172,11 +172,16 @@ export class StacClient {
     if (provider.sign !== 'sas') return href;
     const cached = this.tokens[provider.id];
     if (!cached || cached.expires < Date.now() + 60e3) {
-      const j = await withRetry(async () => {
-        const res = await this.fetch(provider.tokenUrl, { signal: timeoutSignal(15000) });
-        if (!res.ok) throw Object.assign(new Error(`Token HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
-        return res.json();
-      });
+      let j;
+      try {
+        j = await withRetry(async () => {
+          const res = await this.fetch(provider.tokenUrl, { signal: timeoutSignal(15000) });
+          if (!res.ok) throw Object.assign(new Error(`Token HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
+          return res.json();
+        }, 5, 1500);
+      } catch (e) {
+        throw Object.assign(new Error(`Token: ${e.message}`), { code: 'serviceDown', service: provider.name });
+      }
       this.tokens[provider.id] = { token: j.token, expires: Date.parse(j['msft:expiry'] || '') || Date.now() + 30 * 60e3 };
     }
     const tok = this.tokens[provider.id].token;

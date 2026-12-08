@@ -461,3 +461,22 @@ test('withRetry retries transient errors only', async () => {
   await assert.rejects(stac.withRetry(async () => { m++; throw new Error('400'); }, 3, 1));
   assert.equal(m, 1);
 });
+
+test('infrastructure area excludes vegetation classes', () => {
+  const n = 3;
+  const mk = (v) => ({ ...Object.fromEntries(['blue', 'green', 'red', 'nir', 'swir'].map((k) => [k, Float32Array.from(v.map((x) => x[k]))])), raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(4) });
+  const veg = { blue: 0.04, green: 0.08, red: 0.05, nir: 0.35, swir: 0.2 };
+  const thin = { blue: 0.05, green: 0.08, red: 0.07, nir: 0.25, swir: 0.15 };
+  const dry = { blue: 0.08, green: 0.1, red: 0.12, nir: 0.22, swir: 0.28 };
+  const pv = { blue: 0.09, green: 0.09, red: 0.08, nir: 0.11, swir: 0.1 };
+  const r = an.compare(mk([veg, veg, dry]), mk([thin, veg, pv]), 100);
+  assert.equal(r.classes[0], an.CLASSES.VEG_LOSS);
+  assert.ok(Math.abs(r.stats.infraHa - 0.01) < 1e-9, r.stats.infraHa);
+});
+
+test('token service failure becomes a clear serviceDown error', async () => {
+  let calls = 0;
+  const c = new stac.StacClient(async () => { calls++; return { ok: false, status: 502 }; });
+  await assert.rejects(c.signHref(stac.PROVIDERS.s1, 'https://x/y.tif'), (e) => e.code === 'serviceDown');
+  assert.equal(calls, 5);
+});
