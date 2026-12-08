@@ -191,7 +191,10 @@ test('SiteStore CRUD, history, import/export', () => {
 
 test('i18n keys match between languages', () => {
   const keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, p + k + '.') : [p + k]));
-  assert.deepEqual(keys(STRINGS.zh).sort(), keys(STRINGS.en).sort());
+  for (const l of ['zh', 'ja', 'es']) assert.deepEqual(keys(STRINGS[l]).sort(), keys(STRINGS.en).sort(), l);
+  assert.equal(detectLang(null, 'ja-JP'), 'ja');
+  assert.equal(detectLang(null, 'es-MX'), 'es');
+  assert.equal(detectLang('fr', 'fr-FR'), 'en');
   const t = makeT('zh');
   assert.equal(t('types.solar'), '太陽能');
   assert.equal(makeT('en')('imported', { n: 3 }), 'Imported 3 sites');

@@ -185,8 +185,13 @@ def main():
         page.keyboard.press("2")
         page.wait_for_selector("#view-sites", state="visible")
 
-        page.click("#langBtn")
+        page.select_option("#langSel", "zh")
         assert page.text_content("#view-sites h2") == "監測場站", page.text_content("#view-sites h2")
+        page.select_option("#langSel", "ja")
+        assert page.text_content("#view-sites h2") == "監視サイト"
+        page.select_option("#langSel", "es")
+        assert page.text_content("#view-sites h2") == "Sitios monitoreados"
+        page.select_option("#langSel", "zh")
         page.click('.site button[data-act="ack"]')
         assert page.is_hidden("#alertBadge")
 

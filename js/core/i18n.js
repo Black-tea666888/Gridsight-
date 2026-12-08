@@ -107,6 +107,112 @@ export const STRINGS = {
   },
 };
 
+STRINGS.ja = {
+  tagline: 'エネルギー施設の衛星変化モニタリング',
+  navAnalyze: '分析', navSites: '監視サイト', navSeries: '推移', navMethods: '手法と制約',
+  areaTitle: '範囲を選ぶ', areaHelp: '地図をクリックして中心を決めるか、サンプル地点を選ぶか、座標を入力します。',
+  presets: 'エネルギー施設のサンプル', presetPick: 'サンプルを選ぶ…', presetNote: '位置はおおよそです。',
+  sideKm: '範囲の大きさ', search: '場所を検索', searchPh: '都市名または座標（緯度, 経度）', go: '移動',
+  bboxLabel: '範囲（西, 南, 東, 北）', apply: '適用',
+  datesTitle: '2つの日付を選ぶ', before: '変化前', after: '変化後', windowDays: '検索期間（± 日）', maxCloud: '最大雲量（%）',
+  sensitivity: '感度', sensLow: '低', sensMed: '中', sensHigh: '高',
+  run: '分析を実行', cancel: 'キャンセル', running: '処理中…',
+  stepSearch: '衛星カタログを検索中', stepRead: '画像を読み込み中', stepCompare: '画像を比較中', stepDone: '完了',
+  resultTitle: '結果', emptyResult: '範囲と2つの日付を選んで分析を実行してください。画像は無料の Sentinel-2（10 m 解像度）です。',
+  changed: '変化面積', changedOfValid: '（晴天ピクセル比）', validPx: '晴天ピクセル',
+  built: '新しい建物・パネル面', vegLoss: '植生の減少', vegGain: '植生の増加', water: '水域の変化', other: 'その他の変化', invalid: '雲・データなし',
+  ndvi: '平均 NDVI', ndbi: '平均 NDBI', scene: '画像', cloud: '雲量', catalogue: 'データ元',
+  layerChange: '変化レイヤー', layerBefore: '変化前の画像', layerAfter: '変化後の画像', layerNone: '画像なし', opacity: '不透明度',
+  exportCsv: 'CSV', exportGeo: 'GeoJSON', exportPng: 'レポート PNG', copyLink: 'リンクをコピー', linkCopied: 'リンクをコピーしました',
+  saveSite: '監視サイトとして保存',
+  sitesTitle: '監視サイト', sitesEmpty: 'まだサイトがありません。分析して範囲を保存するか、バックアップを読み込んでください。',
+  siteName: '名前', siteType: '種類', threshold: '変化が何 % 以上で警告', baseline: '基準日', notes: 'メモ',
+  save: '保存', del: '削除', checkNow: '今すぐ確認', checkAll: '期限のサイトをすべて確認', open: '開く', ack: '警告を解除',
+  lastCheck: '最終確認', never: '未確認', alertOn: '変化がしきい値を超過', ok: 'しきい値以内', due: '確認が必要',
+  importBtn: 'バックアップを読み込む', exportBtn: 'バックアップを書き出す', imported: '{n} 件のサイトを読み込みました',
+  confirmDelete: 'このサイトと履歴を削除しますか？', yes: '削除', no: '残す',
+  seriesTitle: '月ごとの推移', seriesHelp: '1か月に1枚の晴天画像、最大 24 点。現在の範囲を使います。',
+  from: '開始', to: '終了', points: '最大点数', runSeries: '推移を作成', exportSeriesCsv: '推移 CSV',
+  seriesEmpty: 'まだ推移はありません。', noScene: '晴天画像なし',
+  types: { solar: '太陽光', wind: '風力', hydro: '水力', thermal: '火力', nuclear: '原子力', substation: '変電所・送電網', storage: '蓄電', construction: '建設現場', other: 'その他' },
+  errors: {
+    noBefore: '変化前の日付付近に晴天画像がありません。検索期間を広げるか雲量の上限を上げてください。',
+    noAfter: '変化後の日付付近に晴天画像がありません。検索期間を広げるか雲量の上限を上げてください。',
+    crsMismatch: 'この範囲では2つの日付の画像が別の地図帯に入っています。範囲を少し動かすか日付を変えてください。',
+    sameScene: '2つの日付が同じ画像になりました。日付の間隔を広げてください。',
+    network: '衛星カタログまたは画像に接続できません。接続を確認して再試行してください。',
+    area: '範囲は 20 × 20 km 未満にしてください。',
+    dates: '変化後の日付は変化前より後にしてください。',
+    generic: 'エラーが発生しました：{msg}',
+  },
+  footer: '加工した Copernicus Sentinel データを含みます。結果は参考用のスクリーニングで、測量レベルではありません。',
+  langBtn: '日本語',
+  report: 'レポート', skip: '操作エリアへ移動', mapLabel: '地図：クリックで範囲の中心を設定',
+  shortcuts: 'キー：R 分析 · / 検索 · D 四角形 · P 多角形 · 1 2 3 タブ切替',
+  drawPolygon: '多角形を描く', polyFinish: '完了（{n} 点）', polyHelp: '地図上で3点以上タップしてから「完了」を押してください。',
+  layerPv: '太陽光パネル（β）', pvStat: '太陽光パネルの可能性（β）', pvNew: '新規',
+  layers: 'レイヤー', shareList: 'リストを共有', shareCopied: '共有リンクをコピーしました', shareEmpty: '共有できるサイトがまだありません',
+  shareImportTitle: '共有されたサイトを読み込みますか？', importShared: '読み込む',
+  drawArea: '範囲を描く', drawing: '地図上をドラッグ…', myLocation: '現在地', locFail: '位置情報を取得できません',
+  recent: '最近の分析', recentPick: '最近の分析を選ぶ…', clearRecent: 'クリア',
+  layerSwipe: 'スワイプ', swipe: '変化前 ◀ ▶ 変化後',
+  hotspots: '変化のホットスポット', hotspotsEmpty: 'まとまった変化は見つかりませんでした。', hotspotZoom: '地図で表示',
+};
+
+STRINGS.es = {
+  tagline: 'Monitoreo satelital de cambios en instalaciones de energía',
+  navAnalyze: 'Analizar', navSites: 'Mis sitios', navSeries: 'Tendencias', navMethods: 'Método y límites',
+  areaTitle: 'Elige un área', areaHelp: 'Haz clic en el mapa para centrar el área, elige un sitio de ejemplo o escribe coordenadas.',
+  presets: 'Sitios de energía de ejemplo', presetPick: 'Elige un ejemplo…', presetNote: 'Las ubicaciones son aproximadas.',
+  sideKm: 'Tamaño del área', search: 'Buscar un lugar', searchPh: 'Ciudad o coordenadas (lat, lon)', go: 'Ir',
+  bboxLabel: 'Recuadro (O, S, E, N)', apply: 'Aplicar',
+  datesTitle: 'Elige dos fechas', before: 'Antes', after: 'Después', windowDays: 'Ventana de búsqueda (± días)', maxCloud: 'Nubosidad máxima (%)',
+  sensitivity: 'Sensibilidad', sensLow: 'Baja', sensMed: 'Media', sensHigh: 'Alta',
+  run: 'Analizar', cancel: 'Cancelar', running: 'Procesando…',
+  stepSearch: 'Buscando en catálogos satelitales', stepRead: 'Leyendo imágenes', stepCompare: 'Comparando escenas', stepDone: 'Listo',
+  resultTitle: 'Resultado', emptyResult: 'Elige un área y dos fechas y luego analiza. Las imágenes son de Sentinel-2, gratuitas (píxeles de 10 m).',
+  changed: 'Área con cambios', changedOfValid: 'de los píxeles despejados', validPx: 'Píxeles despejados',
+  built: 'Nueva superficie construida / paneles', vegLoss: 'Pérdida de vegetación', vegGain: 'Aumento de vegetación', water: 'Cambio de agua', other: 'Otro cambio', invalid: 'Nubes / sin datos',
+  ndvi: 'NDVI medio', ndbi: 'NDBI medio', scene: 'Escena', cloud: 'nubes', catalogue: 'Catálogo',
+  layerChange: 'Capa de cambios', layerBefore: 'Imagen de antes', layerAfter: 'Imagen de después', layerNone: 'Sin imagen', opacity: 'Opacidad',
+  exportCsv: 'CSV', exportGeo: 'GeoJSON', exportPng: 'Informe PNG', copyLink: 'Copiar enlace', linkCopied: 'Enlace copiado',
+  saveSite: 'Guardar como sitio monitoreado',
+  sitesTitle: 'Sitios monitoreados', sitesEmpty: 'Aún no hay sitios. Analiza un área y guárdala, o importa una copia de seguridad.',
+  siteName: 'Nombre', siteType: 'Tipo', threshold: 'Alertar si el cambio ≥ (%)', baseline: 'Fecha base', notes: 'Notas',
+  save: 'Guardar', del: 'Eliminar', checkNow: 'Revisar ahora', checkAll: 'Revisar todos los pendientes', open: 'Abrir', ack: 'Descartar alerta',
+  lastCheck: 'Última revisión', never: 'nunca', alertOn: 'Cambio por encima del umbral', ok: 'Dentro del umbral', due: 'Revisión pendiente',
+  importBtn: 'Importar copia', exportBtn: 'Exportar copia', imported: 'Se importaron {n} sitios',
+  confirmDelete: '¿Eliminar este sitio y su historial?', yes: 'Eliminar', no: 'Conservar',
+  seriesTitle: 'Tendencia mensual', seriesHelp: 'Una escena despejada por mes, hasta 24 puntos. Usa el área actual.',
+  from: 'Desde', to: 'Hasta', points: 'Puntos máximos', runSeries: 'Crear tendencia', exportSeriesCsv: 'CSV de tendencia',
+  seriesEmpty: 'Aún no hay tendencia.', noScene: 'sin escena despejada',
+  types: { solar: 'Solar', wind: 'Eólica', hydro: 'Hidroeléctrica', thermal: 'Térmica', nuclear: 'Nuclear', substation: 'Subestación / red', storage: 'Almacenamiento', construction: 'Obra', other: 'Otro' },
+  errors: {
+    noBefore: 'No hay una escena despejada cerca de la fecha de antes. Amplía la ventana o sube la nubosidad máxima.',
+    noAfter: 'No hay una escena despejada cerca de la fecha de después. Amplía la ventana o sube la nubosidad máxima.',
+    crsMismatch: 'Las dos fechas caen en zonas de mapa distintas para esta área. Mueve un poco el área o elige otras fechas.',
+    sameScene: 'Ambas fechas coinciden con la misma escena. Elige fechas más separadas.',
+    network: 'No se pudo conectar con los catálogos o las imágenes. Revisa tu conexión e inténtalo de nuevo.',
+    area: 'El área debe medir menos de 20 × 20 km.',
+    dates: 'La fecha de después debe ser posterior a la de antes.',
+    generic: 'Algo salió mal: {msg}',
+  },
+  footer: 'Contiene datos modificados de Copernicus Sentinel. Los resultados son una evaluación indicativa, no mediciones de precisión topográfica.',
+  langBtn: 'Español',
+  report: 'Informe', skip: 'Ir a los controles', mapLabel: 'Mapa: haz clic para centrar el área',
+  shortcuts: 'Teclas: R analizar · / buscar · D recuadro · P polígono · 1 2 3 cambiar pestaña',
+  drawPolygon: 'Dibujar polígono', polyFinish: 'Terminar ({n} puntos)', polyHelp: 'Toca al menos 3 puntos en el mapa y luego pulsa Terminar.',
+  layerPv: 'Paneles solares (beta)', pvStat: 'Posibles paneles solares (beta)', pvNew: 'nuevos',
+  layers: 'Capas', shareList: 'Compartir lista', shareCopied: 'Enlace para compartir copiado', shareEmpty: 'Aún no hay sitios para compartir',
+  shareImportTitle: '¿Importar los sitios compartidos?', importShared: 'Importar',
+  drawArea: 'Dibujar área', drawing: 'Arrastra sobre el mapa…', myLocation: 'Mi ubicación', locFail: 'Ubicación no disponible',
+  recent: 'Análisis recientes', recentPick: 'Elige un análisis reciente…', clearRecent: 'Borrar',
+  layerSwipe: 'Deslizar', swipe: 'Antes ◀ ▶ Después',
+  hotspots: 'Focos de cambio', hotspotsEmpty: 'No se encontraron zonas de cambio agrupadas.', hotspotZoom: 'Ver en el mapa',
+};
+
+export const LANGS = [['en', 'English'], ['zh', '中文'], ['ja', '日本語'], ['es', 'Español']];
+
 export function makeT(lang) {
   const dict = STRINGS[lang] || STRINGS.en;
   return (key, vars) => {
@@ -117,6 +223,7 @@ export function makeT(lang) {
 }
 
 export function detectLang(saved, navLang) {
-  if (saved === 'en' || saved === 'zh') return saved;
-  return /^zh/i.test(navLang || '') ? 'zh' : 'en';
+  if (STRINGS[saved]) return saved;
+  const m = /^(zh|ja|es)/i.exec(navLang || '');
+  return m ? m[1].toLowerCase() : 'en';
 }

@@ -49,6 +49,7 @@ small { font-size: 13px }
 .tabs a[aria-current=page] { border-bottom-color: var(--alarm); color: var(--cobalt) }
 .badge { background: var(--alarm); color: #fff; border-radius: 99px; font: 600 12px/20px "IBM Plex Mono", monospace; padding: 0 7px }
 .top .btn.ghost { border-color: var(--ink) }
+.langsel { width: auto; min-height: 40px; border-radius: 999px; border: 1.5px solid var(--ink); padding: 6px 30px 6px 14px; font-weight: 600; font-size: 14px }
 
 /* layout: map band on top, panel below */
 .layout { display: block }

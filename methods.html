@@ -14,7 +14,7 @@
   .doc td, .doc th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top }
   .doc code { background: var(--field); padding: 1px 5px; border-radius: 4px }
   .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-inline-end: 6px }
-  [lang-block] { display: none } html[lang=en] [lang-block=en], html[lang=zh-Hant] [lang-block=zh] { display: block }
+  [lang-block] { display: none } html[lang=en] [lang-block=en], html[lang=ja] [lang-block=en], html[lang=es] [lang-block=en], html[lang=zh-Hant] [lang-block=zh] { display: block }
 </style>
 </head>
 <body>
@@ -99,6 +99,7 @@
   let lang = 'en';
   try { lang = JSON.parse(localStorage.getItem(KEY) || '{}').settings?.lang || (/^zh/i.test(navigator.language) ? 'zh' : 'en'); } catch { lang = /^zh/i.test(navigator.language) ? 'zh' : 'en'; }
   const apply = () => { document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en'; document.getElementById('langBtn').textContent = lang === 'zh' ? 'EN' : '中文'; };
+  if (lang !== 'zh') lang = 'en';
   document.getElementById('langBtn').addEventListener('click', () => {
     lang = lang === 'zh' ? 'en' : 'zh';
     try { const s = JSON.parse(localStorage.getItem(KEY) || '{"version":1,"sites":[],"settings":{}}'); s.settings = { ...(s.settings || {}), lang }; localStorage.setItem(KEY, JSON.stringify(s)); } catch {}

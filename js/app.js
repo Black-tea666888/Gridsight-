@@ -6,7 +6,7 @@ import { Pipeline, CancelledError } from './core/pipeline.js';
 import { trueColor, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
-import { makeT, detectLang } from './core/i18n.js';
+import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml } from './core/report.js';
 
@@ -250,7 +250,7 @@ import { siteReportHtml } from './core/report.js';
     const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
     if (m) { setBbox(bboxFromCenter(Number(m[1]), Number(m[2]), Number($('side').value))); return; }
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': lang === 'zh' ? 'zh-TW,en' : 'en' } });
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': { zh: 'zh-TW,en', ja: 'ja,en', es: 'es,en' }[lang] || 'en' } });
       const j = await res.json();
       if (!j.length) { toast('—'); return; }
       setBbox(bboxFromCenter(Number(j[0].lat), Number(j[0].lon), Number($('side').value)));
@@ -740,11 +740,11 @@ import { siteReportHtml } from './core/report.js';
 
   function applyLang() {
     t = makeT(lang);
-    document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+    document.documentElement.lang = { zh: 'zh-Hant', ja: 'ja', es: 'es' }[lang] || 'en';
+    $('langSel').value = lang;
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
-    $('langBtn').textContent = t('langBtn');
     const keep = $('preset').value;
     renderPresets(); $('preset').value = keep;
     renderTypeOptions();
@@ -755,7 +755,8 @@ import { siteReportHtml } from './core/report.js';
     if (state.result) renderResult();
     renderSeries();
   }
-  $('langBtn').addEventListener('click', () => { lang = lang === 'zh' ? 'en' : 'zh'; store.setSetting('lang', lang); applyLang(); });
+  $('langSel').innerHTML = LANGS.map(([code, name]) => `<option value="${code}">${name}</option>`).join('');
+  $('langSel').addEventListener('change', (e) => { lang = e.target.value; store.setSetting('lang', lang); applyLang(); });
 
   // ---------- helpers ----------
   function toast(msg) {
@@ -763,7 +764,7 @@ import { siteReportHtml } from './core/report.js';
     el.textContent = msg; el.hidden = false;
     clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 3200);
   }
-  function fmt(v, d) { return v == null || !Number.isFinite(v) ? '—' : Number(v).toLocaleString(lang === 'zh' ? 'zh-TW' : 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function fmt(v, d) { return v == null || !Number.isFinite(v) ? '—' : Number(v).toLocaleString({ zh: 'zh-TW', ja: 'ja-JP', es: 'es-ES' }[lang] || 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function round(v, d) { return Math.round(v * 10 ** d) / 10 ** d; }
   function clampNum(v, lo, hi, dflt) { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; }
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
