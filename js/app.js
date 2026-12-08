@@ -347,6 +347,7 @@ import { siteReportHtml } from './core/report.js';
       state.activeSiteId = null;
       renderResult();
       writeHash();
+      if (matchMedia('(max-width: 900px)').matches) $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       store.addRecent({ bbox: r.bbox, before: $('dBefore').value, after: $('dAfter').value, changedHa: r.stats.changedHa });
       renderRecent();
     } catch (e) {
@@ -419,8 +420,8 @@ import { siteReportHtml } from './core/report.js';
     drawRgba($('cBefore'), imgOf(r, r.beforeBands), r.width, r.height);
     drawRgba($('cAfter'), imgOf(r, r.afterBands), r.width, r.height);
     drawRgba($('cChange'), changeOnAfter(r), r.width, r.height);
-    $('capBefore').textContent = `${t('before')} · ${r.before.date}`;
-    $('capAfter').textContent = `${t('after')} · ${r.after.date}`;
+    $('capBefore').innerHTML = `${esc(t('before'))}<b>${esc(r.before.date)}</b>`;
+    $('capAfter').innerHTML = `${esc(t('after'))}<b>${esc(r.after.date)}</b>`;
     renderHotspots();
     const main = rows.reduce((m, x) => (x[2] > m[2] ? x : m), rows[0]);
     $('rSummary').hidden = false;
