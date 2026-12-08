@@ -353,3 +353,14 @@ export function radarImage(b, width, height) {
   }
   return out;
 }
+
+/** Mean VV / VH backscatter in dB over valid pixels (for radar trends). */
+export function radarSummary(b) {
+  let n = 0, vv = 0, vh = 0, nh = 0;
+  for (let i = 0; i < b.vv.length; i++) {
+    if (!(b.vv[i] > 0)) continue;
+    n++; vv += toDb(b.vv[i]);
+    if (b.vh[i] > 0) { nh++; vh += toDb(b.vh[i]); }
+  }
+  return { validPct: b.vv.length ? (n / b.vv.length) * 100 : 0, vvDb: n ? vv / n : null, vhDb: nh ? vh / nh : null };
+}

@@ -2,7 +2,7 @@
 
 import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER, sameOrbit } from './stac.js';
 import { itemEpsg, polygonMask, validRing } from './geo.js';
-import { analyzePair, analyzeRadarPair, sceneSummary, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
+import { analyzePair, analyzeRadarPair, sceneSummary, radarSummary, radarImage, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
@@ -134,10 +134,11 @@ export class Pipeline {
 
   /** Monthly series of mean indices. opts: { bbox, from, to, maxCloud, maxPoints, onPoint, signal } */
   async series(opts) {
-    const { bbox, from, to, maxCloud = 40, maxPoints = 12, onPoint = () => {}, signal, frames = false } = opts;
+    const { bbox, from, to, maxCloud = 40, maxPoints = 12, onPoint = () => {}, signal, frames = false, mode = 'optical' } = opts;
     const months = monthSteps(from, to, maxPoints);
     const out = [];
-    let epsg = null, providerOrder;
+    const radar = mode === 'radar';
+    let epsg = null, providerOrder = radar ? ['s1'] : undefined, first = null;
     for (let i = 0; i < months.length; i++) {
       if (signal?.aborted) throw new CancelledError();
       const month = months[i];
@@ -145,14 +146,21 @@ export class Pipeline {
       try {
         const r = await this.stac.search(bbox, monthInterval(month), maxCloud, `${month}-15`, providerOrder);
         providerOrder = [r.provider.id];
-        const item = r.items.find((it) => epsg == null || itemEpsg(it) === epsg);
+        const item = r.items.find((it) => (epsg == null || itemEpsg(it) === epsg) && (!radar || !first || sameOrbit(first, it)));
         if (item) {
           epsg = epsg ?? itemEpsg(item);
+          first = first || item;
           this.reader.signHref = (p, h) => this.stac.signHref(p, h);
           const grid = this.reader.gridFor(item, bbox, epsg);
-          const bands = await this.reader.readScene(r.provider, item, grid);
-          point = { month, ...sceneInfo(item, r.provider), ...sceneSummary(bands) };
-          if (frames) point.frame = downsampleRgba(trueColor(bands, grid.width, grid.height), grid.width, grid.height, 360);
+          if (radar) {
+            const bands = await this.reader.readRadar(r.provider, item, grid);
+            point = { month, mode: 'radar', id: item.id, date: String(item.properties.datetime).slice(0, 10), ...radarSummary(bands) };
+            if (frames) point.frame = downsampleRgba(radarImage(bands, grid.width, grid.height), grid.width, grid.height, 360);
+          } else {
+            const bands = await this.reader.readScene(r.provider, item, grid);
+            point = { month, ...sceneInfo(item, r.provider), ...sceneSummary(bands) };
+            if (frames) point.frame = downsampleRgba(trueColor(bands, grid.width, grid.height), grid.width, grid.height, 360);
+          }
         } else {
           point.empty = true;
         }

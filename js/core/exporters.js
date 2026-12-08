@@ -57,6 +57,8 @@ export function seriesRows(site, series) {
     ndvi: r3(p.ndvi),
     ndbi: r3(p.ndbi),
     ndwi: r3(p.ndwi),
+    vv_db: r3(p.vvDb),
+    vh_db: r3(p.vhDb),
   }));
 }
 

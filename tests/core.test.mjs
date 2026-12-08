@@ -392,3 +392,24 @@ test('radar pipeline pairs scenes on the same orbit', async () => {
   const bad = { ...stacFake, async search(b, d, m, target) { return { provider: stac.PROVIDERS.s1, items: target.startsWith('2024') ? [mk('b1', '2024-01-02', 69, 'descending')] : [mk('a1', '2025-01-03', 142, 'ascending')] }; } };
   await assert.rejects(new Pipeline({ stac: bad, reader: readerFake }).analyzeRadar({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' }), (e) => e.code === 'noOrbitMatch');
 });
+
+test('radar summary and radar trend series', async () => {
+  const s = an.radarSummary({ vv: Float32Array.from([0.1, 0.1, 0]), vh: Float32Array.from([0.01, 0, 0]) });
+  assert.ok(Math.abs(s.vvDb + 10) < 1e-6);
+  assert.ok(Math.abs(s.vhDb + 20) < 1e-6);
+  assert.ok(Math.abs(s.validPct - 66.666) < 0.01);
+  const { Pipeline } = await import('../js/core/pipeline.js');
+  const mk = (id, date, ro) => ({ id, bbox: [-1, -1, 2, 2], properties: { datetime: `${date}T00:00:00Z`, 'proj:epsg': 32651, 'sat:relative_orbit': ro, 'sat:orbit_state': 'ascending' }, assets: {} });
+  const stacFake = {
+    async search(b, interval, mc, target, order) {
+      assert.deepEqual(order, ['s1']);
+      const m = target.slice(0, 7);
+      return { provider: stac.PROVIDERS.s1, items: m === '2024-02' ? [mk('x', '2024-02-03', 69), mk('y', '2024-02-09', 142)] : [mk(`s${m}`, `${m}-05`, 142)] };
+    },
+    async signHref(p, h) { return h; },
+  };
+  const readerFake = { gridFor: () => ({ projBbox: [0, 0, 20, 20], width: 2, height: 2, pixelM: 10 }), async readRadar() { return { vv: new Float32Array(4).fill(0.1), vh: new Float32Array(4).fill(0.01) }; } };
+  const pts = await new Pipeline({ stac: stacFake, reader: readerFake }).series({ bbox: [0, 0, 1, 1], from: '2024-01-01', to: '2024-03-01', mode: 'radar', frames: true });
+  assert.deepEqual(pts.map((p) => p.id), ['s2024-01', 'y', 's2024-03']);
+  assert.ok(pts.every((p) => p.mode === 'radar' && Math.abs(p.vvDb + 10) < 1e-6 && p.frame));
+});

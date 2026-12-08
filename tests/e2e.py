@@ -247,6 +247,12 @@ def main():
         size = len(open(vid.path(), "rb").read())
         print("time-lapse video:", vid.suggested_filename, size, "bytes")
         assert size > 1000
+        # radar trend
+        page.select_option("#sSource", "radar")
+        page.click("#seriesBtn")
+        page.wait_for_function("document.querySelector('#seriesTable th:nth-child(4)')?.textContent === 'VV dB' && document.querySelectorAll('#seriesTable tbody tr').length === 4", timeout=30000)
+        print("radar trend:", page.text_content("#seriesTable tbody tr td:nth-child(4)"))
+        page.select_option("#sSource", "optical")
 
         # reload keeps sites and language
         page.reload()

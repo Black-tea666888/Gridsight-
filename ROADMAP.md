@@ -23,6 +23,6 @@ Work top to bottom. Each upgrade must keep `npm test` and `tests/e2e.py` passing
 - [x] Performance budget: lazy-load Chart.js (geotiff stays eager; it is needed for every analysis)
 
 ## Ideas for later
-- [ ] Radar mode for monitored-site checks and trends (sites already remember their mode)
+- [x] Radar mode for monitored-site checks and monthly trends (VV/VH dB chart, radar time-lapse)
 - [ ] Wind turbine counting from radar bright points
 - [ ] Optional email alerts through a small serverless function (needs a free backend account)

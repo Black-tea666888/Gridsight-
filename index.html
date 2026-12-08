@@ -187,6 +187,8 @@
       <h2 data-i18n="seriesTitle">Monthly trend</h2>
       <p class="muted" data-i18n="seriesHelp">One clear scene per month.</p>
       <div class="grid2">
+        <div class="field"><label for="sSource" data-i18n="source">Data source</label>
+          <select id="sSource"><option value="optical" data-i18n="srcOptical">Optical</option><option value="radar" data-i18n="srcRadar">Radar</option></select></div>
         <div class="field"><label for="sFrom" data-i18n="from">From</label><input type="month" id="sFrom"></div>
         <div class="field"><label for="sTo" data-i18n="to">To</label><input type="month" id="sTo"></div>
         <div class="field"><label for="sPts" data-i18n="points">Max points</label><input type="number" id="sPts" min="3" max="24" value="12"></div>

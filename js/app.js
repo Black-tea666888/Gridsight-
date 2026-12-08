@@ -688,7 +688,7 @@ import { siteReportHtml } from './core/report.js';
     try {
       state.series = await pipeline.series({
         bbox: state.bbox, from: `${from}-01`, to: `${to}-01`, maxCloud: clampNum($('sCloud').value, 0, 100, 40),
-        maxPoints: clampNum($('sPts').value, 3, 24, 12), signal: state.sAbort.signal, frames: true,
+        maxPoints: clampNum($('sPts').value, 3, 24, 12), signal: state.sAbort.signal, frames: true, mode: $('sSource').value,
         onPoint: (p, i, n) => { pts.push(p); state.series = pts.slice(); renderSeries(); progress('s', `${p.month} (${i + 1}/${n})`, (i + 1) / n); },
       });
       renderSeries();
@@ -718,7 +718,7 @@ import { siteReportHtml } from './core/report.js';
     $('tlFrame').value = String(i);
     $('tlLabel').textContent = p.date || p.month;
     $('mapStat').hidden = false;
-    $('mapStat').innerHTML = `<b>${esc(p.date || p.month)}</b>${esc(t('tlTitle'))} · NDVI ${esc(fmt(p.ndvi, 2))}`;
+    $('mapStat').innerHTML = `<b>${esc(p.date || p.month)}</b>${esc(t('tlTitle'))} · ${p.mode === 'radar' ? `VV ${esc(fmt(p.vvDb, 1))} dB` : `NDVI ${esc(fmt(p.ndvi, 2))}`}`;
   }
   function stopTimelapse() {
     clearInterval(tlTimer); tlTimer = null;
@@ -776,14 +776,14 @@ import { siteReportHtml } from './core/report.js';
     const sr = state.series || [];
     $('seriesEmpty').hidden = sr.length > 0;
     $('seriesCsv').disabled = !sr.length;
-    $('seriesTable').innerHTML = sr.length ? `<thead><tr><th>Month</th><th>${esc(t('scene'))}</th><th>${esc(t('validPx'))}</th><th>NDVI</th><th>NDBI</th></tr></thead><tbody>` +
-      sr.map((p) => `<tr><td>${esc(p.month)}</td><td>${esc(p.date || t('noScene'))}</td><td>${p.validPct ? fmt(p.validPct, 0) + '%' : '—'}</td><td>${fmt(p.ndvi, 3)}</td><td>${fmt(p.ndbi, 3)}</td></tr>`).join('') + '</tbody>' : '';
+    const isRadar = sr.some((p) => p.mode === 'radar');
+    const cols = isRadar ? [['VV dB', 'vvDb', 1], ['VH dB', 'vhDb', 1]] : [['NDVI', 'ndvi', 3], ['NDBI', 'ndbi', 3]];
+    $('seriesTable').innerHTML = sr.length ? `<thead><tr><th>Month</th><th>${esc(t('scene'))}</th><th>${esc(t('validPx'))}</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>` +
+      sr.map((p) => `<tr><td>${esc(p.month)}</td><td>${esc(p.date || t('noScene'))}</td><td>${p.validPct ? fmt(p.validPct, 0) + '%' : '—'}</td>${cols.map((c) => `<td>${fmt(p[c[1]], c[2])}</td>`).join('')}</tr>`).join('') + '</tbody>' : '';
     const labels = sr.map((p) => p.month);
-    const data = { labels, datasets: [
-      { label: 'NDVI', data: sr.map((p) => p.ndvi), borderColor: '#1f3cff', backgroundColor: '#1f3cff', spanGaps: true, tension: 0.2 },
-      { label: 'NDBI', data: sr.map((p) => p.ndbi), borderColor: '#ff5a1f', backgroundColor: '#ff5a1f', spanGaps: true, tension: 0.2 },
-    ] };
-    if (state.chart) { state.chart.data = data; state.chart.update(); return; }
+    const data = { labels, datasets: cols.map((c, k) => ({ label: c[0], data: sr.map((p) => p[c[1]]), borderColor: k ? '#ff5a1f' : '#1f3cff', backgroundColor: k ? '#ff5a1f' : '#1f3cff', spanGaps: true, tension: 0.2 })) };
+    const scales = isRadar ? { y: { suggestedMin: -25, suggestedMax: 0 } } : { y: { suggestedMin: -0.3, suggestedMax: 0.8 } };
+    if (state.chart) { state.chart.data = data; state.chart.options.scales = scales; state.chart.update(); return; }
     if (!window.Chart) {
       if (!sr.length || renderSeries.loading) return;
       renderSeries.loading = true;
@@ -796,7 +796,7 @@ import { siteReportHtml } from './core/report.js';
     }
     state.chart = new Chart($('seriesChart'), {
       type: 'line', data,
-      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { suggestedMin: -0.3, suggestedMax: 0.8 } } },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' } }, scales },
     });
   }
 
