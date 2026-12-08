@@ -214,3 +214,9 @@ export function hotspots(classes, width, height, minPixels = 4, max = 50) {
   out.sort((a, b) => b.pixels - a.pixels);
   return out.slice(0, max);
 }
+
+/** Full comparison job (classification + hotspots); runs in a Web Worker or inline. */
+export function analyzePair(before, after, pixelAreaM2, t, width, height) {
+  const { classes, stats } = compare(before, after, pixelAreaM2, t);
+  return { classes, stats, rawHotspots: hotspots(classes, width, height, 4, 12) };
+}

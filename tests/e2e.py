@@ -34,14 +34,29 @@ def main():
     errors = []
     with sync_playwright() as p:
         b = p.chromium.launch()
-        ctx = b.new_context(viewport={"width": 1400, "height": 900}, accept_downloads=True, locale="en-US")
+        ctx = b.new_context(viewport={"width": 1400, "height": 900}, accept_downloads=True, locale="en-US", permissions=["clipboard-read", "clipboard-write"])
         page = ctx.new_page()
         page.on("console", lambda m: m.type == "error" and errors.append(m.text))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         page.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
+        page.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [
+            {"geometry": {"coordinates": [120.68, 24.14]}, "properties": {"name": "Taichung", "country": "Taiwan"}},
+            {"geometry": {"coordinates": [120.09, 23.13]}, "properties": {"name": "Qigu", "city": "Tainan", "country": "Taiwan"}}]})))
         page.goto(BASE + "/index.html")
         page.wait_for_selector("#preset option:nth-child(2)", state="attached")
+        assert page.evaluate("typeof window.Chart") == "undefined", "Chart.js should load lazily"
+
+        # place suggestions
+        page.fill("#place", "Taich")
+        page.wait_for_selector("#suggest li")
+        assert page.locator("#suggest li").count() == 2
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        assert page.is_hidden("#suggest")
+        assert page.input_value("#place") == "Qigu, Taiwan"
+        assert "120.0" in page.input_value("#bbox"), page.input_value("#bbox")
 
         page.fill("#place", "23.13, 120.09")
         page.click("#searchForm button")
@@ -91,6 +106,7 @@ def main():
         # GeoJSON includes the hotspot polygon
         geo = page.evaluate("""() => { const s = window.__gridsight.state; return s.result.hotspots.length }""")
         assert geo == 1
+        assert page.evaluate("Array.isArray(window.__gridsight.state.result.rawHotspots)"), "worker result missing hotspots"
 
         for btn in ["#expCsv", "#expGeo", "#expPng"]:
             with page.expect_download() as d:
@@ -108,6 +124,24 @@ def main():
         assert "Change above threshold" in status
         assert page.is_visible("#alertBadge")
 
+        # share the site list by link and import it in a fresh browser
+        page.click("#shareSites")
+        link = page.evaluate("navigator.clipboard.readText()")
+        print("share link:", link[:80])
+        assert "#sites?share=" in link
+        c2 = b.new_context(locale="en-US")
+        p2 = c2.new_page()
+        p2.on("pageerror", lambda e: errors.append("share: " + str(e)))
+        p2.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
+        p2.goto(link)
+        p2.wait_for_selector("#shareDlg[open]")
+        assert "Test farm" in p2.text_content("#shareList")
+        p2.click("#shareDlg button[value=yes]")
+        p2.wait_for_selector(".site")
+        assert p2.locator(".site").count() == 1
+        assert p2.evaluate("location.hash") == "#sites"
+        c2.close()
+
         page.click("#langBtn")
         assert page.text_content("#view-sites h2") == "監測場站", page.text_content("#view-sites h2")
         page.click('.site button[data-act="ack"]')
@@ -118,7 +152,8 @@ def main():
         page.fill("#sTo", "2024-04")
         page.click("#seriesBtn")
         page.wait_for_function("document.querySelectorAll('#seriesTable tbody tr').length === 4", timeout=30000)
-        print("trend rows ok")
+        page.wait_for_function("typeof window.Chart === 'function'")
+        print("trend rows ok, chart loaded lazily")
 
         # reload keeps sites and language
         page.reload()

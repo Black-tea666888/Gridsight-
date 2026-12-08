@@ -2,7 +2,7 @@
 
 import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER } from './stac.js';
 import { itemEpsg } from './geo.js';
-import { compare, sceneSummary, DEFAULT_THRESHOLDS } from './analysis.js';
+import { analyzePair, sceneSummary, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
@@ -18,9 +18,11 @@ export function sceneInfo(item, provider) {
 }
 
 export class Pipeline {
-  constructor({ stac, reader }) {
+  constructor({ stac, reader, compareFn }) {
     this.stac = stac;
     this.reader = reader;
+    // compareFn(before, after, pixelArea, thresholds, width, height) → Promise<{ classes, stats, rawHotspots }>
+    this.compareFn = compareFn || (async (...args) => analyzePair(...args));
   }
 
   /**
@@ -72,13 +74,14 @@ export class Pipeline {
 
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
-    const { classes, stats } = compare(sa, sb, pixelArea, thresholds);
+    const { classes, stats, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height);
+    check();
     onProgress('done', 1);
     return {
       bbox, provider: provider.name, providerId: provider.id, grid,
       width: grid.width, height: grid.height,
       before: sceneInfo(before, provider), after: sceneInfo(after, provider),
-      beforeBands: sa, afterBands: sb, classes, stats, thresholds,
+      beforeBands: sa, afterBands: sb, classes, stats, rawHotspots, thresholds,
       alternatives: { before: a.items.length, after: b.items.length },
     };
   }

@@ -3,9 +3,9 @@ import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm } fr
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { trueColor, classOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots } from './core/analysis.js';
+import { trueColor, classOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
-import { SiteStore, SITE_TYPES, dueSites } from './core/store.js';
+import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 
@@ -17,7 +17,29 @@ import { PRESETS } from './presets.js';
 
   const stac = new StacClient();
   const reader = new RasterReader({ GeoTIFF: window.GeoTIFF, proj4: window.proj4 });
-  const pipeline = new Pipeline({ stac, reader });
+  // Pixel comparison in a Web Worker; falls back to the main thread if workers are unavailable.
+  const compareFn = (() => {
+    let worker = null, seq = 0;
+    const pending = new Map();
+    try {
+      worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = (e) => {
+        const p = pending.get(e.data.id);
+        if (!p) return;
+        pending.delete(e.data.id);
+        e.data.error ? p.reject(new Error(e.data.error)) : p.resolve(e.data.out);
+      };
+      worker.onerror = () => { for (const p of pending.values()) p.fallback(); pending.clear(); worker = null; };
+    } catch { worker = null; }
+    return (...args) => new Promise((resolve, reject) => {
+      const fallback = () => { try { resolve(analyzePair(...args)); } catch (err) { reject(err); } };
+      if (!worker) { fallback(); return; }
+      const id = ++seq;
+      pending.set(id, { resolve, reject, fallback });
+      worker.postMessage({ id, args });
+    });
+  })();
+  const pipeline = new Pipeline({ stac, reader, compareFn });
 
   const state = { bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
 
@@ -124,6 +146,51 @@ import { PRESETS } from './presets.js';
     const b = parseBboxString($('bbox').value);
     if (!b || !setBbox(b)) toast(t('errors.area'));
   });
+  // place suggestions (Photon geocoder, built for type-ahead)
+  let sugTimer = null, sugCtl = null, sugItems = [], sugIdx = -1;
+  function closeSuggest() { $('suggest').hidden = true; $('place').setAttribute('aria-expanded', 'false'); sugIdx = -1; }
+  function pickSuggest(i) {
+    const s = sugItems[i];
+    if (!s) return;
+    $('place').value = s.label;
+    closeSuggest();
+    setBbox(bboxFromCenter(s.lat, s.lon, Number($('side').value)));
+  }
+  function drawSuggest() {
+    $('suggest').innerHTML = sugItems.map((s, i) => `<li role="option" id="sug${i}" data-i="${i}" aria-selected="${i === sugIdx}">${esc(s.name)}<small>${esc(s.detail)}</small></li>`).join('');
+    $('suggest').hidden = !sugItems.length;
+    $('place').setAttribute('aria-expanded', String(!!sugItems.length));
+  }
+  $('place').addEventListener('input', () => {
+    clearTimeout(sugTimer);
+    const q = $('place').value.trim();
+    if (q.length < 3 || /^-?\d/.test(q)) { sugItems = []; closeSuggest(); return; }
+    sugTimer = setTimeout(async () => {
+      sugCtl?.abort(); sugCtl = new AbortController();
+      try {
+        const res = await fetch(`https://photon.komoot.io/api/?limit=5&q=${encodeURIComponent(q)}`, { signal: sugCtl.signal });
+        const j = await res.json();
+        sugItems = (j.features || []).map((f) => {
+          const p = f.properties || {};
+          const detail = [p.city, p.state, p.country].filter((v) => v && v !== p.name).join(', ');
+          return { name: p.name || detail, detail, label: [p.name, p.country].filter(Boolean).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+        }).filter((s) => s.name);
+        sugIdx = -1; drawSuggest();
+      } catch { /* suggestions are optional */ }
+    }, 350);
+  });
+  $('place').addEventListener('keydown', (e) => {
+    if ($('suggest').hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : -1) + sugItems.length) % sugItems.length;
+      drawSuggest(); $('place').setAttribute('aria-activedescendant', `sug${sugIdx}`);
+    } else if (e.key === 'Enter' && sugIdx >= 0) { e.preventDefault(); pickSuggest(sugIdx); }
+    else if (e.key === 'Escape') closeSuggest();
+  });
+  $('suggest').addEventListener('pointerdown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pickSuggest(Number(li.dataset.i)); } });
+  $('place').addEventListener('blur', () => setTimeout(closeSuggest, 150));
+
   $('searchForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const q = $('place').value.trim();
@@ -253,7 +320,7 @@ import { PRESETS } from './presets.js';
     if (!r.hotspots) {
       const cellHa = r.stats.validHa / Math.max(1, r.stats.pixels * r.stats.validPct / 100);
       const toLL = linearLonLat(r.bbox);
-      r.hotspots = hotspots(r.classes, r.width, r.height, 4, 12).map((h) => ({
+      r.hotspots = (r.rawHotspots || hotspots(r.classes, r.width, r.height, 4, 12)).map((h) => ({
         ...h, areaHa: h.pixels * cellHa,
         bounds: [toLL(h.x0, h.y1, r.width, r.height), toLL(h.x1, h.y0, r.width, r.height)].map(([lon, lat]) => [lat, lon]),
       }));
@@ -497,6 +564,29 @@ import { PRESETS } from './presets.js';
     $('checkAllBtn').disabled = false;
     if (!due.length) $('sitesMsg').textContent = '✓';
   });
+  $('shareSites').addEventListener('click', async () => {
+    if (!store.sites.length) { toast(t('shareEmpty')); return; }
+    const url = `${location.origin}${location.pathname}#sites?share=${encodeShare(store.sites)}`;
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'GridSight', url });
+      else { await navigator.clipboard.writeText(url); toast(t('shareCopied')); }
+    } catch (err) { if (err?.name !== 'AbortError') toast(url); }
+  });
+  function checkShareHash() {
+    const m = location.hash.match(/^#sites\?share=([A-Za-z0-9_-]+)/);
+    if (!m) return;
+    const sites = decodeShare(m[1]);
+    history.replaceState(null, '', '#sites');
+    if (!sites.length) { toast(t('errors.generic', { msg: 'invalid link' })); return; }
+    $('shareList').innerHTML = sites.map((s) => `<li>${esc(s.name)} · ${esc(t('types.' + s.type))}</li>`).join('');
+    $('shareDlg').showModal();
+    $('shareDlg').addEventListener('close', () => {
+      if ($('shareDlg').returnValue !== 'yes') return;
+      for (const s of sites) store.addSite(s);
+      renderSites();
+      $('sitesMsg').textContent = t('imported', { n: sites.length });
+    }, { once: true });
+  }
   $('exportSites').addEventListener('click', () => download(`gridsight-sites-${ymd(new Date())}.json`, store.exportJson(), 'application/json'));
   $('importFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -542,7 +632,16 @@ import { PRESETS } from './presets.js';
       { label: 'NDBI', data: sr.map((p) => p.ndbi), borderColor: '#ff5a1f', backgroundColor: '#ff5a1f', spanGaps: true, tension: 0.2 },
     ] };
     if (state.chart) { state.chart.data = data; state.chart.update(); return; }
-    if (!window.Chart) return;
+    if (!window.Chart) {
+      if (!sr.length || renderSeries.loading) return;
+      renderSeries.loading = true;
+      const s = document.createElement('script');
+      s.src = 'vendor/chart.umd.js';
+      s.onload = () => { renderSeries.loading = false; renderSeries(); };
+      s.onerror = () => { renderSeries.loading = false; };
+      document.head.appendChild(s);
+      return;
+    }
     state.chart = new Chart($('seriesChart'), {
       type: 'line', data,
       options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { suggestedMin: -0.3, suggestedMax: 0.8 } } },
@@ -600,6 +699,8 @@ import { PRESETS } from './presets.js';
   applyLang();
   readHashParams();
   route();
+  checkShareHash();
+  window.addEventListener('hashchange', checkShareHash);
   const dueAlerts = store.sites.filter((s) => s.alert).length;
   if (dueAlerts) toast(`${t('alertOn')}: ${dueAlerts}`);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {

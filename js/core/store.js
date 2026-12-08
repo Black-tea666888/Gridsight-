@@ -148,3 +148,27 @@ export function dueSites(sites, days = 7, now = Date.now()) {
 function newId() {
   return 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
+
+/** Compact, URL-safe encoding of a site list for sharing by link (no history). */
+export function encodeShare(sites) {
+  const data = sites.map((s) => ({ n: s.name, t: s.type, b: s.bbox.map((v) => Math.round(v * 1e5) / 1e5), th: s.threshold, bd: s.baselineDate || undefined }));
+  const json = JSON.stringify({ v: 1, s: data });
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Decode a shared site list; returns normalized sites with fresh ids, or [] when invalid. */
+export function decodeShare(code) {
+  try {
+    const b64 = String(code).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    const data = JSON.parse(json);
+    if (!data || data.v !== 1 || !Array.isArray(data.s)) return [];
+    return data.s.slice(0, 200).map((x) => normalizeSite({ name: x.n, type: x.t, bbox: x.b, threshold: x.th, baselineDate: x.bd, history: [] })).filter(Boolean);
+  } catch {
+    return [];
+  }
+}

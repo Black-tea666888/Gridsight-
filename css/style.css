@@ -99,6 +99,12 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .actions.wrap { flex-wrap: wrap }
 .actions.tight { margin: 4px 0 6px }
 .row.gap { display: flex; gap: 8px }
+.suggest-wrap { position: relative }
+.suggest { position: absolute; z-index: 1200; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--panel); border: 1.5px solid var(--ink); border-radius: 12px; box-shadow: 0 10px 28px rgb(0 0 0 / .15) }
+.suggest li { padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; min-height: 44px; display: flex; flex-direction: column; justify-content: center }
+.suggest li small { color: var(--muted); font-size: 12px }
+.suggest li[aria-selected=true], .suggest li:hover { background: var(--soft) }
+.sharelist { margin: 0 0 8px; padding-left: 18px; max-height: 40vh; overflow: auto; font-size: 14px }
 .btn[aria-pressed=true] { background: var(--alarm); border-color: var(--alarm); color: #fff }
 .leaflet-container.drawing { cursor: crosshair; touch-action: none }
 .hot { grid-column: 1 / -1 }

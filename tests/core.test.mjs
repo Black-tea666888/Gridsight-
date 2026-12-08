@@ -5,7 +5,7 @@ import * as geo from '../js/core/geo.js';
 import * as stac from '../js/core/stac.js';
 import * as an from '../js/core/analysis.js';
 import * as ex from '../js/core/exporters.js';
-import { SiteStore, migrate, normalizeSite, dueSites, STORE_KEY } from '../js/core/store.js';
+import { SiteStore, migrate, normalizeSite, dueSites, STORE_KEY, encodeShare, decodeShare } from '../js/core/store.js';
 import { makeT, STRINGS, detectLang } from '../js/core/i18n.js';
 
 test('bboxFromCenter gives a square of the requested size', () => {
@@ -248,4 +248,23 @@ test('recent analyses are de-duplicated and capped', () => {
   assert.equal(migrate({ recent: [{ bbox: [0, 0, 9, 9], before: '2024-01-01', after: '2025-01-01' }] }).recent.length, 0);
   st.clearRecent();
   assert.equal(st.recent.length, 0);
+});
+
+test('site lists round-trip through a share code', () => {
+  const sites = [
+    normalizeSite({ name: '七股光電 Farm', type: 'solar', bbox: [120.07, 23.11, 120.11, 23.15], threshold: 4, baselineDate: '2024-01-01', history: [{ x: 1 }] }),
+    normalizeSite({ name: 'Wind', type: 'wind', bbox: [-118.4, 35.0, -118.3, 35.1], threshold: 7 }),
+  ];
+  const code = encodeShare(sites);
+  assert.match(code, /^[A-Za-z0-9_-]+$/);
+  const back = decodeShare(code);
+  assert.equal(back.length, 2);
+  assert.equal(back[0].name, '七股光電 Farm');
+  assert.deepEqual(back[0].bbox, [120.07, 23.11, 120.11, 23.15]);
+  assert.equal(back[0].baselineDate, '2024-01-01');
+  assert.equal(back[0].history.length, 0);
+  assert.notEqual(back[0].id, sites[0].id);
+  assert.equal(back[1].threshold, 7);
+  assert.deepEqual(decodeShare('not-valid!!'), []);
+  assert.deepEqual(decodeShare(''), []);
 });
