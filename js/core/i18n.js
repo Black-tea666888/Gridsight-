@@ -46,6 +46,10 @@ export const STRINGS = {
     },
     footer: 'Contains modified Copernicus Sentinel data. Results are indicative screening, not survey-grade measurements.',
     langBtn: '中文',
+    drawArea: 'Draw area', drawing: 'Drag on the map…', myLocation: 'My location', locFail: 'Location unavailable',
+    recent: 'Recent analyses', recentPick: 'Pick a recent analysis…', clearRecent: 'Clear',
+    layerSwipe: 'Swipe', swipe: 'Before ◀ ▶ After',
+    hotspots: 'Change hotspots', hotspotsEmpty: 'No clusters of change found.', hotspotZoom: 'Show on map',
   },
   zh: {
     tagline: '能源場站的衛星變化監測',
@@ -92,6 +96,10 @@ export const STRINGS = {
     },
     footer: '含修改後的 Copernicus Sentinel 資料。結果僅供初步篩查，非測量級數據。',
     langBtn: 'EN',
+    drawArea: '畫出範圍', drawing: '在地圖上拖曳…', myLocation: '我的位置', locFail: '無法取得位置',
+    recent: '最近分析', recentPick: '選擇最近的分析…', clearRecent: '清除',
+    layerSwipe: '滑動比對', swipe: '之前 ◀ ▶ 之後',
+    hotspots: '變化熱點', hotspotsEmpty: '沒有找到成片的變化。', hotspotZoom: '在地圖上顯示',
   },
 };
 

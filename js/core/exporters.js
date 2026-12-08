@@ -81,6 +81,14 @@ export function toGeoJson(result, toLonLat, maxPoints = 5000) {
       properties: { kind: 'changed_pixel', change: CLASS_NAMES[classes[i]], sample_every: step },
     });
   }
+  for (const [rank, hs] of (result.hotspots || []).entries()) {
+    const c = [[hs.x0, hs.y0], [hs.x1, hs.y0], [hs.x1, hs.y1], [hs.x0, hs.y1], [hs.x0, hs.y0]].map(([x, y]) => toLonLat(x, y, width, height).map(round6));
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [c] },
+      properties: { kind: 'hotspot', rank: rank + 1, change: CLASS_NAMES[hs.cls], area_ha: Math.round(hs.areaHa * 1000) / 1000 },
+    });
+  }
   return { type: 'FeatureCollection', features };
 }
 

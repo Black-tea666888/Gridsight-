@@ -218,3 +218,34 @@ test('Pipeline retries the next catalogue when imagery reads fail', async () => 
   assert.deepEqual(used, ['earthsearch', 'planetary', 'planetary']);
   assert.equal(r.stats.changedPct, 0);
 });
+
+test('hotspots groups connected change pixels', () => {
+  const w = 10, h = 6;
+  const c = new Uint8Array(w * h);
+  // 3x3 built block at (1,1)
+  for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) c[y * w + x] = 1;
+  // 2x3 vegetation loss block at (7,2), plus one diagonal neighbour
+  for (let y = 2; y <= 4; y++) for (let x = 7; x <= 8; x++) c[y * w + x] = 2;
+  c[5 * w + 9] = 2;
+  c[0 * w + 9] = 3; // lone pixel, below minPixels
+  c[5 * w + 0] = 255; // invalid ignored
+  const hs = an.hotspots(c, w, h, 2);
+  assert.equal(hs.length, 2);
+  assert.deepEqual([hs[0].pixels, hs[0].cls, hs[0].x0, hs[0].y0, hs[0].x1, hs[0].y1], [9, 1, 1, 1, 4, 4]);
+  assert.equal(hs[0].cx, 2.5);
+  assert.deepEqual([hs[1].pixels, hs[1].cls], [7, 2]);
+});
+
+test('recent analyses are de-duplicated and capped', () => {
+  const st = new SiteStore(new MemStorage());
+  const bbox = [120, 23, 120.02, 23.02];
+  for (let i = 0; i < 12; i++) st.addRecent({ bbox, before: '2024-01-01', after: `2025-01-${String(i + 1).padStart(2, '0')}`, changedHa: i });
+  assert.equal(st.recent.length, 10);
+  assert.equal(st.recent[0].after, '2025-01-12');
+  st.addRecent({ bbox, before: '2024-01-01', after: '2025-01-05', changedHa: 99 });
+  assert.equal(st.recent.length, 10);
+  assert.equal(st.recent[0].changedHa, 99);
+  assert.equal(migrate({ recent: [{ bbox: [0, 0, 9, 9], before: '2024-01-01', after: '2025-01-01' }] }).recent.length, 0);
+  st.clearRecent();
+  assert.equal(st.recent.length, 0);
+});

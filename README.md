@@ -11,6 +11,11 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Monitored sites**: save an area with a type, baseline date and alert threshold. "Check now" compares the baseline with the newest clear scene; sites over the threshold are flagged and counted in the header badge. History sparkline per site.
 - **Monthly trends**: one clear scene per month (up to 24 points), NDVI/NDBI chart and table.
 - **Exports**: CSV, GeoJSON (area + changed pixels), report PNG, site backup JSON (import/export), shareable links.
+- **Change hotspots**: connected areas of change ranked by size; tap one to zoom the map to it (also exported as GeoJSON polygons).
+- **Swipe compare**: drag a slider to reveal before vs after imagery on the map.
+- **Draw area / My location**: drag a rectangle on the map or centre on your position.
+- **Recent analyses**: the last 10 runs are remembered in the browser.
+- **Installable app**: add to the home screen on phones; the app shell opens offline.
 - **English / 中文** interface.
 - **Catalogue fallback**: Element 84 Earth Search first, Microsoft Planetary Computer if search or imagery reads fail.
 

@@ -2,10 +2,10 @@
 
 Run:  node tests/fixtures.mjs && node tests/serve.mjs 8765 &  python3 tests/e2e.py
 """
-import json, re, sys
+import json, os, re, sys
 from playwright.sync_api import sync_playwright
 
-BASE = "http://127.0.0.1:8765"
+BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
 sys.path.insert(0, ".")
 
 
@@ -59,6 +59,39 @@ def main():
         assert 85 < valid < 100, f"cloud corner should be masked, valid={valid}"
         page.screenshot(path="tests/out_desktop.png", full_page=False)
 
+        # hotspots: the 1 km block is one cluster of ~100 ha
+        page.wait_for_selector("#rHot li")
+        assert page.locator("#rHot li").count() == 1, page.locator("#rHot li").count()
+        hot = page.text_content("#rHot li")
+        print("hotspot:", hot.strip().replace("\n", " "))
+        assert "New built" in hot
+        page.click("#rHot button")
+        # swipe clips the after image
+        page.check("#layerSwipe")
+        assert page.is_visible("#swipeSeg")
+        page.fill("#swipe", "30")
+        page.dispatch_event("#swipe", "input")
+        clip = page.evaluate("[...document.querySelectorAll('.leaflet-image-layer')].map(e => e.style.clipPath).filter(Boolean)")
+        assert clip == ["inset(0px 0px 0px 30%)"] or clip == ["inset(0 0 0 30%)"], clip
+        page.check("#layerNone")
+        # recent analyses remembered
+        assert page.is_visible("#recentField")
+        assert page.locator("#recent option").count() == 2
+        # draw a rectangle by dragging on the map
+        page.click("#drawBtn")
+        box = page.locator("#map").bounding_box()
+        page.mouse.move(box["x"] + 200, box["y"] + 150)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 320, box["y"] + 260, steps=5)
+        page.mouse.up()
+        drawn = page.input_value("#bbox")
+        print("drawn bbox:", drawn)
+        assert page.get_attribute("#drawBtn", "aria-pressed") == "false"
+        assert page.evaluate("window.__gridsight.state.bbox") is not None
+        # GeoJSON includes the hotspot polygon
+        geo = page.evaluate("""() => { const s = window.__gridsight.state; return s.result.hotspots.length }""")
+        assert geo == 1
+
         for btn in ["#expCsv", "#expGeo", "#expPng"]:
             with page.expect_download() as d:
                 page.click(btn)
@@ -108,6 +141,9 @@ def main():
         assert width <= 391, f"horizontal overflow on mobile: {width}"
         mp.screenshot(path="tests/out_mobile.png", full_page=True)
 
+        sw = page.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r)")
+        print("service worker registered:", sw)
+        assert sw
         mm = m.new_page()
         mm.on("pageerror", lambda e: errors.append("methods: " + str(e)))
         mm.goto(BASE + "/methods.html")

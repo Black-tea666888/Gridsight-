@@ -93,6 +93,17 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .btn:disabled { opacity: .45; cursor: not-allowed }
 .actions { display: flex; gap: 8px; margin: 14px 0 0 }
 .actions.wrap { flex-wrap: wrap }
+.actions.tight { margin: 4px 0 6px }
+.row.gap { display: flex; gap: 8px }
+.btn[aria-pressed=true] { background: var(--alarm); border-color: var(--alarm); color: #fff }
+.leaflet-container.drawing { cursor: crosshair; touch-action: none }
+.hot { grid-column: 1 / -1 }
+.hot h3 { font: 600 17px/1.2 "Schibsted Grotesk", sans-serif; margin: 0 0 8px }
+.hotlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px }
+.hotlist button { width: 100%; text-align: left; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: 500 13px "IBM Plex Sans", sans-serif; cursor: pointer; min-height: 44px }
+.hotlist button:hover { border-color: var(--cobalt) }
+.hotlist .rk { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 600 12px "IBM Plex Mono", monospace }
+.hotlist b { font: 600 13px "IBM Plex Mono", monospace; white-space: nowrap }
 
 /* progress & errors */
 .progress { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-top: 12px }

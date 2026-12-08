@@ -5,9 +5,10 @@ import { validBbox } from './geo.js';
 export const STORE_KEY = 'gridsight.v1';
 export const SITE_TYPES = ['solar', 'wind', 'hydro', 'thermal', 'nuclear', 'substation', 'storage', 'construction', 'other'];
 const MAX_HISTORY = 60;
+const MAX_RECENT = 10;
 
 export function emptyState() {
-  return { version: 1, sites: [], settings: { lang: null, maxCloud: 30, windowDays: 20 } };
+  return { version: 1, sites: [], recent: [], settings: { lang: null, maxCloud: 30, windowDays: 20 } };
 }
 
 export class SiteStore {
@@ -33,6 +34,18 @@ export class SiteStore {
 
   get sites() { return this.state.sites; }
   get settings() { return this.state.settings; }
+  get recent() { return this.state.recent; }
+
+  /** Remember an analysis; newest first, de-duplicated by area and dates. */
+  addRecent(entry) {
+    const key = (r) => `${r.bbox.join(',')}|${r.before}|${r.after}`;
+    const e = { bbox: entry.bbox.map(Number), before: entry.before, after: entry.after, changedHa: entry.changedHa ?? null, at: new Date().toISOString() };
+    this.state.recent = [e, ...this.state.recent.filter((r) => key(r) !== key(e))].slice(0, MAX_RECENT);
+    this.save();
+    return e;
+  }
+
+  clearRecent() { this.state.recent = []; this.save(); }
 
   setSetting(k, v) { this.state.settings[k] = v; this.save(); }
 
@@ -103,7 +116,8 @@ export function migrate(data) {
   const base = emptyState();
   if (!data || typeof data !== 'object') return base;
   const sites = Array.isArray(data.sites) ? data.sites.map(normalizeSite).filter(Boolean) : [];
-  return { version: 1, sites, settings: { ...base.settings, ...(data.settings || {}) } };
+  const recent = Array.isArray(data.recent) ? data.recent.filter((r) => r && validBbox(r.bbox) && /^\d{4}-\d{2}-\d{2}$/.test(r.before || '') && /^\d{4}-\d{2}-\d{2}$/.test(r.after || '')).slice(0, MAX_RECENT) : [];
+  return { version: 1, sites, recent, settings: { ...base.settings, ...(data.settings || {}) } };
 }
 
 export function normalizeSite(s) {

@@ -6,6 +6,10 @@
 <title>GridSight — satellite change monitoring for energy sites</title>
 <meta name="description" content="Free browser tool that compares Sentinel-2 satellite images of solar farms, wind farms, power plants and construction sites anywhere in the world, maps what changed, and tracks monitored sites over time.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f3cff'/%3E%3Cpath d='M6 22h20M6 16h20M6 10h20' stroke='%23ffffff' stroke-width='2'/%3E%3Ccircle cx='21' cy='16' r='4' fill='%23ff5a1f'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1f3cff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
@@ -36,6 +40,8 @@
       <label class="seg"><input type="radio" name="img" id="layerNone" checked> <span data-i18n="layerNone">No image</span></label>
       <label class="seg"><input type="radio" name="img" id="layerBefore"> <span data-i18n="layerBefore">Before image</span></label>
       <label class="seg"><input type="radio" name="img" id="layerAfter"> <span data-i18n="layerAfter">After image</span></label>
+      <label class="seg"><input type="radio" name="img" id="layerSwipe"> <span data-i18n="layerSwipe">Swipe</span></label>
+      <label class="seg" id="swipeSeg" hidden><span data-i18n="swipe">Before ◀ ▶ After</span> <input type="range" id="swipe" min="0" max="100" value="50"></label>
       <label class="seg"><span data-i18n="opacity">Opacity</span> <input type="range" id="opacity" min="0.2" max="1" step="0.05" value="0.85"></label>
     </div>
   </section>
@@ -47,6 +53,14 @@
         <section class="card">
           <h2><span class="num">1</span><span data-i18n="areaTitle">1. Choose an area</span></h2>
           <p class="muted" data-i18n="areaHelp">Click the map to centre the area, pick a preset site, or type coordinates.</p>
+          <div class="actions wrap tight">
+            <button class="btn" id="drawBtn" type="button" aria-pressed="false" data-i18n="drawArea">Draw area</button>
+            <button class="btn" id="locBtn" type="button" data-i18n="myLocation">My location</button>
+          </div>
+          <div class="field" id="recentField" hidden>
+            <label for="recent" data-i18n="recent">Recent analyses</label>
+            <div class="row gap"><select id="recent"></select><button class="btn ghost" id="clearRecent" type="button" data-i18n="clearRecent">Clear</button></div>
+          </div>
           <div class="field">
             <label for="preset" data-i18n="presets">Example energy sites</label>
             <select id="preset"></select>
@@ -129,6 +143,11 @@
                 <button class="btn primary" id="saveSiteBtn" type="button" data-i18n="saveSite">Save as monitored site</button>
               </div>
             </div>
+          </div>
+          <div class="card hot">
+            <h3 data-i18n="hotspots">Change hotspots</h3>
+            <p class="muted" id="rHotEmpty" data-i18n="hotspotsEmpty">No clusters of change found.</p>
+            <ol class="hotlist" id="rHot"></ol>
           </div>
         </div>
       </section>

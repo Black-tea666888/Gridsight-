@@ -3,7 +3,7 @@ import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm } fr
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { trueColor, classOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert } from './core/analysis.js';
+import { trueColor, classOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { SiteStore, SITE_TYPES, dueSites } from './core/store.js';
 import { makeT, detectLang } from './core/i18n.js';
@@ -30,7 +30,7 @@ import { PRESETS } from './presets.js';
   const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff5a1f', weight: 3, fill: false, dashArray: '6 4' });
   const overlays = { change: null, before: null, after: null };
 
-  map.on('click', (e) => setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
+  map.on('click', (e) => !drawing && setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
 
   function setBbox(b, fit = true) {
     if (!validBbox(b)) { toast(t('errors.area')); return false; }
@@ -41,6 +41,57 @@ import { PRESETS } from './presets.js';
     if (fit) map.fitBounds(aoi.getBounds(), { padding: [40, 40], maxZoom: 15 });
     return true;
   }
+
+  // ---------- draw area ----------
+  let drawing = false, drawStart = null, drawRect = null;
+  const mapEl = map.getContainer();
+  function setDrawing(on) {
+    drawing = on;
+    $('drawBtn').setAttribute('aria-pressed', String(on));
+    $('drawBtn').textContent = t(on ? 'drawing' : 'drawArea');
+    mapEl.classList.toggle('drawing', on);
+    if (on) { map.dragging.disable(); map.touchZoom.disable(); } else { map.dragging.enable(); map.touchZoom.enable(); }
+  }
+  $('drawBtn').addEventListener('click', () => setDrawing(!drawing));
+  mapEl.addEventListener('pointerdown', (e) => {
+    if (!drawing || e.target.closest('.leaflet-control, .maptools, .mapstat')) return;
+    e.preventDefault();
+    mapEl.setPointerCapture(e.pointerId);
+    drawStart = map.mouseEventToLatLng(e);
+    drawRect = L.rectangle([drawStart, drawStart], { color: '#1f3cff', weight: 2, fillOpacity: 0.08 }).addTo(map);
+  });
+  mapEl.addEventListener('pointermove', (e) => { if (drawing && drawStart) drawRect.setBounds([drawStart, map.mouseEventToLatLng(e)]); });
+  mapEl.addEventListener('pointerup', (e) => {
+    if (!drawing || !drawStart) return;
+    const end = map.mouseEventToLatLng(e);
+    map.removeLayer(drawRect);
+    const b = [Math.min(drawStart.lng, end.lng), Math.min(drawStart.lat, end.lat), Math.max(drawStart.lng, end.lng), Math.max(drawStart.lat, end.lat)].map((v) => Math.round(v * 1e6) / 1e6);
+    drawStart = null; drawRect = null;
+    setDrawing(false);
+    if (b[2] - b[0] < 1e-4 || b[3] - b[1] < 1e-4) return;
+    setBbox(b);
+  });
+  $('locBtn').addEventListener('click', () => {
+    if (!navigator.geolocation) { toast(t('locFail')); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => setBbox(bboxFromCenter(p.coords.latitude, p.coords.longitude, Number($('side').value))),
+      () => toast(t('locFail')), { enableHighAccuracy: false, timeout: 10000 },
+    );
+  });
+
+  // ---------- recent analyses ----------
+  function renderRecent() {
+    const list = store.recent;
+    $('recentField').hidden = !list.length;
+    $('recent').innerHTML = `<option value="">${esc(t('recentPick'))}</option>` + list.map((r, i) =>
+      `<option value="${i}">${esc(r.before)} → ${esc(r.after)} · ${esc(bboxCenter(r.bbox).lat.toFixed(3))}, ${esc(bboxCenter(r.bbox).lon.toFixed(3))}${r.changedHa != null ? ` · ${esc(fmt(r.changedHa, 1))} ha` : ''}</option>`).join('');
+  }
+  $('recent').addEventListener('change', (e) => {
+    const r = store.recent[e.target.value];
+    if (!r) return;
+    setBbox(r.bbox); $('dBefore').value = r.before; $('dAfter').value = r.after;
+  });
+  $('clearRecent').addEventListener('click', () => { store.clearRecent(); renderRecent(); });
 
   // ---------- presets & search ----------
   function renderPresets() {
@@ -125,6 +176,8 @@ import { PRESETS } from './presets.js';
       state.activeSiteId = null;
       renderResult();
       writeHash();
+      store.addRecent({ bbox: r.bbox, before: $('dBefore').value, after: $('dAfter').value, changedHa: r.stats.changedHa });
+      renderRecent();
     } catch (e) {
       if (!(e instanceof CancelledError)) { $('runError').textContent = friendlyError(e); $('runError').hidden = false; }
     } finally {
@@ -181,10 +234,37 @@ import { PRESETS } from './presets.js';
     drawRgba($('cChange'), changeOnAfter(r), r.width, r.height);
     $('capBefore').textContent = `${t('before')} · ${r.before.date}`;
     $('capAfter').textContent = `${t('after')} · ${r.after.date}`;
+    renderHotspots();
     $('mapStat').hidden = false;
     $('mapStat').innerHTML = `<b>${esc(fmt(s.changedHa, 1))} ha</b>${esc(t('changed'))} · ${esc(fmt(s.changedPct, 1))}%`;
     renderOverlays();
   }
+
+  function renderHotspots() {
+    const r = state.result;
+    if (!r.hotspots) {
+      const cellHa = r.stats.validHa / Math.max(1, r.stats.pixels * r.stats.validPct / 100);
+      const toLL = linearLonLat(r.bbox);
+      r.hotspots = hotspots(r.classes, r.width, r.height, 4, 12).map((h) => ({
+        ...h, areaHa: h.pixels * cellHa,
+        bounds: [toLL(h.x0, h.y1, r.width, r.height), toLL(h.x1, h.y0, r.width, r.height)].map(([lon, lat]) => [lat, lon]),
+      }));
+    }
+    const keys = { 1: 'built', 2: 'vegLoss', 3: 'vegGain', 4: 'water', 5: 'other' };
+    $('rHotEmpty').hidden = r.hotspots.length > 0;
+    $('rHot').innerHTML = r.hotspots.map((h, i) => `<li><button type="button" data-i="${i}" title="${esc(t('hotspotZoom'))}">
+      <span class="rk" style="background:rgb(${CLASS_COLORS[h.cls].join(',')})">${i + 1}</span><span>${esc(t(keys[h.cls]))}</span><b>${esc(fmt(h.areaHa, 2))} ha</b></button></li>`).join('');
+  }
+  let hotRect = null;
+  $('rHot').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-i]');
+    const h = b && state.result?.hotspots?.[b.dataset.i];
+    if (!h) return;
+    if (hotRect) map.removeLayer(hotRect);
+    hotRect = L.rectangle(h.bounds, { color: '#1f3cff', weight: 3, fill: false }).addTo(map);
+    map.fitBounds(h.bounds, { padding: [80, 80], maxZoom: 17 });
+    document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   function renderOverlays() {
     const r = state.result;
@@ -199,13 +279,24 @@ import { PRESETS } from './presets.js';
     applyLayerToggles();
     setBbox(r.bbox, true);
   }
+  function applySwipe() {
+    const el = overlays.after?.getElement();
+    if (!el) return;
+    el.style.clipPath = $('layerSwipe').checked ? `inset(0 0 0 ${$('swipe').value}%)` : '';
+  }
   function applyLayerToggles() {
     for (const k of ['before', 'after', 'change']) overlays[k] && map.removeLayer(overlays[k]);
-    if ($('layerBefore').checked && overlays.before) overlays.before.addTo(map);
-    if ($('layerAfter').checked && overlays.after) overlays.after.addTo(map);
+    const swipe = $('layerSwipe').checked;
+    $('swipeSeg').hidden = !swipe;
+    if (($('layerBefore').checked || swipe) && overlays.before) overlays.before.addTo(map);
+    if (($('layerAfter').checked || swipe) && overlays.after) overlays.after.addTo(map);
+    applySwipe();
     if ($('layerChange').checked && overlays.change) overlays.change.addTo(map);
   }
-  ['layerChange', 'layerNone', 'layerBefore', 'layerAfter'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
+  ['layerChange', 'layerNone', 'layerBefore', 'layerAfter', 'layerSwipe'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
+  $('swipe').addEventListener('input', applySwipe);
+  ['swipe', 'opacity'].forEach((id) => L.DomEvent.disableClickPropagation($(id)));
+  L.DomEvent.disableClickPropagation(document.querySelector('.maptools'));
   $('opacity').addEventListener('input', () => Object.values(overlays).forEach((o) => o?.setOpacity(Number($('opacity').value))));
 
   // ---------- exports ----------
@@ -465,6 +556,8 @@ import { PRESETS } from './presets.js';
     const keep = $('preset').value;
     renderPresets(); $('preset').value = keep;
     renderTypeOptions();
+    renderRecent();
+    if (!drawing) $('drawBtn').textContent = t('drawArea');
     renderSites();
     if (state.result) renderResult();
     renderSeries();
@@ -496,5 +589,8 @@ import { PRESETS } from './presets.js';
   route();
   const dueAlerts = store.sites.filter((s) => s.alert).length;
   if (dueAlerts) toast(`${t('alertOn')}: ${dueAlerts}`);
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
   window.__gridsight = { state, store, pipeline };
 }

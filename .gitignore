@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 tests/fixtures/
 tests/out_*.png
 __pycache__/

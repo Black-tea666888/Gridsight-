@@ -174,3 +174,43 @@ function stretch(v, lo, hi) {
 export function shouldAlert(stats, thresholdPct, minValidPct = 40) {
   return stats.validPct >= minValidPct && stats.changedPct >= thresholdPct;
 }
+
+/**
+ * Group changed pixels into connected hotspots (8-connectivity).
+ * Returns components sorted by size: { pixels, cls (dominant class), cx, cy, x0, y0, x1, y1 } in grid units.
+ */
+export function hotspots(classes, width, height, minPixels = 4, max = 50) {
+  const seen = new Uint8Array(classes.length);
+  const out = [];
+  const stack = new Int32Array(classes.length);
+  const isChange = (c) => c >= 1 && c <= 5;
+  for (let start = 0; start < classes.length; start++) {
+    if (seen[start] || !isChange(classes[start])) continue;
+    let sp = 0, n = 0, sx = 0, sy = 0, x0 = width, y0 = height, x1 = 0, y1 = 0;
+    const counts = [0, 0, 0, 0, 0, 0];
+    stack[sp++] = start; seen[start] = 1;
+    while (sp) {
+      const i = stack[--sp];
+      const x = i % width, y = (i - x) / width;
+      n++; sx += x; sy += y; counts[classes[i]]++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          if ((dx || dy) && xx >= 0 && xx < width) {
+            const j = yy * width + xx;
+            if (!seen[j] && isChange(classes[j])) { seen[j] = 1; stack[sp++] = j; }
+          }
+        }
+      }
+    }
+    if (n < minPixels) continue;
+    let cls = 1;
+    for (let c = 2; c <= 5; c++) if (counts[c] > counts[cls]) cls = c;
+    out.push({ pixels: n, cls, cx: sx / n + 0.5, cy: sy / n + 0.5, x0, y0, x1: x1 + 1, y1: y1 + 1 });
+  }
+  out.sort((a, b) => b.pixels - a.pixels);
+  return out.slice(0, max);
+}
