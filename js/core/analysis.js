@@ -1,0 +1,176 @@
+// Pixel-level indices and change classification. Pure functions, no DOM.
+
+export const CLASSES = {
+  NONE: 0,
+  BUILT: 1,      // new built / bare / panel surface (NDBI up, NDVI down)
+  VEG_LOSS: 2,   // vegetation loss
+  VEG_GAIN: 3,   // vegetation gain
+  WATER: 4,      // water extent change
+  OTHER: 5,      // strong spectral change of another kind
+  INVALID: 255,  // cloud, shadow or no data in either date
+};
+
+export const CLASS_COLORS = {
+  1: [255, 90, 31],
+  2: [222, 170, 20],
+  3: [42, 157, 143],
+  4: [69, 123, 157],
+  5: [140, 90, 230],
+};
+
+export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2 };
+
+// SCL classes treated as invalid: 0 no data, 1 saturated, 3 cloud shadow, 8/9 cloud, 10 cirrus, 11 snow.
+const BAD_SCL = new Set([0, 1, 3, 8, 9, 10, 11]);
+
+export function nd(a, b) {
+  const s = a + b;
+  return s === 0 ? 0 : (a - b) / s;
+}
+
+/** Build a validity mask from SCL values and reflectance no-data. */
+export function validMask(scl, bands) {
+  const n = bands.red.length;
+  const m = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const ok = (!scl || !BAD_SCL.has(scl[i])) && bands.red[i] > -0.05 && bands.nir[i] > -0.05 && bands.raw0[i] !== 1;
+    m[i] = ok ? 1 : 0;
+  }
+  return m;
+}
+
+/** Per-pixel indices for one date. bands values are surface reflectance (0..1). */
+export function indices(b) {
+  const n = b.red.length;
+  const ndvi = new Float32Array(n);
+  const ndbi = new Float32Array(n);
+  const ndwi = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    ndvi[i] = nd(b.nir[i], b.red[i]);
+    ndbi[i] = nd(b.swir[i], b.nir[i]);
+    ndwi[i] = nd(b.green[i], b.nir[i]);
+  }
+  return { ndvi, ndbi, ndwi };
+}
+
+/** Classify one pixel's change from before (a) to after (b). */
+export function classifyPixel(a, b, t = DEFAULT_THRESHOLDS) {
+  const dr = b.red - a.red, dn = b.nir - a.nir, ds = b.swir - a.swir;
+  const mag = Math.sqrt(dr * dr + dn * dn + ds * ds);
+  const dNdvi = b.ndvi - a.ndvi;
+  const dNdbi = b.ndbi - a.ndbi;
+  const dNdwi = b.ndwi - a.ndwi;
+  if (mag < t.magnitude && Math.abs(dNdvi) < t.ndvi && Math.abs(dNdwi) < t.ndwi) return CLASSES.NONE;
+  if (Math.abs(dNdwi) >= t.ndwi && (a.ndwi > 0 || b.ndwi > 0)) return CLASSES.WATER;
+  if (dNdbi >= t.ndbi && dNdvi <= -t.ndvi * 0.5) return CLASSES.BUILT;
+  if (dNdvi <= -t.ndvi) return CLASSES.VEG_LOSS;
+  if (dNdvi >= t.ndvi) return CLASSES.VEG_GAIN;
+  return mag >= t.magnitude ? CLASSES.OTHER : CLASSES.NONE;
+}
+
+/**
+ * Compare two co-registered scenes.
+ * before/after: { red, green, blue, nir, swir, scl?, raw0 } typed arrays of equal length.
+ * Returns class array plus summary statistics.
+ */
+export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS) {
+  const n = before.red.length;
+  const ia = indices(before), ib = indices(after);
+  const va = validMask(before.scl, before), vb = validMask(after.scl, after);
+  const cls = new Uint8Array(n);
+  const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
+  let sumA = 0, sumB = 0, sumBa = 0, sumBb = 0, valid = 0;
+  for (let i = 0; i < n; i++) {
+    if (!va[i] || !vb[i]) { cls[i] = CLASSES.INVALID; counts[255]++; continue; }
+    const c = classifyPixel(
+      { red: before.red[i], nir: before.nir[i], swir: before.swir[i], ndvi: ia.ndvi[i], ndbi: ia.ndbi[i], ndwi: ia.ndwi[i] },
+      { red: after.red[i], nir: after.nir[i], swir: after.swir[i], ndvi: ib.ndvi[i], ndbi: ib.ndbi[i], ndwi: ib.ndwi[i] },
+      t,
+    );
+    cls[i] = c;
+    counts[c]++;
+    valid++;
+    sumA += ia.ndvi[i]; sumB += ib.ndvi[i];
+    sumBa += ia.ndbi[i]; sumBb += ib.ndbi[i];
+  }
+  const ha = (c) => (counts[c] * pixelAreaM2) / 1e4;
+  const changed = counts[1] + counts[2] + counts[3] + counts[4] + counts[5];
+  return {
+    classes: cls,
+    stats: {
+      pixels: n,
+      validPct: n ? (valid / n) * 100 : 0,
+      changedPct: valid ? (changed / valid) * 100 : 0,
+      changedHa: (changed * pixelAreaM2) / 1e4,
+      validHa: (valid * pixelAreaM2) / 1e4,
+      byClassHa: { built: ha(1), vegLoss: ha(2), vegGain: ha(3), water: ha(4), other: ha(5) },
+      ndviBefore: valid ? sumA / valid : null,
+      ndviAfter: valid ? sumB / valid : null,
+      ndbiBefore: valid ? sumBa / valid : null,
+      ndbiAfter: valid ? sumBb / valid : null,
+    },
+  };
+}
+
+/** Mean indices over valid pixels of one scene (for time series). */
+export function sceneSummary(bands) {
+  const v = validMask(bands.scl, bands);
+  const ix = indices(bands);
+  let n = 0, a = 0, b = 0, w = 0;
+  for (let i = 0; i < v.length; i++) {
+    if (!v[i]) continue;
+    n++; a += ix.ndvi[i]; b += ix.ndbi[i]; w += ix.ndwi[i];
+  }
+  return {
+    validPct: v.length ? (n / v.length) * 100 : 0,
+    ndvi: n ? a / n : null,
+    ndbi: n ? b / n : null,
+    ndwi: n ? w / n : null,
+  };
+}
+
+/** RGBA pixels for a true-colour composite with a simple percentile stretch. */
+export function trueColor(b, width, height) {
+  const n = width * height;
+  const out = new Uint8ClampedArray(n * 4);
+  const lo = 0, hi = Math.max(0.12, percentile([b.red, b.green, b.blue], 0.98));
+  for (let i = 0; i < n; i++) {
+    out[i * 4] = stretch(b.red[i], lo, hi);
+    out[i * 4 + 1] = stretch(b.green[i], lo, hi);
+    out[i * 4 + 2] = stretch(b.blue[i], lo, hi);
+    out[i * 4 + 3] = b.raw0[i] === 1 ? 0 : 255;
+  }
+  return out;
+}
+
+/** RGBA overlay of change classes (transparent where no change). */
+export function classOverlay(cls, alpha = 200) {
+  const out = new Uint8ClampedArray(cls.length * 4);
+  for (let i = 0; i < cls.length; i++) {
+    const c = CLASS_COLORS[cls[i]];
+    if (c) { out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = alpha; }
+    else if (cls[i] === CLASSES.INVALID) { out[i * 4] = 120; out[i * 4 + 1] = 120; out[i * 4 + 2] = 120; out[i * 4 + 3] = 70; }
+  }
+  return out;
+}
+
+export function percentile(arrays, p) {
+  const sample = [];
+  for (const arr of arrays) {
+    const step = Math.max(1, Math.floor(arr.length / 4000));
+    for (let i = 0; i < arr.length; i += step) if (arr[i] > 0) sample.push(arr[i]);
+  }
+  if (!sample.length) return 0.3;
+  sample.sort((x, y) => x - y);
+  return sample[Math.min(sample.length - 1, Math.floor(sample.length * p))];
+}
+
+function stretch(v, lo, hi) {
+  const g = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  return Math.round(Math.pow(g, 0.85) * 255);
+}
+
+/** Alert decision for a monitored site. */
+export function shouldAlert(stats, thresholdPct, minValidPct = 40) {
+  return stats.validPct >= minValidPct && stats.changedPct >= thresholdPct;
+}

@@ -1,0 +1,500 @@
+// GridSight UI. Core logic lives in ./core (pure, unit-tested).
+import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm } from './core/geo.js';
+import { StacClient, ymd } from './core/stac.js';
+import { RasterReader } from './core/raster.js';
+import { Pipeline, CancelledError } from './core/pipeline.js';
+import { trueColor, classOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert } from './core/analysis.js';
+import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
+import { SiteStore, SITE_TYPES, dueSites } from './core/store.js';
+import { makeT, detectLang } from './core/i18n.js';
+import { PRESETS } from './presets.js';
+
+{
+  const $ = (id) => document.getElementById(id);
+  const store = new SiteStore(safeStorage());
+  let lang = detectLang(store.settings.lang, navigator.language);
+  let t = makeT(lang);
+
+  const stac = new StacClient();
+  const reader = new RasterReader({ GeoTIFF: window.GeoTIFF, proj4: window.proj4 });
+  const pipeline = new Pipeline({ stac, reader });
+
+  const state = { bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
+
+  // ---------- map ----------
+  const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([23.7, 120.9], 7);
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
+  sat.addTo(map);
+  L.control.layers({ Satellite: sat, Map: osm }, null, { position: 'topright' }).addTo(map);
+  const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff5a1f', weight: 3, fill: false, dashArray: '6 4' });
+  const overlays = { change: null, before: null, after: null };
+
+  map.on('click', (e) => setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
+
+  function setBbox(b, fit = true) {
+    if (!validBbox(b)) { toast(t('errors.area')); return false; }
+    state.bbox = b;
+    aoi.setBounds([[b[1], b[0]], [b[3], b[2]]]);
+    if (!map.hasLayer(aoi)) aoi.addTo(map);
+    $('bbox').value = b.map((v) => v.toFixed(5)).join(', ');
+    if (fit) map.fitBounds(aoi.getBounds(), { padding: [40, 40], maxZoom: 15 });
+    return true;
+  }
+
+  // ---------- presets & search ----------
+  function renderPresets() {
+    $('preset').innerHTML = `<option value="">${esc(t('presetPick'))}</option>` +
+      PRESETS.map((p, i) => `<option value="${i}">${esc(p.name)} · ${esc(t('types.' + p.type))}</option>`).join('');
+  }
+  $('preset').addEventListener('change', (e) => {
+    const p = PRESETS[e.target.value];
+    if (!p) return;
+    $('side').value = String(p.side);
+    setBbox(bboxFromCenter(p.lat, p.lon, p.side));
+    if (p.before) $('dBefore').value = p.before;
+    if (p.after) $('dAfter').value = p.after;
+  });
+  $('side').addEventListener('change', () => {
+    if (!state.bbox) return;
+    const c = bboxCenter(state.bbox);
+    setBbox(bboxFromCenter(c.lat, c.lon, Number($('side').value)));
+  });
+  $('bboxForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const b = parseBboxString($('bbox').value);
+    if (!b || !setBbox(b)) toast(t('errors.area'));
+  });
+  $('searchForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('place').value.trim();
+    if (!q) return;
+    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) { setBbox(bboxFromCenter(Number(m[1]), Number(m[2]), Number($('side').value))); return; }
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': lang === 'zh' ? 'zh-TW,en' : 'en' } });
+      const j = await res.json();
+      if (!j.length) { toast('—'); return; }
+      setBbox(bboxFromCenter(Number(j[0].lat), Number(j[0].lon), Number($('side').value)));
+    } catch { toast(t('errors.network')); }
+  });
+
+  // ---------- analysis ----------
+  function thresholds() {
+    const k = { low: 1.5, med: 1, high: 0.6 }[$('sens').value] || 1;
+    return Object.fromEntries(Object.entries(DEFAULT_THRESHOLDS).map(([key, v]) => [key, v * k]));
+  }
+
+  function friendlyError(e) {
+    if (e?.code && t('errors.' + e.code) !== 'errors.' + e.code) return t('errors.' + e.code);
+    console.warn("analysis error", e);
+    if (/failed to fetch|networkerror|load failed|HTTP \d|catalogues failed|token http/i.test(e?.message || '')) return t('errors.network');
+    return t('errors.generic', { msg: e?.message || String(e) });
+  }
+
+  function progress(prefix, step, frac) {
+    const [box, bar, txt] = prefix ? [prefix + 'Progress', prefix + 'ProgBar', prefix + 'ProgText'] : ['progress', 'progBar', 'progText'];
+    $(box).hidden = false;
+    $(bar).style.width = `${Math.round(frac * 100)}%`;
+    $(txt).textContent = step;
+  }
+
+  async function runAnalysis({ bbox, beforeDate, afterDate, windowDays, maxCloud }) {
+    if (!validBbox(bbox)) throw Object.assign(new Error('area'), { code: 'area' });
+    if (!(afterDate > beforeDate)) throw Object.assign(new Error('dates'), { code: 'dates' });
+    state.abort = new AbortController();
+    const steps = { search: 'stepSearch', read: 'stepRead', compare: 'stepCompare', done: 'stepDone' };
+    try {
+      return await pipeline.analyze({
+        bbox, beforeDate, afterDate, windowDays, maxCloud, thresholds: thresholds(), signal: state.abort.signal,
+        onProgress: (s, f) => progress('', t(steps[s]), f),
+      });
+    } finally { state.abort = null; }
+  }
+
+  $('runBtn').addEventListener('click', async () => {
+    if (!state.bbox) { toast(t('areaHelp')); return; }
+    $('runError').hidden = true;
+    $('runBtn').disabled = true; $('cancelBtn').hidden = false;
+    try {
+      const r = await runAnalysis({
+        bbox: state.bbox, beforeDate: $('dBefore').value, afterDate: $('dAfter').value,
+        windowDays: clampNum($('win').value, 3, 90, 20), maxCloud: clampNum($('cloud').value, 0, 100, 30),
+      });
+      state.result = r;
+      state.activeSiteId = null;
+      renderResult();
+      writeHash();
+    } catch (e) {
+      if (!(e instanceof CancelledError)) { $('runError').textContent = friendlyError(e); $('runError').hidden = false; }
+    } finally {
+      $('runBtn').disabled = false; $('cancelBtn').hidden = true; $('progress').hidden = true;
+    }
+  });
+  $('cancelBtn').addEventListener('click', () => state.abort?.abort());
+
+  function drawRgba(canvas, rgba, w, h) {
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
+    return canvas;
+  }
+
+  function changeOnAfter(r) {
+    const base = trueColor(r.afterBands, r.width, r.height);
+    const ov = classOverlay(r.classes, 255);
+    for (let i = 0; i < r.classes.length; i++) {
+      const a = ov[i * 4 + 3];
+      if (a === 255) { base[i * 4] = ov[i * 4]; base[i * 4 + 1] = ov[i * 4 + 1]; base[i * 4 + 2] = ov[i * 4 + 2]; }
+      else { base[i * 4] *= 0.55; base[i * 4 + 1] *= 0.55; base[i * 4 + 2] *= 0.55; }
+    }
+    return base;
+  }
+
+  function renderResult() {
+    const r = state.result;
+    if (!r) return;
+    const s = r.stats;
+    $('resultEmpty').hidden = true; $('resultBody').hidden = false;
+    $('rChanged').textContent = `${fmt(s.changedHa, 1)} ha`;
+    $('rChangedPct').textContent = `${fmt(s.changedPct, 1)}%`;
+    const rows = [
+      ['built', 1, s.byClassHa.built], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],
+      ['water', 4, s.byClassHa.water], ['other', 5, s.byClassHa.other],
+    ];
+    const max = Math.max(0.0001, ...rows.map((x) => x[2]));
+    $('rBars').innerHTML = rows.map(([k, c, v]) => {
+      const col = `rgb(${CLASS_COLORS[c].join(',')})`;
+      return `<div class="barrow"><span class="sw" style="background:${col}"></span><span>${esc(t(k))}</span><b>${fmt(v, 1)} ha</b><span class="track"><i style="width:${(v / max) * 100}%;background:${col}"></i></span></div>`;
+    }).join('') + `<div class="barrow"><span class="sw" style="background:#787878"></span><span>${esc(t('invalid'))}</span><b>${fmt(100 - s.validPct, 0)}%</b></div>`;
+    const kv = [
+      [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')}`],
+      [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')}`],
+      [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
+      [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
+      [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
+      [t('catalogue'), r.provider],
+      ['ID', `${r.before.id} / ${r.after.id}`],
+    ];
+    $('rKv').innerHTML = kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    drawRgba($('cBefore'), trueColor(r.beforeBands, r.width, r.height), r.width, r.height);
+    drawRgba($('cAfter'), trueColor(r.afterBands, r.width, r.height), r.width, r.height);
+    drawRgba($('cChange'), changeOnAfter(r), r.width, r.height);
+    $('capBefore').textContent = `${t('before')} · ${r.before.date}`;
+    $('capAfter').textContent = `${t('after')} · ${r.after.date}`;
+    $('mapStat').hidden = false;
+    $('mapStat').innerHTML = `<b>${esc(fmt(s.changedHa, 1))} ha</b>${esc(t('changed'))} · ${esc(fmt(s.changedPct, 1))}%`;
+    renderOverlays();
+  }
+
+  function renderOverlays() {
+    const r = state.result;
+    Object.values(overlays).forEach((o) => o && map.removeLayer(o));
+    if (!r) return;
+    const bounds = [[r.bbox[1], r.bbox[0]], [r.bbox[3], r.bbox[2]]];
+    const op = Number($('opacity').value);
+    const tmp = document.createElement('canvas');
+    overlays.before = L.imageOverlay(drawRgba(tmp, trueColor(r.beforeBands, r.width, r.height), r.width, r.height).toDataURL(), bounds, { opacity: op });
+    overlays.after = L.imageOverlay(drawRgba(tmp, trueColor(r.afterBands, r.width, r.height), r.width, r.height).toDataURL(), bounds, { opacity: op });
+    overlays.change = L.imageOverlay(drawRgba(tmp, classOverlay(r.classes), r.width, r.height).toDataURL(), bounds, { opacity: op, className: 'pix' });
+    applyLayerToggles();
+    setBbox(r.bbox, true);
+  }
+  function applyLayerToggles() {
+    for (const k of ['before', 'after', 'change']) overlays[k] && map.removeLayer(overlays[k]);
+    if ($('layerBefore').checked && overlays.before) overlays.before.addTo(map);
+    if ($('layerAfter').checked && overlays.after) overlays.after.addTo(map);
+    if ($('layerChange').checked && overlays.change) overlays.change.addTo(map);
+  }
+  ['layerChange', 'layerNone', 'layerBefore', 'layerAfter'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
+  $('opacity').addEventListener('input', () => Object.values(overlays).forEach((o) => o?.setOpacity(Number($('opacity').value))));
+
+  // ---------- exports ----------
+  function download(name, data, type) {
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  const baseName = () => safeFileName(`gridsight ${state.result.before.date} ${state.result.after.date}`);
+  $('expCsv').addEventListener('click', () => state.result && download(baseName() + '.csv', '﻿' + toCsv([resultRow(store.getSite(state.activeSiteId), state.result)]), 'text/csv'));
+  $('expGeo').addEventListener('click', () => state.result && download(baseName() + '.geojson', JSON.stringify(toGeoJson(state.result, linearLonLat(state.result.bbox))), 'application/geo+json'));
+  $('expPng').addEventListener('click', () => state.result && reportCanvas().toBlob((b) => download(baseName() + '.png', b)));
+  $('copyLink').addEventListener('click', async () => {
+    writeHash();
+    try { await navigator.clipboard.writeText(location.href); toast(t('linkCopied')); } catch { toast(location.href); }
+  });
+
+  function reportCanvas() {
+    const r = state.result, s = r.stats;
+    const W = 1500, H = 820, pad = 40, img = 440;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1f3cff'; g.fillRect(0, 0, W, 96);
+    g.fillStyle = '#ff5a1f'; g.fillRect(0, 96, W, 6);
+    g.fillStyle = '#ffffff'; g.font = '800 34px "Schibsted Grotesk", sans-serif';
+    g.fillText('GridSight', pad, 60);
+    g.font = '500 18px "IBM Plex Sans", sans-serif';
+    g.fillText(`${r.before.date} → ${r.after.date}   ·   ${r.bbox.map((v) => v.toFixed(4)).join(', ')}`, 240, 58);
+    const panels = [[$('cBefore'), `${t('before')} ${r.before.date}`], [$('cAfter'), `${t('after')} ${r.after.date}`], [$('cChange'), t('layerChange')]];
+    panels.forEach(([cv, label], i) => {
+      const x = pad + i * (img + 30), y = 130;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(cv, x, y, img, img);
+      g.fillStyle = '#0d0f1c'; g.font = '600 18px "IBM Plex Sans", sans-serif'; g.fillText(label, x, y + img + 28);
+    });
+    const y0 = 650;
+    g.font = '700 40px "IBM Plex Mono", monospace';
+    g.fillText(`${fmt(s.changedHa, 1)} ha  ·  ${fmt(s.changedPct, 1)}%`, pad, y0 + 20);
+    g.font = '500 17px "IBM Plex Sans", sans-serif';
+    const items = [[1, 'built', s.byClassHa.built], [2, 'vegLoss', s.byClassHa.vegLoss], [3, 'vegGain', s.byClassHa.vegGain], [4, 'water', s.byClassHa.water], [5, 'other', s.byClassHa.other]];
+    items.forEach(([cid, k, v], i) => {
+      const x = pad + i * 290, y = y0 + 70;
+      g.fillStyle = `rgb(${CLASS_COLORS[cid].join(',')})`; g.fillRect(x, y - 14, 16, 16);
+      g.fillStyle = '#0d0f1c'; g.fillText(`${t(k)}: ${fmt(v, 1)} ha`, x + 24, y);
+    });
+    g.fillStyle = '#4d5470'; g.font = '14px "IBM Plex Sans", sans-serif';
+    g.fillText(`${t('validPx')} ${fmt(s.validPct, 0)}%  ·  ${r.provider}  ·  ${t('footer')}`, pad, H - 24);
+    return c;
+  }
+
+  // ---------- share link ----------
+  function writeHash() {
+    if (!state.bbox) return;
+    const p = new URLSearchParams({ bbox: state.bbox.map((v) => v.toFixed(5)).join(','), b: $('dBefore').value, a: $('dAfter').value });
+    history.replaceState(null, '', `#analyze?${p}`);
+  }
+  function readHashParams() {
+    const h = location.hash.slice(1);
+    const q = h.includes('?') ? h.slice(h.indexOf('?') + 1) : '';
+    const p = new URLSearchParams(q);
+    const b = parseBboxString(p.get('bbox') || '');
+    if (b && validBbox(b)) setBbox(b);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(p.get('b') || '')) $('dBefore').value = p.get('b');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(p.get('a') || '')) $('dAfter').value = p.get('a');
+  }
+
+  // ---------- sites ----------
+  function renderTypeOptions() {
+    $('fType').innerHTML = SITE_TYPES.map((k) => `<option value="${k}">${esc(t('types.' + k))}</option>`).join('');
+  }
+  $('saveSiteBtn').addEventListener('click', () => {
+    if (!state.result) return;
+    const preset = PRESETS[$('preset').value];
+    $('fName').value = preset?.name || '';
+    $('fType').value = preset?.type || 'solar';
+    $('fThr').value = '5';
+    $('fBase').value = state.result.before.date;
+    $('fNotes').value = '';
+    $('siteDlg').showModal();
+  });
+  $('siteDlg').addEventListener('close', () => {
+    if ($('siteDlg').returnValue !== 'save' || !state.result) return;
+    const site = store.addSite({
+      name: $('fName').value.trim() || 'Site', type: $('fType').value, bbox: state.result.bbox,
+      threshold: Number($('fThr').value), baselineDate: $('fBase').value || state.result.before.date, notes: $('fNotes').value,
+    });
+    store.addCheck(site.id, checkRecord(state.result, site));
+    state.activeSiteId = site.id;
+    renderSites();
+    toast(`${site.name} ✓`);
+  });
+
+  function checkRecord(r, site) {
+    return {
+      before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
+      changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
+      built: round(r.stats.byClassHa.built, 2), alert: shouldAlert(r.stats, site.threshold),
+    };
+  }
+
+  function sparkline(hist) {
+    const pts = hist.filter((h) => Number.isFinite(h.changedPct)).slice(-20);
+    if (pts.length < 2) return '';
+    const max = Math.max(1, ...pts.map((p) => p.changedPct));
+    const d = pts.map((p, i) => `${(i / (pts.length - 1)) * 100},${34 - (p.changedPct / max) * 30}`).join(' ');
+    return `<svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  function renderSites() {
+    const sites = store.sites;
+    $('sitesEmpty').hidden = sites.length > 0;
+    const due = new Set(dueSites(sites).map((s) => s.id));
+    $('sitesList').innerHTML = sites.map((s) => {
+      const last = s.history[s.history.length - 1];
+      const size = bboxSizeKm(s.bbox);
+      const status = !last ? '' : s.alert
+        ? `<div class="status bad">${esc(t('alertOn'))}: ${fmt(last.changedPct, 1)}% (≥ ${fmt(s.threshold, 1)}%)</div>`
+        : `<div class="status good">${esc(t('ok'))}: ${fmt(last.changedPct, 1)}%</div>`;
+      return `<li class="site${s.alert ? ' alert' : ''}" data-id="${esc(s.id)}">
+        <h3><span>${esc(s.name)}</span><small class="muted">${esc(t('types.' + s.type))}</small></h3>
+        <div class="meta">${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${esc(t('baseline'))} ${esc(s.baselineDate || '—')} · ${esc(t('lastCheck'))} ${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : t('never'))}${due.has(s.id) ? ` · <b>${esc(t('due'))}</b>` : ''}</div>
+        ${status}${sparkline(s.history)}
+        ${s.notes ? `<div class="meta">${esc(s.notes)}</div>` : ''}
+        <div class="actions">
+          <button class="btn primary" type="button" data-act="check">${esc(t('checkNow'))}</button>
+          <button class="btn" type="button" data-act="open">${esc(t('open'))}</button>
+          ${s.alert ? `<button class="btn" type="button" data-act="ack">${esc(t('ack'))}</button>` : ''}
+          <button class="btn ghost" type="button" data-act="del">${esc(t('del'))}</button>
+        </div></li>`;
+    }).join('');
+    const alerts = sites.filter((s) => s.alert).length;
+    $('alertBadge').hidden = alerts === 0;
+    $('alertBadge').textContent = String(alerts);
+  }
+
+  $('sitesList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const id = btn.closest('.site').dataset.id;
+    const site = store.getSite(id);
+    if (!site) return;
+    const act = btn.dataset.act;
+    if (act === 'open') {
+      setBbox(site.bbox);
+      const last = site.history[site.history.length - 1];
+      $('dBefore').value = site.baselineDate || last?.before || $('dBefore').value;
+      if (last?.after) $('dAfter').value = last.after;
+      location.hash = '#analyze';
+    } else if (act === 'ack') { store.acknowledge(id); renderSites(); }
+    else if (act === 'del') {
+      $('confirmText').textContent = `${site.name}: ${t('confirmDelete')}`;
+      $('confirmDlg').showModal();
+      $('confirmDlg').addEventListener('close', function once() {
+        if ($('confirmDlg').returnValue === 'yes') { store.removeSite(id); renderSites(); }
+      }, { once: true });
+    } else if (act === 'check') {
+      btn.disabled = true; btn.textContent = t('running');
+      await checkSite(site);
+      renderSites();
+    }
+  });
+
+  async function checkSite(site) {
+    $('sitesMsg').textContent = `${site.name} · ${t('running')}`;
+    try {
+      const today = ymd(new Date());
+      const baseline = site.baselineDate || site.history[0]?.before;
+      const r = await runAnalysis({ bbox: site.bbox, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30) });
+      store.addCheck(site.id, checkRecord(r, site));
+      state.result = r; state.activeSiteId = site.id;
+      renderResult();
+      $('sitesMsg').textContent = '';
+      return true;
+    } catch (e) {
+      $('sitesMsg').textContent = `${site.name}: ${friendlyError(e)}`;
+      return false;
+    }
+  }
+  $('checkAllBtn').addEventListener('click', async () => {
+    const due = dueSites(store.sites);
+    $('checkAllBtn').disabled = true;
+    for (const s of due) { await checkSite(s); renderSites(); }
+    $('checkAllBtn').disabled = false;
+    if (!due.length) $('sitesMsg').textContent = '✓';
+  });
+  $('exportSites').addEventListener('click', () => download(`gridsight-sites-${ymd(new Date())}.json`, store.exportJson(), 'application/json'));
+  $('importFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { const n = store.importJson(await f.text()); renderSites(); $('sitesMsg').textContent = t('imported', { n }); }
+    catch (err) { $('sitesMsg').textContent = t('errors.generic', { msg: err.message }); }
+    e.target.value = '';
+  });
+
+  // ---------- trends ----------
+  $('seriesBtn').addEventListener('click', async () => {
+    if (!state.bbox) { toast(t('areaHelp')); return; }
+    const from = $('sFrom').value, to = $('sTo').value;
+    if (!from || !to || to < from) { toast(t('errors.dates')); return; }
+    $('seriesError').hidden = true; $('seriesBtn').disabled = true; $('seriesCancel').hidden = false;
+    state.sAbort = new AbortController();
+    const pts = [];
+    try {
+      state.series = await pipeline.series({
+        bbox: state.bbox, from: `${from}-01`, to: `${to}-01`, maxCloud: clampNum($('sCloud').value, 0, 100, 40),
+        maxPoints: clampNum($('sPts').value, 3, 24, 12), signal: state.sAbort.signal,
+        onPoint: (p, i, n) => { pts.push(p); state.series = pts.slice(); renderSeries(); progress('s', `${p.month} (${i + 1}/${n})`, (i + 1) / n); },
+      });
+      renderSeries();
+    } catch (e) {
+      if (!(e instanceof CancelledError)) { $('seriesError').textContent = friendlyError(e); $('seriesError').hidden = false; }
+    } finally {
+      $('seriesBtn').disabled = false; $('seriesCancel').hidden = true; $('sProgress').hidden = true; state.sAbort = null;
+    }
+  });
+  $('seriesCancel').addEventListener('click', () => state.sAbort?.abort());
+  $('seriesCsv').addEventListener('click', () => state.series && download(`gridsight-trend-${ymd(new Date())}.csv`, '﻿' + toCsv(seriesRows(null, state.series)), 'text/csv'));
+
+  function renderSeries() {
+    const sr = state.series || [];
+    $('seriesEmpty').hidden = sr.length > 0;
+    $('seriesCsv').disabled = !sr.length;
+    $('seriesTable').innerHTML = sr.length ? `<thead><tr><th>Month</th><th>${esc(t('scene'))}</th><th>${esc(t('validPx'))}</th><th>NDVI</th><th>NDBI</th></tr></thead><tbody>` +
+      sr.map((p) => `<tr><td>${esc(p.month)}</td><td>${esc(p.date || t('noScene'))}</td><td>${p.validPct ? fmt(p.validPct, 0) + '%' : '—'}</td><td>${fmt(p.ndvi, 3)}</td><td>${fmt(p.ndbi, 3)}</td></tr>`).join('') + '</tbody>' : '';
+    const labels = sr.map((p) => p.month);
+    const data = { labels, datasets: [
+      { label: 'NDVI', data: sr.map((p) => p.ndvi), borderColor: '#1f3cff', backgroundColor: '#1f3cff', spanGaps: true, tension: 0.2 },
+      { label: 'NDBI', data: sr.map((p) => p.ndbi), borderColor: '#ff5a1f', backgroundColor: '#ff5a1f', spanGaps: true, tension: 0.2 },
+    ] };
+    if (state.chart) { state.chart.data = data; state.chart.update(); return; }
+    if (!window.Chart) return;
+    state.chart = new Chart($('seriesChart'), {
+      type: 'line', data,
+      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { suggestedMin: -0.3, suggestedMax: 0.8 } } },
+    });
+  }
+
+  // ---------- views, language ----------
+  function route() {
+    const view = (location.hash.slice(1).split('?')[0] || 'analyze');
+    const v = ['analyze', 'sites', 'trends'].includes(view) ? view : 'analyze';
+    for (const id of ['analyze', 'sites', 'trends']) $('view-' + id).hidden = id !== v;
+    document.querySelectorAll('.tabs a[data-view]').forEach((a) => { if (a.dataset.view === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (v === 'sites') renderSites();
+    setTimeout(() => map.invalidateSize(), 50);
+  }
+  window.addEventListener('hashchange', route);
+
+  function applyLang() {
+    t = makeT(lang);
+    document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+    $('langBtn').textContent = t('langBtn');
+    const keep = $('preset').value;
+    renderPresets(); $('preset').value = keep;
+    renderTypeOptions();
+    renderSites();
+    if (state.result) renderResult();
+    renderSeries();
+  }
+  $('langBtn').addEventListener('click', () => { lang = lang === 'zh' ? 'en' : 'zh'; store.setSetting('lang', lang); applyLang(); });
+
+  // ---------- helpers ----------
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+  function fmt(v, d) { return v == null || !Number.isFinite(v) ? '—' : Number(v).toLocaleString(lang === 'zh' ? 'zh-TW' : 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function round(v, d) { return Math.round(v * 10 ** d) / 10 ** d; }
+  function clampNum(v, lo, hi, dflt) { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; }
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function safeStorage() { try { const k = '__gs'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch { return null; } }
+
+  // ---------- init ----------
+  const now = new Date();
+  const after = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 10);
+  const before = new Date(after.getFullYear() - 1, after.getMonth(), after.getDate());
+  $('dAfter').value = ymd(after); $('dBefore').value = ymd(before);
+  $('dAfter').max = ymd(now); $('dBefore').max = ymd(now);
+  $('sTo').value = ymd(after).slice(0, 7);
+  $('sFrom').value = ymd(new Date(after.getFullYear() - 1, after.getMonth(), 1)).slice(0, 7);
+  applyLang();
+  readHashParams();
+  route();
+  const dueAlerts = store.sites.filter((s) => s.alert).length;
+  if (dueAlerts) toast(`${t('alertOn')}: ${dueAlerts}`);
+  window.__gridsight = { state, store, pipeline };
+}

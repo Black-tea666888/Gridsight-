@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GridSight — method and limits</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .doc { max-width: 760px; margin: 0 auto; padding: 24px max(5vw, 16px) 60px; font-size: 16px; line-height: 1.6 }
+  .doc h1 { font-size: 34px; line-height: 1.1; margin: 10px 0 6px }
+  .doc h2 { font-size: 20px; margin-top: 30px }
+  .doc table { border-collapse: collapse; width: 100%; font-size: 14px }
+  .doc td, .doc th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top }
+  .doc code { background: var(--field); padding: 1px 5px; border-radius: 4px }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-inline-end: 6px }
+  [lang-block] { display: none } html[lang=en] [lang-block=en], html[lang=zh-Hant] [lang-block=zh] { display: block }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html#analyze"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="6" fill="currentColor"/><path d="M6 22h20M6 16h20M6 10h20" stroke="var(--panel)" stroke-width="2"/><circle cx="21" cy="16" r="4" fill="var(--alarm)"/></svg><span><b>GridSight</b></span></a>
+  <nav class="tabs"><a href="index.html#analyze">← App</a></nav>
+  <button class="btn ghost" id="langBtn" type="button">中文</button>
+</header>
+<main class="doc">
+<article lang-block="en">
+  <h1>Method and limits</h1>
+  <p>GridSight compares two Sentinel-2 Level-2A scenes of the same area and classifies each 10&nbsp;m pixel by how its surface changed. Everything runs in your browser; no imagery or site data is sent to a GridSight server.</p>
+  <h2>Data</h2>
+  <p>Scenes come from the free public catalogues of Element&nbsp;84 Earth Search (AWS) and, as a fallback, Microsoft Planetary Computer. For each date GridSight searches a window of ± days, keeps scenes that fully cover the area under the cloud limit, and picks the one with the least cloud closest to the requested date. Both dates must use the same UTM zone.</p>
+  <h2>Processing</h2>
+  <p>Bands blue, green, red, near-infrared (B08) and shortwave infrared (B11) are read directly from Cloud-Optimized GeoTIFFs on a shared grid (up to 800 × 800 pixels; coarser for areas wider than 8&nbsp;km). Values are converted to surface reflectance, including the −0.1 offset for processing baseline 04.00 and later. Pixels flagged as cloud, cloud shadow, cirrus, snow, saturated or no-data in the scene classification layer of either date are excluded.</p>
+  <p>Indices: NDVI = (NIR − Red)/(NIR + Red), NDBI = (SWIR − NIR)/(SWIR + NIR), NDWI = (Green − NIR)/(Green + NIR).</p>
+  <h2>Change classes</h2>
+  <table>
+    <tr><th>Class</th><th>Rule (medium sensitivity)</th></tr>
+    <tr><td><span class="sw" style="background:rgb(69,123,157)"></span>Water change</td><td>|ΔNDWI| ≥ 0.20 and water present on either date</td></tr>
+    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>New built / panel surface</td><td>ΔNDBI ≥ 0.10 and ΔNDVI ≤ −0.075</td></tr>
+    <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>Vegetation loss</td><td>ΔNDVI ≤ −0.15</td></tr>
+    <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>Vegetation gain</td><td>ΔNDVI ≥ 0.15</td></tr>
+    <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>Other change</td><td>Reflectance change magnitude ≥ 0.08 (red, NIR, SWIR)</td></tr>
+  </table>
+  <p>Low sensitivity multiplies all thresholds by 1.5; high multiplies them by 0.6.</p>
+  <h2>Monitoring and alerts</h2>
+  <p>A monitored site compares its baseline date with the newest clear scene in the last 30 days. If the changed share of clear pixels reaches the site's threshold and at least 40% of pixels are clear, the site is flagged. Sites and history are stored only in this browser; use Export backup to keep or move them. Alerts appear when you open GridSight — there are no emails or push notifications.</p>
+  <h2>Limits</h2>
+  <ul>
+    <li>10&nbsp;m pixels cannot resolve single panels, turbines or small buildings; changes under about 0.1&nbsp;ha are unreliable.</li>
+    <li>Seasonal vegetation, crop cycles, wet/dry soil and sun angle cause false changes. Compare the same season where possible.</li>
+    <li>Thin cloud and haze that the scene classification misses can appear as change.</li>
+    <li>The map overlay is stretched linearly over the area; positions can be off by a pixel or two.</li>
+    <li>Results are screening indicators, not survey, engineering, insurance or legal evidence.</li>
+  </ul>
+  <p class="muted">Contains modified Copernicus Sentinel data processed in the browser.</p>
+</article>
+<article lang-block="zh">
+  <h1>方法與限制</h1>
+  <p>GridSight 比對同一範圍的兩張 Sentinel-2 Level-2A 影像，並依地表變化為每個 10 公尺像素分類。所有運算都在你的瀏覽器裡進行，影像與場站資料不會傳到 GridSight 的伺服器。</p>
+  <h2>資料</h2>
+  <p>影像來自 Element 84 Earth Search（AWS）的免費公開目錄，失敗時改用 Microsoft Planetary Computer。每個日期會在 ± 天的區間內搜尋，只保留完整涵蓋範圍且低於雲量上限的影像，再選雲量最少、最接近指定日期的一張。兩個日期必須落在同一個 UTM 分區。</p>
+  <h2>處理流程</h2>
+  <p>直接從雲端最佳化 GeoTIFF 讀取藍、綠、紅、近紅外（B08）、短波紅外（B11）波段，重採樣到同一網格（最多 800 × 800 像素，範圍超過 8 公里時較粗）。數值換算為地表反射率，處理基線 04.00 以後的影像會套用 −0.1 偏移。任一日期在場景分類圖層中標為雲、雲影、卷雲、雪、飽和或無資料的像素都會排除。</p>
+  <p>指數：NDVI =（近紅外 − 紅）/（近紅外 + 紅），NDBI =（短波紅外 − 近紅外）/（短波紅外 + 近紅外），NDWI =（綠 − 近紅外）/（綠 + 近紅外）。</p>
+  <h2>變化類別</h2>
+  <table>
+    <tr><th>類別</th><th>規則（中靈敏度）</th></tr>
+    <tr><td><span class="sw" style="background:rgb(69,123,157)"></span>水體變化</td><td>|ΔNDWI| ≥ 0.20，且任一日期有水</td></tr>
+    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>新增建物／光電板</td><td>ΔNDBI ≥ 0.10 且 ΔNDVI ≤ −0.075</td></tr>
+    <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>植被減少</td><td>ΔNDVI ≤ −0.15</td></tr>
+    <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>植被增加</td><td>ΔNDVI ≥ 0.15</td></tr>
+    <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>其他變化</td><td>反射率變化量 ≥ 0.08（紅、近紅外、短波紅外）</td></tr>
+  </table>
+  <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
+  <h2>監測與警示</h2>
+  <p>監測場站會拿基準日期與最近 30 天內最清晰的影像比對。若變化像素占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。場站與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
+  <h2>限制</h2>
+  <ul>
+    <li>10 公尺像素無法分辨單一光電板、風機或小型建物；小於約 0.1 公頃的變化不可靠。</li>
+    <li>季節性植被、作物週期、土壤乾濕與太陽角度都會造成假變化，盡量比對同一季節。</li>
+    <li>場景分類沒抓到的薄雲與霧霾可能被當成變化。</li>
+    <li>地圖疊圖以線性方式拉伸到範圍上，位置可能偏差一到兩個像素。</li>
+    <li>結果僅供初步篩查，不能作為測量、工程、保險或法律證據。</li>
+  </ul>
+  <p class="muted">含在瀏覽器中處理的修改後 Copernicus Sentinel 資料。</p>
+</article>
+</main>
+<script>
+{
+  const KEY = 'gridsight.v1';
+  let lang = 'en';
+  try { lang = JSON.parse(localStorage.getItem(KEY) || '{}').settings?.lang || (/^zh/i.test(navigator.language) ? 'zh' : 'en'); } catch { lang = /^zh/i.test(navigator.language) ? 'zh' : 'en'; }
+  const apply = () => { document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en'; document.getElementById('langBtn').textContent = lang === 'zh' ? 'EN' : '中文'; };
+  document.getElementById('langBtn').addEventListener('click', () => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    try { const s = JSON.parse(localStorage.getItem(KEY) || '{"version":1,"sites":[],"settings":{}}'); s.settings = { ...(s.settings || {}), lang }; localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+    apply();
+  });
+  apply();
+}
+</script>
+</body>
+</html>

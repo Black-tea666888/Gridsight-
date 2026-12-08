@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import proj4 from 'proj4';
+import * as geo from '../js/core/geo.js';
+import * as stac from '../js/core/stac.js';
+import * as an from '../js/core/analysis.js';
+import * as ex from '../js/core/exporters.js';
+import { SiteStore, migrate, normalizeSite, dueSites, STORE_KEY } from '../js/core/store.js';
+import { makeT, STRINGS, detectLang } from '../js/core/i18n.js';
+
+test('bboxFromCenter gives a square of the requested size', () => {
+  const b = geo.bboxFromCenter(23.13, 120.09, 3);
+  const s = geo.bboxSizeKm(b);
+  assert.ok(Math.abs(s.w - 3) < 0.01 && Math.abs(s.h - 3) < 0.01);
+  assert.ok(geo.validBbox(b));
+  assert.ok(!geo.validBbox(geo.bboxFromCenter(23, 120, 30)));
+  assert.ok(!geo.validBbox([1, 2, 1, 3]));
+});
+
+test('UTM projection strings and EPSG lookup', () => {
+  assert.match(geo.utmProjString(32651), /zone=51 /);
+  assert.match(geo.utmProjString(32733), /zone=33 \+south/);
+  assert.throws(() => geo.utmProjString(3857));
+  assert.equal(geo.itemEpsg({ properties: { 'proj:epsg': 32651 } }), 32651);
+  assert.equal(geo.itemEpsg({ properties: { 'proj:code': 'EPSG:32618' } }), 32618);
+  assert.equal(geo.itemEpsg({ properties: {} }), null);
+});
+
+test('projected window lands on the right pixels', () => {
+  const def = geo.utmProjString(32651);
+  const b = geo.bboxFromCenter(23.13, 120.09, 2);
+  const pb = geo.projectBbox(b, (p) => proj4('EPSG:4326', def, p));
+  assert.ok(Math.abs(pb[2] - pb[0] - 2000) < 60);
+  const origin = [pb[0] - 1000, pb[3] + 500];
+  const win = geo.pixelWindow(pb, origin, [10, -10], 10980, 10980);
+  assert.deepEqual(win.slice(0, 2), [100, 50]);
+  assert.ok(win[2] - win[0] >= 200 && win[2] - win[0] <= 205);
+  assert.equal(geo.pixelWindow(pb, [pb[2] + 10, pb[3]], [10, -10], 100, 100), null);
+  const g = geo.gridSize([0, 0, 20000, 10000], 10, 800);
+  assert.deepEqual([g.width, g.height], [800, 400]);
+  assert.equal(g.pixelM, 25);
+});
+
+test('parseBboxString', () => {
+  assert.deepEqual(geo.parseBboxString('1, 2 ,3;4'), [1, 2, 3, 4]);
+  assert.equal(geo.parseBboxString('1,2,3'), null);
+});
+
+test('date helpers', () => {
+  assert.equal(stac.dateWindow('2024-03-10', 5), '2024-03-05T00:00:00Z/2024-03-15T23:59:59Z');
+  assert.equal(stac.monthInterval('2024-02'), '2024-02-01T00:00:00Z/2024-02-29T23:59:59Z');
+  assert.deepEqual(stac.monthSteps('2024-11-01', '2025-02-01'), ['2024-11', '2024-12', '2025-01', '2025-02']);
+  const thin = stac.monthSteps('2020-01-01', '2024-12-01', 6);
+  assert.equal(thin.length, 6);
+  assert.equal(thin[0], '2020-01');
+  assert.equal(thin[5], '2024-12');
+  assert.equal(stac.ymd(new Date(2026, 0, 5)), '2026-01-05');
+});
+
+test('rankItems prefers full coverage, then cloud, then date', () => {
+  const p = stac.PROVIDERS.earthsearch;
+  const bbox = [0, 0, 1, 1];
+  const mk = (id, cloud, date, ib = [-1, -1, 2, 2]) => ({ id, bbox: ib, properties: { 'eo:cloud_cover': cloud, datetime: `${date}T10:00:00Z` } });
+  const items = [mk('a', 5, '2024-01-01'), mk('b', 1, '2024-01-20'), mk('c', 1, '2024-01-11'), mk('d', 0, '2024-01-10', [0.5, 0, 2, 1]), mk('e', 0, '2024-01-10', [5, 5, 6, 6])];
+  assert.deepEqual(stac.rankItems(items, bbox, p, '2024-01-10').map((i) => i.id), ['c', 'b', 'a']);
+});
+
+test('scaleOffset honours raster:bands and processing baseline', () => {
+  assert.deepEqual(stac.scaleOffset({ properties: {} }, { 'raster:bands': [{ scale: 0.0001, offset: -0.1 }] }), { scale: 0.0001, offset: -0.1 });
+  assert.deepEqual(stac.scaleOffset({ properties: { 's2:processing_baseline': '05.09' } }, {}), { scale: 1e-4, offset: -0.1 });
+  assert.deepEqual(stac.scaleOffset({ properties: { 's2:processing_baseline': '03.01' } }, {}), { scale: 1e-4, offset: 0 });
+});
+
+test('StacClient falls back to the second provider and signs hrefs', async () => {
+  const calls = [];
+  const fake = async (url, init) => {
+    calls.push(url);
+    if (url.includes('element84')) throw new TypeError('Failed to fetch');
+    if (url.includes('/token/')) return { ok: true, json: async () => ({ token: 'st=1&sig=x', 'msft:expiry': '2999-01-01T00:00:00Z' }) };
+    return { ok: true, json: async () => ({ features: [{ id: 'x', bbox: [-1, -1, 2, 2], properties: { 'eo:cloud_cover': 3, datetime: '2024-01-01T00:00:00Z' } }] }) };
+  };
+  const c = new stac.StacClient(fake);
+  const r = await c.search([0, 0, 1, 1], 'x', 30, '2024-01-01');
+  assert.equal(r.provider.id, 'planetary');
+  assert.equal(r.items[0].id, 'x');
+  assert.equal(await c.signHref(r.provider, 'https://a/b.tif'), 'https://a/b.tif?st=1&sig=x');
+  assert.equal(await c.signHref(stac.PROVIDERS.earthsearch, 'https://a/b.tif'), 'https://a/b.tif');
+  await assert.rejects(new stac.StacClient(async () => { throw new TypeError('down'); }).search([0, 0, 1, 1], 'x', 30), /All catalogues failed/);
+});
+
+test('classifyPixel covers each class', () => {
+  const base = { red: 0.05, nir: 0.35, swir: 0.2, ndvi: 0.75, ndbi: -0.27, ndwi: -0.6 };
+  assert.equal(an.classifyPixel(base, base), an.CLASSES.NONE);
+  // vegetation cleared to bright bare/panel surface
+  const built = { red: 0.2, nir: 0.22, swir: 0.32, ndvi: an.nd(0.22, 0.2), ndbi: an.nd(0.32, 0.22), ndwi: -0.2 };
+  assert.equal(an.classifyPixel(base, built), an.CLASSES.BUILT);
+  const loss = { red: 0.1, nir: 0.25, swir: 0.15, ndvi: an.nd(0.25, 0.1), ndbi: an.nd(0.15, 0.25), ndwi: -0.5 };
+  assert.equal(an.classifyPixel(base, loss), an.CLASSES.VEG_LOSS);
+  assert.equal(an.classifyPixel(loss, base), an.CLASSES.VEG_GAIN);
+  const water = { red: 0.03, nir: 0.02, swir: 0.01, ndvi: -0.2, ndbi: -0.3, ndwi: 0.4 };
+  assert.equal(an.classifyPixel(base, water), an.CLASSES.WATER);
+  const dark = { red: 0.05, nir: 0.35, swir: 0.2, ndvi: 0.75, ndbi: -0.27, ndwi: -0.6 };
+  const brighter = { red: 0.1, nir: 0.42, swir: 0.27, ndvi: an.nd(0.42, 0.1), ndbi: an.nd(0.27, 0.42), ndwi: -0.6 };
+  assert.equal(an.classifyPixel(dark, brighter), an.CLASSES.OTHER);
+});
+
+function scene(n, f) {
+  const s = { red: new Float32Array(n), green: new Float32Array(n), blue: new Float32Array(n), nir: new Float32Array(n), swir: new Float32Array(n), raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(4) };
+  for (let i = 0; i < n; i++) f(s, i);
+  return s;
+}
+
+test('compare computes areas and masks clouds', () => {
+  const n = 100;
+  const veg = (s, i) => { s.red[i] = 0.05; s.green[i] = 0.08; s.blue[i] = 0.04; s.nir[i] = 0.35; s.swir[i] = 0.2; };
+  const before = scene(n, veg);
+  const after = scene(n, (s, i) => {
+    veg(s, i);
+    if (i < 20) { s.red[i] = 0.2; s.nir[i] = 0.22; s.swir[i] = 0.32; }
+    if (i >= 90) s.scl[i] = 9; // cloud
+  });
+  const r = an.compare(before, after, 100);
+  assert.equal(r.stats.validPct, 90);
+  assert.equal(r.classes[0], an.CLASSES.BUILT);
+  assert.equal(r.classes[95], an.CLASSES.INVALID);
+  assert.ok(Math.abs(r.stats.changedPct - (20 / 90) * 100) < 1e-9);
+  assert.ok(Math.abs(r.stats.byClassHa.built - 0.2) < 1e-9);
+  assert.ok(an.shouldAlert(r.stats, 5));
+  assert.ok(!an.shouldAlert(r.stats, 50));
+  assert.ok(!an.shouldAlert({ ...r.stats, validPct: 10 }, 5));
+  const sum = an.sceneSummary(before);
+  assert.equal(sum.validPct, 100);
+  assert.ok(Math.abs(sum.ndvi - an.nd(0.35, 0.05)) < 1e-6);
+  const rgba = an.trueColor(before, 10, 10);
+  assert.equal(rgba.length, 400);
+  assert.equal(an.classOverlay(r.classes)[3], 200);
+});
+
+test('nodata pixels are invalid', () => {
+  const s = scene(4, (x, i) => { x.red[i] = 0.1; x.nir[i] = 0.3; x.raw0[i] = i === 0 ? 1 : 0; });
+  s.scl = null;
+  assert.deepEqual(Array.from(an.validMask(null, s)), [0, 1, 1, 1]);
+});
+
+test('exporters', () => {
+  assert.equal(ex.csvEscape('a,"b"'), '"a,""b"""');
+  assert.equal(ex.toCsv([{ a: 1, b: 'x' }]), 'a,b\n1,x\n');
+  const result = {
+    bbox: [0, 0, 1, 1], width: 2, height: 2, classes: Uint8Array.from([0, 1, 2, 255]), provider: 'P',
+    before: { date: '2024-01-01', id: 'A' }, after: { date: '2025-01-01', id: 'B' },
+    stats: { validPct: 75, changedPct: 66.6666, changedHa: 0.02, byClassHa: { built: 0.01, vegLoss: 0.01, vegGain: 0, water: 0, other: 0 }, ndviBefore: 0.5, ndviAfter: 0.4, ndbiBefore: -0.1, ndbiAfter: 0 },
+  };
+  const row = ex.resultRow({ name: 'S' }, result);
+  assert.equal(row.changed_pct, 66.667);
+  const gj = ex.toGeoJson(result, ex.linearLonLat(result.bbox));
+  assert.equal(gj.features.length, 3);
+  assert.deepEqual(gj.features[1].geometry.coordinates, [0.75, 0.75]);
+  assert.equal(gj.features[1].properties.change, 'built_or_panel');
+  assert.equal(ex.safeFileName('a/b: c?'), 'ab_c');
+  assert.equal(ex.seriesRows(null, [{ month: '2024-01', ndvi: 0.12345 }])[0].ndvi, 0.123);
+});
+
+class MemStorage { constructor() { this.m = {}; } getItem(k) { return this.m[k] ?? null; } setItem(k, v) { this.m[k] = String(v); } }
+
+test('SiteStore CRUD, history, import/export', () => {
+  const mem = new MemStorage();
+  const st = new SiteStore(mem);
+  const s = st.addSite({ name: 'Farm', type: 'solar', bbox: [120, 23, 120.02, 23.02], threshold: 4 });
+  assert.equal(st.sites.length, 1);
+  st.addCheck(s.id, { changedPct: 6, alert: true });
+  assert.equal(st.getSite(s.id).alert, true);
+  st.acknowledge(s.id);
+  assert.equal(st.getSite(s.id).alert, false);
+  st.updateSite(s.id, { name: 'Farm 2' });
+  assert.equal(new SiteStore(mem).getSite(s.id).name, 'Farm 2');
+  const json = st.exportJson();
+  const st2 = new SiteStore(new MemStorage());
+  assert.equal(st2.importJson(json), 1);
+  assert.equal(st2.importJson(json), 1);
+  assert.equal(st2.sites.length, 1);
+  assert.throws(() => st.addSite({ name: 'bad', bbox: [0, 0, 5, 5] }));
+  assert.ok(st.removeSite(s.id));
+  assert.equal(normalizeSite({ bbox: [120, 23, 120.02, 23.02], type: 'nope', threshold: -1 }).type, 'other');
+  assert.equal(migrate(null).sites.length, 0);
+  mem.setItem(STORE_KEY, '{broken');
+  assert.equal(new SiteStore(mem).sites.length, 0);
+  assert.equal(new SiteStore(null).save(), false);
+  const now = Date.parse('2026-01-10T00:00:00Z');
+  assert.deepEqual(dueSites([{ id: 1, lastCheckedAt: null }, { id: 2, lastCheckedAt: '2026-01-09T00:00:00Z' }, { id: 3, lastCheckedAt: '2025-12-01T00:00:00Z' }], 7, now).map((x) => x.id), [1, 3]);
+});
+
+test('i18n keys match between languages', () => {
+  const keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, p + k + '.') : [p + k]));
+  assert.deepEqual(keys(STRINGS.zh).sort(), keys(STRINGS.en).sort());
+  const t = makeT('zh');
+  assert.equal(t('types.solar'), '太陽能');
+  assert.equal(makeT('en')('imported', { n: 3 }), 'Imported 3 sites');
+  assert.equal(detectLang(null, 'zh-TW'), 'zh');
+  assert.equal(detectLang('en', 'zh-TW'), 'en');
+});
+
+test('Pipeline retries the next catalogue when imagery reads fail', async () => {
+  const { Pipeline } = await import('../js/core/pipeline.js');
+  const used = [];
+  const mkItem = (id, date) => ({ id, bbox: [-1, -1, 2, 2], properties: { datetime: `${date}T00:00:00Z`, 'eo:cloud_cover': 1, 'proj:epsg': 32651 }, assets: {} });
+  const stacFake = {
+    async search(bbox, dt, mc, target, order) { return { provider: stac.PROVIDERS[order[0]], items: [mkItem(target + order[0], target)] }; },
+    async signHref(p, h) { return h; },
+  };
+  const n = 4;
+  const bands = () => ({ red: new Float32Array(n).fill(0.05), green: new Float32Array(n).fill(0.08), blue: new Float32Array(n).fill(0.04), nir: new Float32Array(n).fill(0.35), swir: new Float32Array(n).fill(0.2), raw0: new Uint8Array(n), scl: null });
+  const readerFake = {
+    gridFor: () => ({ projBbox: [0, 0, 20, 20], width: 2, height: 2, pixelM: 10 }),
+    async readScene(provider) { used.push(provider.id); if (provider.id === 'earthsearch') throw new TypeError('Failed to fetch'); return bands(); },
+  };
+  const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
+  assert.equal(r.providerId, 'planetary');
+  assert.deepEqual(used, ['earthsearch', 'planetary', 'planetary']);
+  assert.equal(r.stats.changedPct, 0);
+});

@@ -1,0 +1,136 @@
+// Monitored sites stored in the browser (localStorage), with versioned schema and import/export.
+
+import { validBbox } from './geo.js';
+
+export const STORE_KEY = 'gridsight.v1';
+export const SITE_TYPES = ['solar', 'wind', 'hydro', 'thermal', 'nuclear', 'substation', 'storage', 'construction', 'other'];
+const MAX_HISTORY = 60;
+
+export function emptyState() {
+  return { version: 1, sites: [], settings: { lang: null, maxCloud: 30, windowDays: 20 } };
+}
+
+export class SiteStore {
+  constructor(storage) {
+    this.storage = storage;
+    this.state = this.load();
+  }
+
+  load() {
+    try {
+      const raw = this.storage?.getItem(STORE_KEY);
+      if (!raw) return emptyState();
+      return migrate(JSON.parse(raw));
+    } catch {
+      return emptyState();
+    }
+  }
+
+  save() {
+    if (!this.storage) return false;
+    try { this.storage.setItem(STORE_KEY, JSON.stringify(this.state)); return true; } catch { return false; }
+  }
+
+  get sites() { return this.state.sites; }
+  get settings() { return this.state.settings; }
+
+  setSetting(k, v) { this.state.settings[k] = v; this.save(); }
+
+  addSite(input) {
+    const site = normalizeSite({ ...input, id: input.id || newId(), createdAt: input.createdAt || new Date().toISOString(), history: input.history || [] });
+    if (!site) throw new Error('Invalid site');
+    this.state.sites.push(site);
+    this.save();
+    return site;
+  }
+
+  updateSite(id, patch) {
+    const i = this.state.sites.findIndex((s) => s.id === id);
+    if (i < 0) return null;
+    const next = normalizeSite({ ...this.state.sites[i], ...patch, id });
+    if (!next) throw new Error('Invalid site');
+    this.state.sites[i] = next;
+    this.save();
+    return next;
+  }
+
+  removeSite(id) {
+    const before = this.state.sites.length;
+    this.state.sites = this.state.sites.filter((s) => s.id !== id);
+    this.save();
+    return this.state.sites.length < before;
+  }
+
+  getSite(id) { return this.state.sites.find((s) => s.id === id) || null; }
+
+  addCheck(id, check) {
+    const s = this.getSite(id);
+    if (!s) return null;
+    s.history.push({ ...check, checkedAt: new Date().toISOString() });
+    if (s.history.length > MAX_HISTORY) s.history = s.history.slice(-MAX_HISTORY);
+    s.lastCheckedAt = new Date().toISOString();
+    s.alert = !!check.alert;
+    this.save();
+    return s;
+  }
+
+  acknowledge(id) {
+    const s = this.getSite(id);
+    if (s) { s.alert = false; this.save(); }
+  }
+
+  exportJson() {
+    return JSON.stringify({ app: 'GridSight', ...this.state }, null, 2);
+  }
+
+  /** Merge sites from a backup; returns the number imported. Existing ids are replaced. */
+  importJson(text) {
+    const data = migrate(JSON.parse(text));
+    let n = 0;
+    for (const s of data.sites) {
+      const site = normalizeSite(s);
+      if (!site) continue;
+      const i = this.state.sites.findIndex((x) => x.id === site.id);
+      if (i >= 0) this.state.sites[i] = site; else this.state.sites.push(site);
+      n++;
+    }
+    this.save();
+    return n;
+  }
+}
+
+export function migrate(data) {
+  const base = emptyState();
+  if (!data || typeof data !== 'object') return base;
+  const sites = Array.isArray(data.sites) ? data.sites.map(normalizeSite).filter(Boolean) : [];
+  return { version: 1, sites, settings: { ...base.settings, ...(data.settings || {}) } };
+}
+
+export function normalizeSite(s) {
+  if (!s || typeof s !== 'object') return null;
+  const bbox = Array.isArray(s.bbox) ? s.bbox.map(Number) : null;
+  if (!validBbox(bbox)) return null;
+  const threshold = Number(s.threshold);
+  return {
+    id: String(s.id || newId()).slice(0, 40),
+    name: String(s.name || 'Untitled site').slice(0, 80),
+    type: SITE_TYPES.includes(s.type) ? s.type : 'other',
+    bbox,
+    baselineDate: /^\d{4}-\d{2}-\d{2}$/.test(s.baselineDate || '') ? s.baselineDate : null,
+    threshold: Number.isFinite(threshold) && threshold > 0 ? Math.min(threshold, 100) : 5,
+    notes: String(s.notes || '').slice(0, 1000),
+    createdAt: s.createdAt || new Date().toISOString(),
+    lastCheckedAt: s.lastCheckedAt || null,
+    alert: !!s.alert,
+    history: Array.isArray(s.history) ? s.history.slice(-MAX_HISTORY) : [],
+  };
+}
+
+/** Sites due for a check (never checked, or older than `days`). */
+export function dueSites(sites, days = 7, now = Date.now()) {
+  return sites.filter((s) => !s.lastCheckedAt || now - Date.parse(s.lastCheckedAt) > days * 864e5);
+}
+
+function newId() {
+  return 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}

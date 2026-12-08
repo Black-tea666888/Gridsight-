@@ -1,0 +1,152 @@
+// STAC search against free public Sentinel-2 L2A catalogues, with provider fallback.
+
+export const PROVIDERS = {
+  earthsearch: {
+    id: 'earthsearch',
+    name: 'Element 84 Earth Search (AWS)',
+    searchUrl: 'https://earth-search.aws.element84.com/v1/search',
+    collection: 'sentinel-2-l2a',
+    cloudProp: 'eo:cloud_cover',
+    bands: { blue: 'blue', green: 'green', red: 'red', nir: 'nir', swir: 'swir16', scl: 'scl' },
+    sign: null,
+  },
+  planetary: {
+    id: 'planetary',
+    name: 'Microsoft Planetary Computer',
+    searchUrl: 'https://planetarycomputer.microsoft.com/api/stac/v1/search',
+    collection: 'sentinel-2-l2a',
+    cloudProp: 'eo:cloud_cover',
+    bands: { blue: 'B02', green: 'B03', red: 'B04', nir: 'B08', swir: 'B11', scl: 'SCL' },
+    tokenUrl: 'https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-2-l2a',
+    sign: 'sas',
+  },
+};
+
+export const PROVIDER_ORDER = ['earthsearch', 'planetary'];
+
+/** Date-only string (YYYY-MM-DD) for a local Date. */
+export function ymd(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Window of +/- days around a date string, as a STAC datetime interval. */
+export function dateWindow(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const a = new Date(Date.UTC(y, m - 1, d - days));
+  const b = new Date(Date.UTC(y, m - 1, d + days, 23, 59, 59));
+  return `${a.toISOString().slice(0, 19)}Z/${b.toISOString().slice(0, 19)}Z`;
+}
+
+/** Month starts between two YYYY-MM-DD dates inclusive, at most `max` entries (evenly thinned). */
+export function monthSteps(fromStr, toStr, max = 12) {
+  const [fy, fm] = fromStr.split('-').map(Number);
+  const [ty, tm] = toStr.split('-').map(Number);
+  const out = [];
+  let y = fy, m = fm;
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+    if (out.length > 600) break;
+  }
+  if (out.length <= max) return out;
+  const step = (out.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => out[Math.round(i * step)]);
+}
+
+export function monthInterval(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const a = new Date(Date.UTC(y, m - 1, 1));
+  const b = new Date(Date.UTC(y, m, 0, 23, 59, 59));
+  return `${a.toISOString().slice(0, 19)}Z/${b.toISOString().slice(0, 19)}Z`;
+}
+
+export function buildSearchBody(provider, bbox, datetime, maxCloud, limit = 50) {
+  return {
+    collections: [provider.collection],
+    bbox,
+    datetime,
+    limit,
+    query: { [provider.cloudProp]: { lte: maxCloud } },
+  };
+}
+
+/** Fraction of the AOI covered by the item's bbox (0..1). */
+export function coverage(item, bbox) {
+  const ib = item.bbox;
+  if (!ib) return 1;
+  const w = Math.max(0, Math.min(ib[2], bbox[2]) - Math.max(ib[0], bbox[0]));
+  const h = Math.max(0, Math.min(ib[3], bbox[3]) - Math.max(ib[1], bbox[1]));
+  return (w * h) / ((bbox[2] - bbox[0]) * (bbox[3] - bbox[1]));
+}
+
+/**
+ * Rank candidate scenes: full AOI coverage first, then lowest cloud, then closest to target date.
+ */
+export function rankItems(items, bbox, provider, targetDate) {
+  const t = targetDate ? Date.parse(`${targetDate}T12:00:00Z`) : null;
+  return items
+    .filter((it) => coverage(it, bbox) > 0.5)
+    .map((it) => ({
+      it,
+      cov: coverage(it, bbox),
+      cloud: Number(it.properties?.[provider.cloudProp] ?? 100),
+      dt: t == null ? 0 : Math.abs(Date.parse(it.properties.datetime) - t) / 864e5,
+    }))
+    .sort((a, b) => (b.cov >= 0.99) - (a.cov >= 0.99) || a.cloud - b.cloud || a.dt - b.dt)
+    .map((r) => r.it);
+}
+
+/** Reflectance scale/offset for an asset, honouring raster:bands and processing baseline >= 04.00. */
+export function scaleOffset(item, asset) {
+  const rb = asset?.['raster:bands']?.[0];
+  if (rb && (rb.scale != null || rb.offset != null)) {
+    return { scale: rb.scale ?? 1e-4, offset: rb.offset ?? 0 };
+  }
+  const pb = parseFloat(item.properties?.['s2:processing_baseline'] ?? '0');
+  return { scale: 1e-4, offset: pb >= 4 ? -0.1 : 0 };
+}
+
+export class StacClient {
+  constructor(fetchImpl = (...a) => fetch(...a)) {
+    this.fetch = fetchImpl;
+    this.tokens = {};
+    this.lastProvider = null;
+  }
+
+  async search(bbox, datetime, maxCloud, targetDate, order = PROVIDER_ORDER) {
+    const errors = [];
+    for (const id of order) {
+      const provider = PROVIDERS[id];
+      try {
+        const res = await this.fetch(provider.searchUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildSearchBody(provider, bbox, datetime, maxCloud)),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const items = rankItems(json.features || [], bbox, provider, targetDate);
+        this.lastProvider = provider;
+        return { provider, items };
+      } catch (e) {
+        errors.push(`${provider.name}: ${e.message}`);
+      }
+    }
+    throw new Error(`All catalogues failed — ${errors.join('; ')}`);
+  }
+
+  async signHref(provider, href) {
+    if (provider.sign !== 'sas') return href;
+    const cached = this.tokens[provider.id];
+    if (!cached || cached.expires < Date.now() + 60e3) {
+      const res = await this.fetch(provider.tokenUrl);
+      if (!res.ok) throw new Error(`Token HTTP ${res.status}`);
+      const j = await res.json();
+      this.tokens[provider.id] = { token: j.token, expires: Date.parse(j['msft:expiry'] || '') || Date.now() + 30 * 60e3 };
+    }
+    const tok = this.tokens[provider.id].token;
+    return href + (href.includes('?') ? '&' : '?') + tok;
+  }
+}

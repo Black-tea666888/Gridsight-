@@ -1,0 +1,61 @@
+# GridSight
+
+Satellite change monitoring for energy sites — solar farms, wind farms, power plants, substations and large construction sites — anywhere in the world.
+
+GridSight compares two free Sentinel-2 images of the same area, maps what changed at 10 m resolution, and keeps a watch list of monitored sites with alerts and history. It runs entirely in the browser: no server, no account, no cost.
+
+## Features
+
+- **Change analysis**: pick an area (click the map, search a place, enter a bounding box, or choose an example site) and two dates. GridSight finds the clearest scenes, masks cloud and shadow, and classifies each pixel as new built/panel surface, vegetation loss, vegetation gain, water change or other change.
+- **Results**: changed area in hectares and percent, per-class breakdown, NDVI/NDBI before and after, before/after/change thumbnails, and map overlays with an opacity slider.
+- **Monitored sites**: save an area with a type, baseline date and alert threshold. "Check now" compares the baseline with the newest clear scene; sites over the threshold are flagged and counted in the header badge. History sparkline per site.
+- **Monthly trends**: one clear scene per month (up to 24 points), NDVI/NDBI chart and table.
+- **Exports**: CSV, GeoJSON (area + changed pixels), report PNG, site backup JSON (import/export), shareable links.
+- **English / 中文** interface.
+- **Catalogue fallback**: Element 84 Earth Search first, Microsoft Planetary Computer if search or imagery reads fail.
+
+See [methods.html](methods.html) for the processing rules and limits.
+
+## Run locally
+
+Any static server works, for example:
+
+```bash
+npx serve .
+# or
+python3 -m http.server 8000
+```
+
+## Deploy on GitHub Pages
+
+1. Create a repository and push these files to `main`.
+2. Settings → Pages → Source: *Deploy from a branch*, branch `main`, folder `/ (root)`.
+3. The site is served at `https://<user>.github.io/<repo>/`.
+
+## Tests
+
+```bash
+npm install
+npm test                                  # unit tests (geometry, STAC, classification, exports, storage, i18n)
+node tests/fixtures.mjs                   # synthetic GeoTIFFs (needs python3 + numpy + tifffile)
+node tests/serve.mjs 8765 &
+python3 tests/e2e.py                      # browser test with Playwright and a mocked catalogue
+```
+
+## Project layout
+
+```
+index.html, methods.html   pages
+css/style.css              styles
+js/app.js                  UI
+js/presets.js              example sites
+js/core/                   pure logic: geo, stac, raster, analysis, pipeline, exporters, store, i18n
+vendor/                    Leaflet, proj4, geotiff.js, Chart.js (bundled, no CDN needed)
+tests/                     unit and end-to-end tests
+```
+
+## Data and licence
+
+Contains modified Copernicus Sentinel data. Basemaps © OpenStreetMap contributors and © Esri. Results are screening indicators, not survey-grade measurements.
+
+Code released under the MIT licence.
