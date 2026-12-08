@@ -14,6 +14,7 @@ export function sceneInfo(item, provider) {
     date: String(item.properties.datetime).slice(0, 10),
     cloud: item.properties[provider.cloudProp],
     epsg: itemEpsg(item),
+    baseline: item.properties['s2:processing_baseline'] || null,
   };
 }
 

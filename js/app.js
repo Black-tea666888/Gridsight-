@@ -300,7 +300,7 @@ import { siteReportHtml } from './core/report.js';
 
   function friendlyError(e) {
     if (e?.code && t('errors.' + e.code) !== 'errors.' + e.code) return t('errors.' + e.code);
-    console.warn("analysis error", e);
+    console.warn("analysis error", e?.code || "", e?.message || e, e?.stack?.split("\n")[1] || "");
     if (/failed to fetch|networkerror|load failed|HTTP \d|catalogues failed|token http/i.test(e?.message || '')) return t('errors.network');
     return t('errors.generic', { msg: e?.message || String(e) });
   }

@@ -21,6 +21,10 @@ def run_case(page, source, label):
     if err:
         print(f"::error title={label}::{err}")
         return False
+    diag = page.evaluate("""() => { const r = window.__gridsight.state.result; const m = (a) => { let s = 0, n = 0; for (let i = 0; i < a.length; i += 7) { if (a[i] > 0) { s += a[i]; n++; } } return n ? +(s / n).toFixed(4) : null; };
+        const out = {}; for (const k of ['before', 'after']) { const b = r[k + 'Bands']; out[k] = Object.fromEntries(['blue', 'red', 'nir', 'swir', 'vv', 'vh'].filter((x) => b[x]).map((x) => [x, m(b[x])])); out[k].baseline = r[k].baseline; }
+        return out; }""")
+    print(f"::notice title={label} bands::{json.dumps(diag)}")
     r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
     s = r["stats"]
     print(f"::notice title={label}::{r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
@@ -35,12 +39,16 @@ def main():
         page = b.new_page(viewport={"width": 1300, "height": 900})
         logs = []
         page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
+        page.on("requestfailed", lambda r: logs.append(f"error: request failed {r.url[:200]} {r.failure}"))
+        page.on("response", lambda r: r.status >= 400 and logs.append(f"error: HTTP {r.status} {r.url[:200]}"))
         for source, label in CASES:
             try:
                 ok = run_case(page, source, label) and ok
             except Exception as e:  # noqa: BLE001
                 print(f"::error title={label}::{type(e).__name__}: {e}")
                 ok = False
+        for l in [x for x in logs if x.startswith(("warning", "error"))][-8:]:
+            print(f"::warning title=console::{l[:900]}")
         print("\n".join(logs[-30:]))
         b.close()
     sys.exit(0 if ok else 1)
