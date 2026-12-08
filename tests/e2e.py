@@ -30,6 +30,25 @@ def stac_handler(route):
     route.fulfill(status=200, content_type="application/json", body=json.dumps({"type": "FeatureCollection", "features": feats}))
 
 
+def s1_item(id_, date):
+    return {
+        "type": "Feature", "id": id_, "collection": "sentinel-1-rtc", "bbox": [119.59, 22.63, 120.59, 23.63],
+        "properties": {"datetime": f"{date}T10:00:00Z", "proj:epsg": 32651, "sat:relative_orbit": 142, "sat:orbit_state": "ascending"},
+        "assets": {pol: {"href": f"{BASE}/tests/fixtures/{'before' if id_.startswith('b') else 'after'}_{pol}.tif"} for pol in ("vv", "vh")},
+    }
+
+
+def pc_handler(route):
+    req = route.request
+    if "/token/" in req.url:
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"token": "st=test", "msft:expiry": "2999-01-01T00:00:00Z"}))
+        return
+    body = json.loads(req.post_data or "{}")
+    start = body.get("datetime", "").split("/")[0][:10]
+    feats = [s1_item("after_s1", "2025-11-02")] if start.startswith("2025") else [s1_item("before_s1", "2023-11-03")]
+    route.fulfill(status=200, content_type="application/json", body=json.dumps({"type": "FeatureCollection", "features": feats}))
+
+
 def main():
     errors = []
     with sync_playwright() as p:
@@ -40,6 +59,7 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         page.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
+        page.route("https://planetarycomputer.microsoft.com/api/**", pc_handler)
         page.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [
             {"geometry": {"coordinates": [120.68, 24.14]}, "properties": {"name": "Taichung", "country": "Taiwan"}},
             {"geometry": {"coordinates": [120.09, 23.13]}, "properties": {"name": "Qigu", "city": "Tainan", "country": "Taiwan"}}]})))
@@ -131,6 +151,17 @@ def main():
         poly_pixels = page.evaluate("window.__gridsight.state.result.stats.pixels")
         print("pixels full vs polygon:", full_pixels, poly_pixels)
         assert 0 < poly_pixels < full_pixels
+        # radar mode (Sentinel-1) through the mocked Planetary Computer
+        page.fill("#place", "23.13, 120.09")
+        page.click("#searchForm button")
+        page.select_option("#source", "radar")
+        page.click("#runBtn")
+        page.wait_for_function("window.__gridsight.state.result && window.__gridsight.state.result.mode === 'radar'", timeout=30000)
+        rs = page.evaluate("window.__gridsight.state.result.stats")
+        print("radar increase ha:", round(rs["byClassHa"]["radarUp"], 1))
+        assert 85 <= rs["byClassHa"]["radarUp"] <= 125, rs
+        assert "Radar increase" in page.text_content("#rBars")
+        page.select_option("#source", "optical")
         page.fill("#place", "23.13, 120.09")
         page.click("#searchForm button")
         assert page.evaluate("window.__gridsight.state.polygon") is None

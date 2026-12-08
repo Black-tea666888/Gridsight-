@@ -7,6 +7,8 @@ export const CLASSES = {
   VEG_GAIN: 3,   // vegetation gain
   WATER: 4,      // water extent change
   OTHER: 5,      // strong spectral change of another kind
+  RADAR_UP: 6,   // radar backscatter increase (new structures, metal, panels)
+  RADAR_DOWN: 7, // radar backscatter decrease (removed structures, smoothing, flooding)
   OUTSIDE: 254,  // outside a drawn polygon
   INVALID: 255,  // cloud, shadow or no data in either date
 };
@@ -17,6 +19,8 @@ export const CLASS_COLORS = {
   3: [42, 157, 143],
   4: [69, 123, 157],
   5: [140, 90, 230],
+  6: [214, 40, 120],
+  7: [0, 150, 200],
 };
 
 export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2 };
@@ -204,11 +208,11 @@ export function hotspots(classes, width, height, minPixels = 4, max = 50) {
   const seen = new Uint8Array(classes.length);
   const out = [];
   const stack = new Int32Array(classes.length);
-  const isChange = (c) => c >= 1 && c <= 5;
+  const isChange = (c) => c >= 1 && c <= 7;
   for (let start = 0; start < classes.length; start++) {
     if (seen[start] || !isChange(classes[start])) continue;
     let sp = 0, n = 0, sx = 0, sy = 0, x0 = width, y0 = height, x1 = 0, y1 = 0;
-    const counts = [0, 0, 0, 0, 0, 0];
+    const counts = [0, 0, 0, 0, 0, 0, 0, 0];
     stack[sp++] = start; seen[start] = 1;
     while (sp) {
       const i = stack[--sp];
@@ -229,7 +233,7 @@ export function hotspots(classes, width, height, minPixels = 4, max = 50) {
     }
     if (n < minPixels) continue;
     let cls = 1;
-    for (let c = 2; c <= 5; c++) if (counts[c] > counts[cls]) cls = c;
+    for (let c = 2; c <= 7; c++) if (counts[c] > counts[cls]) cls = c;
     out.push({ pixels: n, cls, cx: sx / n + 0.5, cy: sy / n + 0.5, x0, y0, x1: x1 + 1, y1: y1 + 1 });
   }
   out.sort((a, b) => b.pixels - a.pixels);
@@ -268,4 +272,84 @@ export function downsampleRgba(rgba, width, height, maxSide = 360) {
     }
   }
   return { rgba: out, width: w, height: h };
+}
+
+/** 3×3 box mean ignoring zero (no-data) pixels: a light speckle filter for radar. */
+export function boxMean(arr, width, height) {
+  const out = new Float32Array(arr.length);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let s = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= width) continue;
+        const v = arr[yy * width + xx];
+        if (v > 0) { s += v; n++; }
+      }
+    }
+    out[y * width + x] = n ? s / n : 0;
+  }
+  return out;
+}
+
+export const toDb = (v) => 10 * Math.log10(v);
+
+/**
+ * Radar change: log-ratio of speckle-filtered VV (and VH) between dates.
+ * A pixel changes when either polarisation moves by at least thresholdDb.
+ */
+export function compareRadar(before, after, width, height, pixelAreaM2, thresholdDb = 3, opts = {}) {
+  const n = width * height;
+  const aoi = opts.aoiMask || null;
+  const avv = boxMean(before.vv, width, height), bvv = boxMean(after.vv, width, height);
+  const avh = boxMean(before.vh, width, height), bvh = boxMean(after.vh, width, height);
+  const cls = new Uint8Array(n);
+  let inside = 0, valid = 0, up = 0, down = 0, sa = 0, sb = 0;
+  for (let i = 0; i < n; i++) {
+    if (aoi && !aoi[i]) { cls[i] = CLASSES.OUTSIDE; continue; }
+    inside++;
+    if (!(avv[i] > 0 && bvv[i] > 0)) { cls[i] = CLASSES.INVALID; continue; }
+    valid++;
+    const dvv = toDb(bvv[i]) - toDb(avv[i]);
+    const dvh = avh[i] > 0 && bvh[i] > 0 ? toDb(bvh[i]) - toDb(avh[i]) : 0;
+    sa += toDb(avv[i]); sb += toDb(bvv[i]);
+    const d = Math.abs(dvv) >= Math.abs(dvh) ? dvv : dvh;
+    if (d >= thresholdDb) { cls[i] = CLASSES.RADAR_UP; up++; }
+    else if (d <= -thresholdDb) { cls[i] = CLASSES.RADAR_DOWN; down++; }
+  }
+  const ha = (k) => (k * pixelAreaM2) / 1e4;
+  return {
+    classes: cls,
+    stats: {
+      pixels: inside,
+      validPct: inside ? (valid / inside) * 100 : 0,
+      changedPct: valid ? ((up + down) / valid) * 100 : 0,
+      changedHa: ha(up + down),
+      validHa: ha(valid),
+      byClassHa: { radarUp: ha(up), radarDown: ha(down) },
+      vvBeforeDb: valid ? sa / valid : null,
+      vvAfterDb: valid ? sb / valid : null,
+    },
+  };
+}
+
+/** Radar comparison job with hotspots (for the worker or inline use). */
+export function analyzeRadarPair(before, after, pixelAreaM2, thresholdDb, width, height, opts = {}) {
+  const { classes, stats } = compareRadar(before, after, width, height, pixelAreaM2, thresholdDb, opts);
+  return { classes, stats, rawHotspots: hotspots(classes, width, height, 4, 12) };
+}
+
+/** Greyscale RGBA of VV backscatter in dB (−25 … 0 dB). */
+export function radarImage(b, width, height) {
+  const n = width * height;
+  const out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const v = b.vv[i];
+    if (!(v > 0)) continue;
+    const g = Math.round(Math.max(0, Math.min(1, (toDb(v) + 25) / 25)) * 255);
+    out[i * 4] = g; out[i * 4 + 1] = g; out[i * 4 + 2] = g; out[i * 4 + 3] = 255;
+  }
+  return out;
 }

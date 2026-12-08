@@ -6,6 +6,7 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 
 ## Features
 
+- **Radar mode**: switch the data source to Sentinel-1 radar to see through cloud (backscatter increase / decrease).
 - **Change analysis**: pick an area (click the map, search a place, enter a bounding box, or choose an example site) and two dates. GridSight finds the clearest scenes, masks cloud and shadow, and classifies each pixel as new built/panel surface, vegetation loss, vegetation gain, water change or other change.
 - **Results**: changed area in hectares and percent, per-class breakdown, NDVI/NDBI before and after, before/after/change thumbnails, and map overlays with an opacity slider.
 - **Monitored sites**: save an area with a type, baseline date and alert threshold. "Check now" compares the baseline with the newest clear scene; sites over the threshold are flagged and counted in the header badge. History sparkline per site.

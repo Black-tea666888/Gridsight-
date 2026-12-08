@@ -130,6 +130,7 @@ export function normalizeSite(s) {
     name: String(s.name || 'Untitled site').slice(0, 80),
     type: SITE_TYPES.includes(s.type) ? s.type : 'other',
     bbox,
+    mode: s.mode === 'radar' ? 'radar' : 'optical',
     polygon: validRing(s.polygon) ? s.polygon.map((p) => [Number(p[0]), Number(p[1])]) : null,
     baselineDate: /^\d{4}-\d{2}-\d{2}$/.test(s.baselineDate || '') ? s.baselineDate : null,
     threshold: Number.isFinite(threshold) && threshold > 0 ? Math.min(threshold, 100) : 5,
@@ -152,7 +153,7 @@ function newId() {
 
 /** Compact, URL-safe encoding of a site list for sharing by link (no history). */
 export function encodeShare(sites) {
-  const data = sites.map((s) => ({ n: s.name, t: s.type, b: s.bbox.map((v) => Math.round(v * 1e5) / 1e5), th: s.threshold, bd: s.baselineDate || undefined, p: s.polygon ? s.polygon.map((q) => q.map((v) => Math.round(v * 1e5) / 1e5)) : undefined }));
+  const data = sites.map((s) => ({ n: s.name, t: s.type, b: s.bbox.map((v) => Math.round(v * 1e5) / 1e5), th: s.threshold, bd: s.baselineDate || undefined, p: s.polygon ? s.polygon.map((q) => q.map((v) => Math.round(v * 1e5) / 1e5)) : undefined, m: s.mode === 'radar' ? 'r' : undefined }));
   const json = JSON.stringify({ v: 1, s: data });
   const bytes = new TextEncoder().encode(json);
   let bin = '';
@@ -168,7 +169,7 @@ export function decodeShare(code) {
     const json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
     const data = JSON.parse(json);
     if (!data || data.v !== 1 || !Array.isArray(data.s)) return [];
-    return data.s.slice(0, 200).map((x) => normalizeSite({ name: x.n, type: x.t, bbox: x.b, threshold: x.th, baselineDate: x.bd, polygon: x.p, history: [] })).filter(Boolean);
+    return data.s.slice(0, 200).map((x) => normalizeSite({ name: x.n, type: x.t, bbox: x.b, threshold: x.th, baselineDate: x.bd, polygon: x.p, mode: x.m === 'r' ? 'radar' : 'optical', history: [] })).filter(Boolean);
   } catch {
     return [];
   }

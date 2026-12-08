@@ -1,8 +1,8 @@
 // Orchestration: find scenes, read them on a shared grid, compare, build time series.
 
-import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER } from './stac.js';
+import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER, sameOrbit } from './stac.js';
 import { itemEpsg, polygonMask, validRing } from './geo.js';
-import { analyzePair, sceneSummary, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
+import { analyzePair, analyzeRadarPair, sceneSummary, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
@@ -18,11 +18,12 @@ export function sceneInfo(item, provider) {
 }
 
 export class Pipeline {
-  constructor({ stac, reader, compareFn }) {
+  constructor({ stac, reader, compareFn, radarFn }) {
     this.stac = stac;
     this.reader = reader;
     // compareFn(before, after, pixelArea, thresholds, width, height) → Promise<{ classes, stats, rawHotspots }>
     this.compareFn = compareFn || (async (...args) => analyzePair(...args));
+    this.radarFn = radarFn || (async (...args) => analyzeRadarPair(...args));
   }
 
   /**
@@ -84,6 +85,50 @@ export class Pipeline {
       before: sceneInfo(before, provider), after: sceneInfo(after, provider),
       beforeBands: sa, afterBands: sb, classes, pv, stats, rawHotspots, thresholds, polygon: aoiMask ? polygon : null,
       alternatives: { before: a.items.length, after: b.items.length },
+    };
+  }
+
+  /**
+   * Radar (Sentinel-1 RTC) change analysis; sees through cloud.
+   * opts: { bbox, polygon, beforeDate, afterDate, windowDays, thresholdDb, onProgress, signal }
+   */
+  async analyzeRadar(opts) {
+    const { bbox, polygon = null, beforeDate, afterDate, windowDays = 12, thresholdDb = 3, onProgress = () => {}, signal } = opts;
+    const check = () => { if (signal?.aborted) throw new CancelledError(); };
+    onProgress('search', 0.05);
+    const a = await this.stac.search(bbox, dateWindow(beforeDate, windowDays), 100, beforeDate, ['s1']);
+    check();
+    if (!a.items.length) throw codeError('noBefore');
+    const b = await this.stac.search(bbox, dateWindow(afterDate, windowDays), 100, afterDate, ['s1']);
+    check();
+    if (!b.items.length) throw codeError('noAfter');
+    // Try before-scene candidates until one has a matching orbit on the after date.
+    let before = null, after = null;
+    for (const cand of a.items.slice(0, 8)) {
+      const m = b.items.find((it) => sameOrbit(cand, it) && itemEpsg(it) === itemEpsg(cand) && it.id !== cand.id);
+      if (m) { before = cand; after = m; break; }
+    }
+    if (!before) throw codeError('noOrbitMatch');
+    const provider = a.provider;
+    const epsg = itemEpsg(before);
+    const grid = this.reader.gridFor(before, bbox, epsg);
+    this.reader.signHref = (p, h) => this.stac.signHref(p, h);
+    let done = 0;
+    const tick = () => { done++; onProgress('read', 0.1 + (0.8 * done) / 4); check(); };
+    const ra = await this.reader.readRadar(provider, before, grid, tick);
+    const rb = await this.reader.readRadar(provider, after, grid, tick);
+    onProgress('compare', 0.92);
+    const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
+    const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
+    const { classes, stats, rawHotspots } = await this.radarFn(ra, rb, pixelArea, thresholdDb, grid.width, grid.height, aoiMask ? { aoiMask } : {});
+    check();
+    onProgress('done', 1);
+    const info = (it) => ({ id: it.id, date: String(it.properties.datetime).slice(0, 10), cloud: null, epsg: itemEpsg(it), orbit: `${it.properties['sat:orbit_state'] || ''} ${it.properties['sat:relative_orbit'] ?? ''}`.trim() });
+    return {
+      mode: 'radar', bbox, provider: provider.name, providerId: provider.id, grid,
+      width: grid.width, height: grid.height, before: info(before), after: info(after),
+      beforeBands: ra, afterBands: rb, classes, pv: null, stats, rawHotspots, thresholdDb,
+      polygon: aoiMask ? polygon : null, alternatives: { before: a.items.length, after: b.items.length },
     };
   }
 

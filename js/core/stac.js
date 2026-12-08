@@ -22,7 +22,24 @@ export const PROVIDERS = {
   },
 };
 
+PROVIDERS.s1 = {
+  id: 's1',
+  name: 'Microsoft Planetary Computer (Sentinel-1 RTC radar)',
+  searchUrl: 'https://planetarycomputer.microsoft.com/api/stac/v1/search',
+  collection: 'sentinel-1-rtc',
+  cloudProp: null,
+  bands: { vv: 'vv', vh: 'vh' },
+  tokenUrl: 'https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-1-rtc',
+  sign: 'sas',
+};
+
 export const PROVIDER_ORDER = ['earthsearch', 'planetary'];
+
+/** Radar scenes are only comparable on the same relative orbit and pass direction. */
+export function sameOrbit(a, b) {
+  const pa = a.properties || {}, pb = b.properties || {};
+  return pa['sat:relative_orbit'] === pb['sat:relative_orbit'] && pa['sat:orbit_state'] === pb['sat:orbit_state'];
+}
 
 /** Date-only string (YYYY-MM-DD) for a local Date. */
 export function ymd(d) {
@@ -63,13 +80,9 @@ export function monthInterval(ym) {
 }
 
 export function buildSearchBody(provider, bbox, datetime, maxCloud, limit = 50) {
-  return {
-    collections: [provider.collection],
-    bbox,
-    datetime,
-    limit,
-    query: { [provider.cloudProp]: { lte: maxCloud } },
-  };
+  const body = { collections: [provider.collection], bbox, datetime, limit };
+  if (provider.cloudProp) body.query = { [provider.cloudProp]: { lte: maxCloud } };
+  return body;
 }
 
 /** Fraction of the AOI covered by the item's bbox (0..1). */
@@ -91,7 +104,7 @@ export function rankItems(items, bbox, provider, targetDate) {
     .map((it) => ({
       it,
       cov: coverage(it, bbox),
-      cloud: Number(it.properties?.[provider.cloudProp] ?? 100),
+      cloud: provider.cloudProp ? Number(it.properties?.[provider.cloudProp] ?? 100) : 0,
       dt: t == null ? 0 : Math.abs(Date.parse(it.properties.datetime) - t) / 864e5,
     }))
     .sort((a, b) => (b.cov >= 0.99) - (a.cov >= 0.99) || a.cloud - b.cloud || a.dt - b.dt)

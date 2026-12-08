@@ -61,6 +61,17 @@ export class RasterReader {
     return { data, asset };
   }
 
+  /** Read Sentinel-1 RTC VV/VH backscatter (linear power, float32) on the grid. */
+  async readRadar(provider, item, grid, onBand) {
+    const out = { width: grid.width, height: grid.height };
+    for (const key of ['vv', 'vh']) {
+      const { data } = await this.readAsset(provider, item, key, grid, 'bilinear');
+      out[key] = Float32Array.from(data, (v) => (Number.isFinite(v) && v > 0 ? v : 0));
+      onBand?.(key);
+    }
+    return out;
+  }
+
   /**
    * Read all bands for a scene on the grid. Returns reflectance Float32Arrays plus SCL and a
    * raw0 flag array (1 where the source pixel was no data).

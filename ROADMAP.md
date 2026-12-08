@@ -19,5 +19,10 @@ Work top to bottom. Each upgrade must keep `npm test` and `tests/e2e.py` passing
 - [x] Dark basemap in dark mode
 - [x] More interface languages for the global market: 日本語, Español
 - [x] Accessibility pass: keyboard shortcuts, screen-reader labels on map controls, contrast check
-- [ ] Sentinel-1 radar fallback for areas that are cloudy for months (research feasibility first)
+- [x] Sentinel-1 radar mode for areas that are cloudy for months (Planetary Computer RTC, same-orbit pairing)
 - [x] Performance budget: lazy-load Chart.js (geotiff stays eager; it is needed for every analysis)
+
+## Ideas for later
+- [ ] Radar mode for monitored-site checks and trends (sites already remember their mode)
+- [ ] Wind turbine counting from radar bright points
+- [ ] Optional email alerts through a small serverless function (needs a free backend account)

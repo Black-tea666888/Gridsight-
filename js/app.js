@@ -3,7 +3,7 @@ import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, rin
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { trueColor, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair } from './core/analysis.js';
+import { trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
@@ -19,7 +19,7 @@ import { siteReportHtml } from './core/report.js';
   const stac = new StacClient();
   const reader = new RasterReader({ GeoTIFF: window.GeoTIFF, proj4: window.proj4 });
   // Pixel comparison in a Web Worker; falls back to the main thread if workers are unavailable.
-  const compareFn = (() => {
+  const runJob = (() => {
     let worker = null, seq = 0;
     const pending = new Map();
     try {
@@ -32,15 +32,16 @@ import { siteReportHtml } from './core/report.js';
       };
       worker.onerror = () => { for (const p of pending.values()) p.fallback(); pending.clear(); worker = null; };
     } catch { worker = null; }
-    return (...args) => new Promise((resolve, reject) => {
-      const fallback = () => { try { resolve(analyzePair(...args)); } catch (err) { reject(err); } };
+    return (kind, args) => new Promise((resolve, reject) => {
+      const fallback = () => { try { resolve((kind === 'radar' ? analyzeRadarPair : analyzePair)(...args)); } catch (err) { reject(err); } };
       if (!worker) { fallback(); return; }
       const id = ++seq;
       pending.set(id, { resolve, reject, fallback });
-      worker.postMessage({ id, args });
+      worker.postMessage({ id, kind, args });
     });
   })();
-  const pipeline = new Pipeline({ stac, reader, compareFn });
+  const pipeline = new Pipeline({ stac, reader, compareFn: (...a) => runJob('optical', a), radarFn: (...a) => runJob('radar', a) });
+  const imgOf = (r, bands) => (r.mode === 'radar' ? radarImage(bands, r.width, r.height) : trueColor(bands, r.width, r.height));
 
   const state = { polygon: null, bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
 
@@ -277,12 +278,19 @@ import { siteReportHtml } from './core/report.js';
     $(txt).textContent = step;
   }
 
-  async function runAnalysis({ bbox, polygon = null, beforeDate, afterDate, windowDays, maxCloud }) {
+  async function runAnalysis({ bbox, polygon = null, beforeDate, afterDate, windowDays, maxCloud, mode = 'optical' }) {
     if (!validBbox(bbox)) throw Object.assign(new Error('area'), { code: 'area' });
     if (!(afterDate > beforeDate)) throw Object.assign(new Error('dates'), { code: 'dates' });
     state.abort = new AbortController();
     const steps = { search: 'stepSearch', read: 'stepRead', compare: 'stepCompare', done: 'stepDone' };
     try {
+      if (mode === 'radar') {
+        return await pipeline.analyzeRadar({
+          bbox, polygon, beforeDate, afterDate, windowDays: Math.min(windowDays, 30),
+          thresholdDb: { low: 4, med: 3, high: 2 }[$('sens').value] || 3, signal: state.abort.signal,
+          onProgress: (s, f) => progress('', t(steps[s]), f),
+        });
+      }
       return await pipeline.analyze({
         bbox, polygon, beforeDate, afterDate, windowDays, maxCloud, thresholds: thresholds(), signal: state.abort.signal,
         onProgress: (s, f) => progress('', t(steps[s]), f),
@@ -297,7 +305,7 @@ import { siteReportHtml } from './core/report.js';
     try {
       const r = await runAnalysis({
         bbox: state.bbox, polygon: state.polygon, beforeDate: $('dBefore').value, afterDate: $('dAfter').value,
-        windowDays: clampNum($('win').value, 3, 90, 20), maxCloud: clampNum($('cloud').value, 0, 100, 30),
+        windowDays: clampNum($('win').value, 3, 90, 20), maxCloud: clampNum($('cloud').value, 0, 100, 30), mode: $('source').value,
       });
       state.result = r;
       state.activeSiteId = null;
@@ -320,7 +328,7 @@ import { siteReportHtml } from './core/report.js';
   }
 
   function changeOnAfter(r) {
-    const base = trueColor(r.afterBands, r.width, r.height);
+    const base = imgOf(r, r.afterBands);
     const ov = classOverlay(r.classes, 255);
     for (let i = 0; i < r.classes.length; i++) {
       const a = ov[i * 4 + 3];
@@ -337,29 +345,36 @@ import { siteReportHtml } from './core/report.js';
     $('resultEmpty').hidden = true; $('resultBody').hidden = false;
     $('rChanged').textContent = `${fmt(s.changedHa, 1)} ha`;
     $('rChangedPct').textContent = `${fmt(s.changedPct, 1)}%`;
-    const rows = [
-      ['built', 1, s.byClassHa.built], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],
-      ['water', 4, s.byClassHa.water], ['other', 5, s.byClassHa.other],
-    ];
+    const rows = r.mode === 'radar'
+      ? [['radarUp', 6, s.byClassHa.radarUp], ['radarDown', 7, s.byClassHa.radarDown]]
+      : [['built', 1, s.byClassHa.built], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],
+        ['water', 4, s.byClassHa.water], ['other', 5, s.byClassHa.other]];
     const max = Math.max(0.0001, ...rows.map((x) => x[2]));
     $('rBars').innerHTML = rows.map(([k, c, v]) => {
       const col = `rgb(${CLASS_COLORS[c].join(',')})`;
       return `<div class="barrow"><span class="sw" style="background:${col}"></span><span>${esc(t(k))}</span><b>${fmt(v, 1)} ha</b><span class="track"><i style="width:${(v / max) * 100}%;background:${col}"></i></span></div>`;
     }).join('') + `<div class="barrow"><span class="sw" style="background:#787878"></span><span>${esc(t('invalid'))}</span><b>${fmt(100 - s.validPct, 0)}%</b></div>`;
     const kv = [
-      [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')}`],
-      [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')}`],
-      [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
-      [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
-      [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
-      [t('pvStat'), `${fmt(s.pvHa, 1)} ha · ${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
+      ...(r.mode === 'radar' ? [
+        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${t('orbit')} ${r.before.orbit}`],
+        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${t('orbit')} ${r.after.orbit}`],
+        [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
+        [t('vvDb'), `${fmt(s.vvBeforeDb, 1)} → ${fmt(s.vvAfterDb, 1)} dB`],
+      ] : [
+        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')}`],
+        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')}`],
+        [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
+        [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
+        [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
+        [t('pvStat'), `${fmt(s.pvHa, 1)} ha · ${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
+      ]),
       ...(r.polygon ? [[t('drawPolygon'), `${fmt(ringAreaHa(r.polygon), 1)} ha`]] : []),
       [t('catalogue'), r.provider],
       ['ID', `${r.before.id} / ${r.after.id}`],
     ];
     $('rKv').innerHTML = kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
-    drawRgba($('cBefore'), trueColor(r.beforeBands, r.width, r.height), r.width, r.height);
-    drawRgba($('cAfter'), trueColor(r.afterBands, r.width, r.height), r.width, r.height);
+    drawRgba($('cBefore'), imgOf(r, r.beforeBands), r.width, r.height);
+    drawRgba($('cAfter'), imgOf(r, r.afterBands), r.width, r.height);
     drawRgba($('cChange'), changeOnAfter(r), r.width, r.height);
     $('capBefore').textContent = `${t('before')} · ${r.before.date}`;
     $('capAfter').textContent = `${t('after')} · ${r.after.date}`;
@@ -379,7 +394,7 @@ import { siteReportHtml } from './core/report.js';
         bounds: [toLL(h.x0, h.y1, r.width, r.height), toLL(h.x1, h.y0, r.width, r.height)].map(([lon, lat]) => [lat, lon]),
       }));
     }
-    const keys = { 1: 'built', 2: 'vegLoss', 3: 'vegGain', 4: 'water', 5: 'other' };
+    const keys = { 1: 'built', 2: 'vegLoss', 3: 'vegGain', 4: 'water', 5: 'other', 6: 'radarUp', 7: 'radarDown' };
     $('rHotEmpty').hidden = r.hotspots.length > 0;
     $('rHot').innerHTML = r.hotspots.map((h, i) => `<li><button type="button" data-i="${i}" title="${esc(t('hotspotZoom'))}">
       <span class="rk" style="background:rgb(${CLASS_COLORS[h.cls].join(',')})">${i + 1}</span><span>${esc(t(keys[h.cls]))}</span><b>${esc(fmt(h.areaHa, 2))} ha</b></button></li>`).join('');
@@ -402,8 +417,8 @@ import { siteReportHtml } from './core/report.js';
     const bounds = [[r.bbox[1], r.bbox[0]], [r.bbox[3], r.bbox[2]]];
     const op = Number($('opacity').value);
     const tmp = document.createElement('canvas');
-    overlays.before = L.imageOverlay(drawRgba(tmp, trueColor(r.beforeBands, r.width, r.height), r.width, r.height).toDataURL(), bounds, { opacity: op });
-    overlays.after = L.imageOverlay(drawRgba(tmp, trueColor(r.afterBands, r.width, r.height), r.width, r.height).toDataURL(), bounds, { opacity: op });
+    overlays.before = L.imageOverlay(drawRgba(tmp, imgOf(r, r.beforeBands), r.width, r.height).toDataURL(), bounds, { opacity: op });
+    overlays.after = L.imageOverlay(drawRgba(tmp, imgOf(r, r.afterBands), r.width, r.height).toDataURL(), bounds, { opacity: op });
     overlays.change = L.imageOverlay(drawRgba(tmp, classOverlay(r.classes), r.width, r.height).toDataURL(), bounds, { opacity: op, className: 'pix' });
     overlays.pv = r.pv ? L.imageOverlay(drawRgba(tmp, pvOverlay(r.pv), r.width, r.height).toDataURL(), bounds, { opacity: op }) : null;
     applyLayerToggles();
@@ -474,7 +489,7 @@ import { siteReportHtml } from './core/report.js';
     g.font = '700 40px "IBM Plex Mono", monospace';
     g.fillText(`${fmt(s.changedHa, 1)} ha  ·  ${fmt(s.changedPct, 1)}%`, pad, y0 + 20);
     g.font = '500 17px "IBM Plex Sans", sans-serif';
-    const items = [[1, 'built', s.byClassHa.built], [2, 'vegLoss', s.byClassHa.vegLoss], [3, 'vegGain', s.byClassHa.vegGain], [4, 'water', s.byClassHa.water], [5, 'other', s.byClassHa.other]];
+    const items = r.mode === 'radar' ? [[6, 'radarUp', s.byClassHa.radarUp], [7, 'radarDown', s.byClassHa.radarDown]] : [[1, 'built', s.byClassHa.built], [2, 'vegLoss', s.byClassHa.vegLoss], [3, 'vegGain', s.byClassHa.vegGain], [4, 'water', s.byClassHa.water], [5, 'other', s.byClassHa.other]];
     items.forEach(([cid, k, v], i) => {
       const x = pad + i * 290, y = y0 + 70;
       g.fillStyle = `rgb(${CLASS_COLORS[cid].join(',')})`; g.fillRect(x, y - 14, 16, 16);
@@ -518,7 +533,7 @@ import { siteReportHtml } from './core/report.js';
   $('siteDlg').addEventListener('close', () => {
     if ($('siteDlg').returnValue !== 'save' || !state.result) return;
     const site = store.addSite({
-      name: $('fName').value.trim() || 'Site', type: $('fType').value, bbox: state.result.bbox, polygon: state.result.polygon,
+      name: $('fName').value.trim() || 'Site', type: $('fType').value, bbox: state.result.bbox, polygon: state.result.polygon, mode: state.result.mode || 'optical',
       threshold: Number($('fThr').value), baselineDate: $('fBase').value || state.result.before.date, notes: $('fNotes').value,
     });
     store.addCheck(site.id, checkRecord(state.result, site));
@@ -531,7 +546,7 @@ import { siteReportHtml } from './core/report.js';
     return {
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
       changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
-      built: round(r.stats.byClassHa.built, 2), alert: shouldAlert(r.stats, site.threshold),
+      built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold),
     };
   }
 
@@ -611,7 +626,7 @@ import { siteReportHtml } from './core/report.js';
     try {
       const today = ymd(new Date());
       const baseline = site.baselineDate || site.history[0]?.before;
-      const r = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30) });
+      const r = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30), mode: site.mode });
       store.addCheck(site.id, checkRecord(r, site));
       state.result = r; state.activeSiteId = site.id;
       renderResult();

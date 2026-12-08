@@ -3,7 +3,7 @@
 import { bboxToPolygon } from './geo.js';
 import { CLASSES } from './analysis.js';
 
-const CLASS_NAMES = { 1: 'built_or_panel', 2: 'vegetation_loss', 3: 'vegetation_gain', 4: 'water_change', 5: 'other_change' };
+const CLASS_NAMES = { 1: 'built_or_panel', 2: 'vegetation_loss', 3: 'vegetation_gain', 4: 'water_change', 5: 'other_change', 6: 'radar_increase', 7: 'radar_decrease' };
 
 export function csvEscape(v) {
   if (v == null) return '';
@@ -37,6 +37,9 @@ export function resultRow(site, result) {
     vegetation_gain_ha: r3(s.byClassHa.vegGain),
     water_change_ha: r3(s.byClassHa.water),
     other_change_ha: r3(s.byClassHa.other),
+    radar_increase_ha: r3(s.byClassHa.radarUp),
+    radar_decrease_ha: r3(s.byClassHa.radarDown),
+    mode: result.mode || 'optical',
     ndvi_before: r3(s.ndviBefore),
     ndvi_after: r3(s.ndviAfter),
     ndbi_before: r3(s.ndbiBefore),

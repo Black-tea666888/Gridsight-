@@ -40,5 +40,10 @@ for date in ("before", "after"):
     for band in VEG:
         res = 20 if band == "swir" else 10
         write(f"{date}_{band}", res, lambda dx, dy, b=band, d=date: np.where((d == "after") & block(dx, dy), PANEL[b], VEG[b]))
+    for pol, base in (("vv", 0.05), ("vh", 0.01)):
+        n, dx, dy = grid(10)
+        data = np.where((date == "after") & block(dx, dy), base * 10, base).astype(np.float32)
+        with tifffile.TiffWriter(f"{out}/{date}_{pol}.tif") as tw:
+            tw.write(data, tile=(256, 256), compression="zlib", photometric="minisblack", extratags=geotags(10))
     write(f"{date}_scl", 20, lambda dx, dy, d=date: np.where((d == "after") & (dx < -1200) & (dy > 1200), 9, 4))
 print("ok")

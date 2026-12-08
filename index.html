@@ -106,6 +106,13 @@
 
         <section class="card">
           <h2><span class="num">2</span><span data-i18n="datesTitle">2. Pick two dates</span></h2>
+          <div class="field">
+            <label for="source" data-i18n="source">Data source</label>
+            <select id="source">
+              <option value="optical" data-i18n="srcOptical">Optical — Sentinel-2 (colour, 10 m)</option>
+              <option value="radar" data-i18n="srcRadar">Radar — Sentinel-1 (sees through cloud)</option>
+            </select>
+          </div>
           <div class="grid2">
             <div class="field"><label for="dBefore" data-i18n="before">Before</label><input type="date" id="dBefore"></div>
             <div class="field"><label for="dAfter" data-i18n="after">After</label><input type="date" id="dAfter"></div>
