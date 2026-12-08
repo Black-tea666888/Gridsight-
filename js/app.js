@@ -162,6 +162,30 @@ import { siteReportHtml } from './core/report.js';
   map.on('dblclick', () => polyMode && endPoly(true));
   document.addEventListener('keydown', (e) => { if (polyMode && e.key === 'Escape') endPoly(false); });
 
+  // ---------- quick dates ----------
+  document.querySelector('.chips').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-q]');
+    if (!b) return;
+    if (b.dataset.q === 'latest') {
+      const d = new Date(); d.setDate(d.getDate() - 5);
+      $('dAfter').value = ymd(d);
+      return;
+    }
+    const n = Number(b.dataset.q);
+    const [y, m, d] = ($('dAfter').value || ymd(new Date())).split('-').map(Number);
+    $('dBefore').value = ymd(new Date(y - n, m - 1, d));
+  });
+  function renderChips() {
+    document.querySelectorAll('.chip[data-q]').forEach((c) => { if (c.dataset.q !== 'latest') c.textContent = t('dYears', { n: c.dataset.q }); });
+  }
+
+  // ---------- try an example ----------
+  $('tryBtn').addEventListener('click', () => {
+    $('preset').value = '0';
+    $('preset').dispatchEvent(new Event('change'));
+    $('runBtn').click();
+  });
+
   // ---------- recent analyses ----------
   function renderRecent() {
     const list = store.recent;
@@ -379,6 +403,11 @@ import { siteReportHtml } from './core/report.js';
     $('capBefore').textContent = `${t('before')} · ${r.before.date}`;
     $('capAfter').textContent = `${t('after')} · ${r.after.date}`;
     renderHotspots();
+    const main = rows.reduce((m, x) => (x[2] > m[2] ? x : m), rows[0]);
+    $('rSummary').hidden = false;
+    $('rSummary').textContent = s.changedPct < 0.5
+      ? t('summaryNone', { b: r.before.date, a: r.after.date })
+      : t('summary', { b: r.before.date, a: r.after.date, ha: fmt(s.changedHa, 1), pct: fmt(s.changedPct, 1), cls: t(main[0]).toLowerCase() });
     $('mapStat').hidden = false;
     $('mapStat').innerHTML = `<b>${esc(fmt(s.changedHa, 1))} ha</b>${esc(t('changed'))} · ${esc(fmt(s.changedPct, 1))}%`;
     renderOverlays();
@@ -528,10 +557,21 @@ import { siteReportHtml } from './core/report.js';
     $('fThr').value = '5';
     $('fBase').value = state.result.before.date;
     $('fNotes').value = '';
+    state.editingId = null;
+    $('siteDlgTitle').textContent = t('saveSite');
     $('siteDlg').showModal();
   });
   $('siteDlg').addEventListener('close', () => {
-    if ($('siteDlg').returnValue !== 'save' || !state.result) return;
+    const editing = state.editingId;
+    state.editingId = null;
+    $('siteDlgTitle').textContent = t('saveSite');
+    if ($('siteDlg').returnValue !== 'save') return;
+    if (editing) {
+      store.updateSite(editing, { name: $('fName').value.trim() || 'Site', type: $('fType').value, threshold: Number($('fThr').value), baselineDate: $('fBase').value || null, notes: $('fNotes').value });
+      renderSites();
+      return;
+    }
+    if (!state.result) return;
     const site = store.addSite({
       name: $('fName').value.trim() || 'Site', type: $('fType').value, bbox: state.result.bbox, polygon: state.result.polygon, mode: state.result.mode || 'optical',
       threshold: Number($('fThr').value), baselineDate: $('fBase').value || state.result.before.date, notes: $('fNotes').value,
@@ -559,9 +599,14 @@ import { siteReportHtml } from './core/report.js';
   }
 
   function renderSites() {
-    const sites = store.sites;
-    $('sitesEmpty').hidden = sites.length > 0;
-    const due = new Set(dueSites(sites).map((s) => s.id));
+    const all = store.sites;
+    $('sitesEmpty').hidden = all.length > 0;
+    $('siteFilterField').hidden = all.length < 4;
+    const due = new Set(dueSites(all).map((s) => s.id));
+    const q = $('siteFilter').value.trim().toLowerCase();
+    const sites = all
+      .filter((s) => !q || `${s.name} ${s.notes} ${t('types.' + s.type)}`.toLowerCase().includes(q))
+      .sort((a, b) => (b.alert - a.alert) || (due.has(b.id) - due.has(a.id)) || a.name.localeCompare(b.name));
     $('sitesList').innerHTML = sites.map((s) => {
       const last = s.history[s.history.length - 1];
       const size = bboxSizeKm(s.bbox);
@@ -577,15 +622,17 @@ import { siteReportHtml } from './core/report.js';
           <button class="btn primary" type="button" data-act="check">${esc(t('checkNow'))}</button>
           <button class="btn" type="button" data-act="open">${esc(t('open'))}</button>
           <button class="btn" type="button" data-act="report">${esc(t('report'))}</button>
+          <button class="btn" type="button" data-act="edit">${esc(t('editSite'))}</button>
           ${s.alert ? `<button class="btn" type="button" data-act="ack">${esc(t('ack'))}</button>` : ''}
           <button class="btn ghost" type="button" data-act="del">${esc(t('del'))}</button>
         </div></li>`;
     }).join('');
-    const alerts = sites.filter((s) => s.alert).length;
+    const alerts = all.filter((s) => s.alert).length;
     $('alertBadge').hidden = alerts === 0;
     $('alertBadge').textContent = String(alerts);
   }
 
+  $('siteFilter').addEventListener('input', () => renderSites());
   $('sitesList').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
@@ -609,11 +656,21 @@ import { siteReportHtml } from './core/report.js';
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } else if (act === 'ack') { store.acknowledge(id); renderSites(); }
     else if (act === 'del') {
-      $('confirmText').textContent = `${site.name}: ${t('confirmDelete')}`;
-      $('confirmDlg').showModal();
-      $('confirmDlg').addEventListener('close', function once() {
-        if ($('confirmDlg').returnValue === 'yes') { store.removeSite(id); renderSites(); }
-      }, { once: true });
+      const copy = JSON.parse(JSON.stringify(site));
+      const index = store.sites.indexOf(site);
+      store.removeSite(id); renderSites();
+      toast(t('deleted', { name: site.name }), { label: t('undo'), run: () => {
+        store.addSite(copy);
+        const list = store.state.sites, j = list.findIndex((x) => x.id === copy.id);
+        if (j >= 0 && index >= 0 && index < list.length) { const [it] = list.splice(j, 1); list.splice(index, 0, it); store.save(); }
+        renderSites();
+      } });
+    } else if (act === 'edit') {
+      state.editingId = id;
+      $('siteDlgTitle').textContent = t('editTitle');
+      $('fName').value = site.name; $('fType').value = site.type; $('fThr').value = String(site.threshold);
+      $('fBase').value = site.baselineDate || ''; $('fNotes').value = site.notes || '';
+      $('siteDlg').showModal();
     } else if (act === 'check') {
       btn.disabled = true; btn.textContent = t('running');
       await checkSite(site);
@@ -836,6 +893,7 @@ import { siteReportHtml } from './core/report.js';
     renderPresets(); $('preset').value = keep;
     renderTypeOptions();
     renderRecent();
+    renderChips();
     if (!drawing) $('drawBtn').textContent = t('drawArea');
     updatePolyBtn();
     renderSites();
@@ -846,10 +904,13 @@ import { siteReportHtml } from './core/report.js';
   $('langSel').addEventListener('change', (e) => { lang = e.target.value; store.setSetting('lang', lang); applyLang(); });
 
   // ---------- helpers ----------
-  function toast(msg) {
+  function toast(msg, action = null) {
     const el = $('toast');
-    el.textContent = msg; el.hidden = false;
-    clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 3200);
+    $('toastMsg').textContent = msg;
+    $('toastAct').hidden = !action;
+    if (action) { $('toastAct').textContent = action.label; $('toastAct').onclick = () => { el.hidden = true; action.run(); }; }
+    el.hidden = false;
+    clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, action ? 6000 : 3200);
   }
   function fmt(v, d) { return v == null || !Number.isFinite(v) ? '—' : Number(v).toLocaleString({ zh: 'zh-TW', ja: 'ja-JP', es: 'es-ES' }[lang] || 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function round(v, d) { return Math.round(v * 10 ** d) / 10 ** d; }

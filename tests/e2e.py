@@ -78,6 +78,10 @@ def main():
         assert page.input_value("#place") == "Qigu, Taiwan"
         assert "120.0" in page.input_value("#bbox"), page.input_value("#bbox")
 
+        assert page.is_visible("#tryBtn")
+        page.click('.chip[data-q="2"]')
+        exp = page.input_value("#dAfter")
+        assert page.input_value("#dBefore") == str(int(exp[:4]) - 2) + exp[4:], (page.input_value("#dBefore"), exp)
         page.fill("#place", "23.13, 120.09")
         page.click("#searchForm button")
         page.fill("#dBefore", "2023-11-01")
@@ -87,6 +91,9 @@ def main():
         changed = page.text_content("#rChanged")
         bars = page.text_content("#rBars")
         print("changed:", changed, "|", bars[:160])
+        summ = page.text_content("#rSummary")
+        print("summary:", summ)
+        assert "new built / panel surface" in summ and "2023-10-05" in summ
         ha = float(changed.replace(" ha", "").replace(",", ""))
         assert 85 <= ha <= 115, f"expected ~100 ha changed, got {ha}"
         assert "New built / panel surface" in bars
@@ -202,6 +209,22 @@ def main():
         assert p2.evaluate("location.hash") == "#sites"
         c2.close()
 
+        # edit the site, then delete and undo
+        page.click('.site button[data-act="edit"]')
+        page.fill("#fName", "Test farm 2")
+        page.fill("#fThr", "50")
+        page.click("#siteForm button[value=save]")
+        page.wait_for_function("document.querySelector('.site h3 span').textContent === 'Test farm 2'")
+        page.click('.site button[data-act="del"]')
+        assert page.locator(".site").count() == 0
+        page.click("#toastAct")
+        page.wait_for_selector(".site")
+        assert page.text_content(".site h3 span") == "Test farm 2"
+        page.click('.site button[data-act="edit"]')
+        page.fill("#fName", "Test farm")
+        page.fill("#fThr", "5")
+        page.click("#siteForm button[value=save]")
+        page.wait_for_function("document.querySelector('.site h3 span').textContent === 'Test farm'")
         with ctx.expect_page() as rp:
             page.click('.site button[data-act="report"]')
         rep = rp.value

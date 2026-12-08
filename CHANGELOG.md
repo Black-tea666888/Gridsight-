@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-09
+- Upgrade 10: one-tap example run; plain-language result summary; quick date buttons (latest, −1/−2/−5 years); edit saved sites; delete with undo; sites sorted (alerts and due first) with a filter; link-preview image and Open Graph tags.
+
 ## 2026-12-08 (night)
 - Upgrade 9: radar in monthly trends (VV/VH backscatter chart and table, radar time-lapse frames, same-orbit scenes only); site checks use each site's saved mode.
 - Upgrade 8: radar mode (Sentinel-1 RTC from Planetary Computer) that sees through cloud: same-orbit pairing, speckle filter, backscatter increase/decrease classes, hotspots, exports; sites remember whether they use radar or optical.

@@ -124,6 +124,15 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .bar i { display: block; height: 100%; width: 0; background: var(--alarm); transition: width .3s }
 .error { color: var(--alarm); font-weight: 600 }
 
+/* quick dates, summary, toast action */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px }
+.chip { font: 600 13px "IBM Plex Sans", sans-serif; padding: 0 12px; min-height: 34px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); cursor: pointer }
+.chip:hover { border-color: var(--cobalt); color: var(--cobalt) }
+.summary { font: 500 clamp(17px, 2.2vw, 21px)/1.4 "Schibsted Grotesk", sans-serif; margin: 0 0 16px; max-width: 70ch; text-wrap: balance }
+#resultEmpty .btn { margin-top: 4px }
+.toast { display: flex; align-items: center; gap: 12px }
+.toastbtn { font: 700 14px "IBM Plex Sans", sans-serif; background: transparent; color: inherit; border: 1.5px solid currentColor; border-radius: 999px; padding: 6px 12px; cursor: pointer }
+
 /* result dashboard */
 .result { margin-top: 30px }
 .dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start }
