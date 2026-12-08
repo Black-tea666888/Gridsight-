@@ -2,7 +2,7 @@
 
 import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER } from './stac.js';
 import { itemEpsg, polygonMask, validRing } from './geo.js';
-import { analyzePair, sceneSummary, DEFAULT_THRESHOLDS } from './analysis.js';
+import { analyzePair, sceneSummary, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
@@ -89,7 +89,7 @@ export class Pipeline {
 
   /** Monthly series of mean indices. opts: { bbox, from, to, maxCloud, maxPoints, onPoint, signal } */
   async series(opts) {
-    const { bbox, from, to, maxCloud = 40, maxPoints = 12, onPoint = () => {}, signal } = opts;
+    const { bbox, from, to, maxCloud = 40, maxPoints = 12, onPoint = () => {}, signal, frames = false } = opts;
     const months = monthSteps(from, to, maxPoints);
     const out = [];
     let epsg = null, providerOrder;
@@ -107,6 +107,7 @@ export class Pipeline {
           const grid = this.reader.gridFor(item, bbox, epsg);
           const bands = await this.reader.readScene(r.provider, item, grid);
           point = { month, ...sceneInfo(item, r.provider), ...sceneSummary(bands) };
+          if (frames) point.frame = downsampleRgba(trueColor(bands, grid.width, grid.height), grid.width, grid.height, 360);
         } else {
           point.empty = true;
         }

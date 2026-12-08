@@ -668,11 +668,12 @@ import { siteReportHtml } from './core/report.js';
     if (!from || !to || to < from) { toast(t('errors.dates')); return; }
     $('seriesError').hidden = true; $('seriesBtn').disabled = true; $('seriesCancel').hidden = false;
     state.sAbort = new AbortController();
+    stopTimelapse(); state.seriesBbox = state.bbox.slice();
     const pts = [];
     try {
       state.series = await pipeline.series({
         bbox: state.bbox, from: `${from}-01`, to: `${to}-01`, maxCloud: clampNum($('sCloud').value, 0, 100, 40),
-        maxPoints: clampNum($('sPts').value, 3, 24, 12), signal: state.sAbort.signal,
+        maxPoints: clampNum($('sPts').value, 3, 24, 12), signal: state.sAbort.signal, frames: true,
         onPoint: (p, i, n) => { pts.push(p); state.series = pts.slice(); renderSeries(); progress('s', `${p.month} (${i + 1}/${n})`, (i + 1) / n); },
       });
       renderSeries();
@@ -685,7 +686,78 @@ import { siteReportHtml } from './core/report.js';
   $('seriesCancel').addEventListener('click', () => state.sAbort?.abort());
   $('seriesCsv').addEventListener('click', () => state.series && download(`gridsight-trend-${ymd(new Date())}.csv`, '﻿' + toCsv(seriesRows(null, state.series)), 'text/csv'));
 
+  // ---------- time-lapse ----------
+  let tlTimer = null, tlLayer = null;
+  const frames = () => (state.series || []).filter((p) => p.frame);
+  function frameUrl(p) {
+    if (!p.frameUrl) p.frameUrl = drawRgba(document.createElement('canvas'), p.frame.rgba, p.frame.width, p.frame.height).toDataURL();
+    return p.frameUrl;
+  }
+  function showFrame(i) {
+    const fr = frames();
+    const p = fr[i];
+    if (!p || !state.seriesBbox) return;
+    const b = state.seriesBbox, bounds = [[b[1], b[0]], [b[3], b[2]]];
+    if (!tlLayer) tlLayer = L.imageOverlay(frameUrl(p), bounds, { opacity: 1 }).addTo(map);
+    else { tlLayer.setUrl(frameUrl(p)); tlLayer.setBounds(L.latLngBounds(bounds)); if (!map.hasLayer(tlLayer)) tlLayer.addTo(map); }
+    $('tlFrame').value = String(i);
+    $('tlLabel').textContent = p.date || p.month;
+    $('mapStat').hidden = false;
+    $('mapStat').innerHTML = `<b>${esc(p.date || p.month)}</b>${esc(t('tlTitle'))} · NDVI ${esc(fmt(p.ndvi, 2))}`;
+  }
+  function stopTimelapse() {
+    clearInterval(tlTimer); tlTimer = null;
+    $('tlPlay').textContent = t('tlPlay');
+  }
+  function renderTimelapse() {
+    const fr = frames();
+    $('tlCard').hidden = fr.length < 2;
+    $('tlFrame').max = String(Math.max(0, fr.length - 1));
+  }
+  $('tlPlay').addEventListener('click', () => {
+    if (tlTimer) { stopTimelapse(); return; }
+    const n = frames().length;
+    if (n < 2) return;
+    map.fitBounds([[state.seriesBbox[1], state.seriesBbox[0]], [state.seriesBbox[3], state.seriesBbox[2]]], { padding: [30, 30] });
+    let i = Number($('tlFrame').value) || 0;
+    showFrame(i);
+    tlTimer = setInterval(() => { i = (i + 1) % frames().length; showFrame(i); }, 800);
+    $('tlPlay').textContent = t('tlPause');
+  });
+  $('tlFrame').addEventListener('input', () => { stopTimelapse(); showFrame(Number($('tlFrame').value)); });
+  $('tlVideo').addEventListener('click', async () => {
+    const fr = frames();
+    const mime = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((m) => window.MediaRecorder?.isTypeSupported?.(m));
+    if (!mime || fr.length < 2) { toast(t('tlNoVideo')); return; }
+    stopTimelapse();
+    const W = 720, H = Math.round((720 * fr[0].frame.height) / fr[0].frame.width) + 60;
+    const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const g = cv.getContext('2d');
+    const imgs = await Promise.all(fr.map((p) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = frameUrl(p); })));
+    const draw = (k) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+      g.imageSmoothingEnabled = false; g.drawImage(imgs[k], 0, 0, W, H - 60);
+      g.fillStyle = '#1f3cff'; g.fillRect(0, H - 60, W, 60);
+      g.fillStyle = '#ffffff'; g.font = '700 26px "IBM Plex Mono", monospace';
+      g.fillText(fr[k].date || fr[k].month, 20, H - 20);
+      g.font = '800 22px "Schibsted Grotesk", sans-serif'; g.textAlign = 'right'; g.fillText('GridSight', W - 20, H - 22); g.textAlign = 'left';
+    };
+    draw(0);
+    const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mime });
+    const chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const done = new Promise((res) => { rec.onstop = res; });
+    $('tlVideo').disabled = true; $('tlVideo').textContent = t('tlRecording');
+    rec.start();
+    for (let k = 0; k < imgs.length; k++) { draw(k); await new Promise((r) => setTimeout(r, 800)); }
+    rec.stop(); await done;
+    $('tlVideo').disabled = false; $('tlVideo').textContent = t('tlVideo');
+    download(`gridsight-timelapse-${ymd(new Date())}.${mime.includes('mp4') ? 'mp4' : 'webm'}`, new Blob(chunks, { type: mime.split(';')[0] }));
+  });
+  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#trends')) { stopTimelapse(); if (tlLayer) map.removeLayer(tlLayer); } });
+
   function renderSeries() {
+    renderTimelapse();
     const sr = state.series || [];
     $('seriesEmpty').hidden = sr.length > 0;
     $('seriesCsv').disabled = !sr.length;

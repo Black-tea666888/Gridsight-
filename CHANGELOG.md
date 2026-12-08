@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08 (night)
+- Upgrade 7: time-lapse of the monthly scenes on the map (play/pause, frame slider) and export as a video (WebM, or MP4 where that is what the browser records).
 - Upgrade 6: interface in 日本語 and Español (language picker with English and 中文; phone language is detected automatically). Method page falls back to English for ja/es.
 - Upgrade 5: printable one-page report per monitored site (history chart, table, latest images; Print / PDF); keyboard shortcuts (R, /, D, P, 1-3, ?); skip link and map label for screen readers.
 - Upgrade 4: experimental solar-panel layer (existing vs new arrays, hectares in results); draw a polygon so analysis counts only pixels inside it; polygons saved with sites and shared links.

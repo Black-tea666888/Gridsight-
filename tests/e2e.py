@@ -202,6 +202,20 @@ def main():
         page.wait_for_function("document.querySelectorAll('#seriesTable tbody tr').length === 4", timeout=30000)
         page.wait_for_function("typeof window.Chart === 'function'")
         print("trend rows ok, chart loaded lazily")
+        page.wait_for_selector("#tlCard:not([hidden])")
+        page.click("#tlPlay")
+        page.wait_for_timeout(1000)
+        assert page.locator(".leaflet-image-layer").count() >= 1
+        lbl1 = page.text_content("#tlLabel")
+        page.wait_for_timeout(900)
+        assert page.text_content("#tlLabel") != lbl1, "time-lapse should advance"
+        page.click("#tlPlay")
+        with page.expect_download(timeout=20000) as dv:
+            page.click("#tlVideo")
+        vid = dv.value
+        size = len(open(vid.path(), "rb").read())
+        print("time-lapse video:", vid.suggested_filename, size, "bytes")
+        assert size > 1000
 
         # reload keeps sites and language
         page.reload()

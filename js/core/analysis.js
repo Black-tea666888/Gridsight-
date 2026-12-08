@@ -252,3 +252,20 @@ export function pvOverlay(pv, alpha = 220) {
   }
   return out;
 }
+
+/** Nearest-neighbour downsample of RGBA pixels so the longest side is at most maxSide. */
+export function downsampleRgba(rgba, width, height, maxSide = 360) {
+  const k = Math.max(width, height) / maxSide;
+  if (k <= 1) return { rgba, width, height };
+  const w = Math.max(1, Math.round(width / k)), h = Math.max(1, Math.round(height / k));
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(height - 1, Math.floor((y + 0.5) * height / h));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(width - 1, Math.floor((x + 0.5) * width / w));
+      const si = (sy * width + sx) * 4, di = (y * w + x) * 4;
+      out[di] = rgba[si]; out[di + 1] = rgba[si + 1]; out[di + 2] = rgba[si + 2]; out[di + 3] = rgba[si + 3];
+    }
+  }
+  return { rgba: out, width: w, height: h };
+}

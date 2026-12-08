@@ -192,6 +192,15 @@
       </div>
       <div class="progress" id="sProgress" hidden><div class="bar"><i id="sProgBar"></i></div><span id="sProgText"></span></div>
       <p class="error" id="seriesError" role="alert" hidden></p>
+      <div class="card timelapse" id="tlCard" hidden>
+        <h3 data-i18n="tlTitle">Time-lapse</h3>
+        <div class="tlrow">
+          <button class="btn primary" id="tlPlay" type="button" data-i18n="tlPlay">Play</button>
+          <input type="range" id="tlFrame" min="0" max="0" value="0" aria-label="Frame">
+          <b id="tlLabel" class="tllabel">—</b>
+          <button class="btn" id="tlVideo" type="button" data-i18n="tlVideo">Export video</button>
+        </div>
+      </div>
       <div class="chartbox"><canvas id="seriesChart" aria-label="Monthly NDVI and NDBI chart"></canvas></div>
       <p class="muted" id="seriesEmpty" data-i18n="seriesEmpty">No trend yet.</p>
       <div class="scroll"><table class="tbl" id="seriesTable"></table></div>

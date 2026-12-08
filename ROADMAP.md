@@ -11,7 +11,7 @@ Work top to bottom. Each upgrade must keep `npm test` and `tests/e2e.py` passing
 - [x] Mobile: collapse the map layer tools into one toggle button so they don't cover the map
 - [x] Web Worker for pixel classification and hotspots so the page never freezes on 20 km areas
 - [x] Solar-panel likelihood layer (spectral rule for PV arrays) with its own class and legend
-- [ ] Time-lapse: animate the monthly trend scenes on the map, with play/pause and export as WebM
+- [x] Time-lapse: animate the monthly trend scenes on the map, with play/pause and export as WebM
 - [x] Printable site report (one page per monitored site: map, history chart, latest stats)
 - [x] Polygon drawing (not only rectangles); stats limited to the polygon
 - [x] Place search suggestions while typing

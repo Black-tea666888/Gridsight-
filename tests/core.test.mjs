@@ -329,3 +329,14 @@ test('site report escapes text and charts history', async () => {
   assert.ok(svg.includes('#ff5a1f'));
   assert.equal(historySvg([], 5), '');
 });
+
+test('downsampleRgba keeps aspect and samples pixels', () => {
+  const w = 8, h = 4, src = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { src[i * 4] = i; src[i * 4 + 3] = 255; }
+  const d = an.downsampleRgba(src, w, h, 4);
+  assert.deepEqual([d.width, d.height], [4, 2]);
+  assert.equal(d.rgba[0], 1 * 8 + 1);
+  assert.equal(d.rgba[3], 255);
+  const same = an.downsampleRgba(src, w, h, 10);
+  assert.equal(same.rgba, src);
+});
