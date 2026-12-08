@@ -1,0 +1,21 @@
+name: live data check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tests/live.py']
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          node tests/serve.mjs 8765 &
+          sleep 1
+          python tests/live.py
