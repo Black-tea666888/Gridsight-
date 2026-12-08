@@ -413,3 +413,27 @@ test('radar summary and radar trend series', async () => {
   assert.deepEqual(pts.map((p) => p.id), ['s2024-01', 'y', 's2024-03']);
   assert.ok(pts.every((p) => p.mode === 'radar' && Math.abs(p.vvDb + 10) < 1e-6 && p.frame));
 });
+
+test('optical pipeline skips scenes that are cloudy over the area', async () => {
+  const { Pipeline } = await import('../js/core/pipeline.js');
+  const mk = (id, date) => ({ id, bbox: [-1, -1, 2, 2], properties: { datetime: `${date}T00:00:00Z`, 'eo:cloud_cover': 1, 'proj:epsg': 32651 }, assets: {} });
+  const stacFake = {
+    async search(bbox, dt, mc, target, order) {
+      const p = stac.PROVIDERS[(order || ['earthsearch'])[0]];
+      return { provider: p, items: target.startsWith('2024') ? [mk('b-cloudy', '2024-01-01'), mk('b-clear', '2024-01-06')] : [mk('a-clear', '2025-01-01')] };
+    },
+    async signHref(p, h) { return h; },
+  };
+  const n = 4, read = [];
+  const bands = (cloudy) => ({ red: new Float32Array(n).fill(0.05), green: new Float32Array(n).fill(0.08), blue: new Float32Array(n).fill(0.04), nir: new Float32Array(n).fill(0.35), swir: new Float32Array(n).fill(0.2), raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(cloudy ? 9 : 4) });
+  const readerFake = {
+    gridFor: () => ({ projBbox: [0, 0, 20, 20], width: 2, height: 2, pixelM: 10 }),
+    async readScene(p, item) { read.push(item.id); return bands(item.id.includes('cloudy')); },
+  };
+  const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
+  assert.deepEqual(read, ['b-cloudy', 'b-clear', 'a-clear']);
+  assert.equal(r.before.id, 'b-clear');
+  assert.equal(r.before.clearPct, 100);
+  const allCloud = { ...readerFake, async readScene() { return bands(true); } };
+  await assert.rejects(new Pipeline({ stac: stacFake, reader: allCloud }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' }), (e) => e.code === 'allCloud');
+});

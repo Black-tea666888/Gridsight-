@@ -45,7 +45,7 @@ export class Pipeline {
   }
 
   async analyzeWith(opts, order) {
-    const { bbox, polygon = null, beforeDate, afterDate, windowDays = 20, maxCloud = 30, thresholds = DEFAULT_THRESHOLDS, onProgress = () => {}, signal } = opts;
+    const { bbox, polygon = null, beforeDate, afterDate, windowDays = 20, maxCloud = 30, thresholds = DEFAULT_THRESHOLDS, onProgress = () => {}, signal, minClear = 70, maxTries = 3 } = opts;
     const check = () => { if (signal?.aborted) throw new CancelledError(); };
 
     onProgress('search', 0.05);
@@ -56,22 +56,35 @@ export class Pipeline {
     check();
     if (!b.items.length) throw codeError('noAfter');
 
-    const before = a.items[0];
-    const epsg = itemEpsg(before);
-    const after = b.items.find((it) => itemEpsg(it) === epsg) || null;
-    if (!after) throw codeError('crsMismatch');
-    if (before.id === after.id) throw codeError('sameScene');
+    const epsg = itemEpsg(a.items[0]);
+    const beforeCands = a.items.filter((it) => itemEpsg(it) === epsg);
+    if (!b.items.some((it) => itemEpsg(it) === epsg)) throw codeError('crsMismatch');
 
     const provider = a.provider;
-    const grid = this.reader.gridFor(before, bbox, epsg);
-    const sign = (p, h) => this.stac.signHref(p, h);
-    this.reader.signHref = sign;
+    const grid = this.reader.gridFor(a.items[0], bbox, epsg);
+    this.reader.signHref = (p, h) => this.stac.signHref(p, h);
 
+    // Catalogue cloud cover is per tile: the area itself may still be cloudy. Read up to maxTries
+    // candidates per date and keep the first that is at least minClear % clear (else the clearest).
     let done = 0;
     const total = 12;
-    const tick = () => { done++; onProgress('read', 0.1 + (0.8 * done) / total); };
-    const sa = await this.reader.readScene(provider, before, grid, () => { tick(); check(); });
-    const sb = await this.reader.readScene(provider, after, grid, () => { tick(); check(); });
+    const tick = () => { done = Math.min(total - 1, done + 1); onProgress('read', 0.1 + (0.8 * done) / total); check(); };
+    const pick = async (cands, exclude) => {
+      let best = null;
+      for (const it of cands.filter((c) => c.id !== exclude).slice(0, maxTries)) {
+        const bands = await this.reader.readScene(provider, it, grid, tick);
+        const clear = sceneSummary(bands).validPct;
+        if (!best || clear > best.clear) best = { it, bands, clear };
+        if (clear >= minClear) break;
+      }
+      return best;
+    };
+    const A = await pick(beforeCands);
+    if (!A) throw codeError('noBefore');
+    const B = await pick(b.items.filter((it) => itemEpsg(it) === epsg), A.it.id);
+    if (!B) throw codeError('sameScene');
+    if (A.clear < 5 || B.clear < 5) throw codeError('allCloud');
+    const before = A.it, after = B.it, sa = A.bands, sb = B.bands;
 
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
@@ -82,7 +95,7 @@ export class Pipeline {
     return {
       bbox, provider: provider.name, providerId: provider.id, grid,
       width: grid.width, height: grid.height,
-      before: sceneInfo(before, provider), after: sceneInfo(after, provider),
+      before: { ...sceneInfo(before, provider), clearPct: A.clear }, after: { ...sceneInfo(after, provider), clearPct: B.clear },
       beforeBands: sa, afterBands: sb, classes, pv, stats, rawHotspots, thresholds, polygon: aoiMask ? polygon : null,
       alternatives: { before: a.items.length, after: b.items.length },
     };

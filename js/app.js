@@ -324,7 +324,8 @@ import { siteReportHtml } from './core/report.js';
 
   $('runBtn').addEventListener('click', async () => {
     if (!state.bbox) { toast(t('areaHelp')); return; }
-    $('runError').hidden = true;
+    $('runError').hidden = true; $('errActions').hidden = true;
+    if (navigator.onLine === false) { $('runError').textContent = t('offline'); $('runError').hidden = false; return; }
     $('runBtn').disabled = true; $('cancelBtn').hidden = false;
     try {
       const r = await runAnalysis({
@@ -338,12 +339,19 @@ import { siteReportHtml } from './core/report.js';
       store.addRecent({ bbox: r.bbox, before: $('dBefore').value, after: $('dAfter').value, changedHa: r.stats.changedHa });
       renderRecent();
     } catch (e) {
-      if (!(e instanceof CancelledError)) { $('runError').textContent = friendlyError(e); $('runError').hidden = false; }
+      if (!(e instanceof CancelledError)) {
+        $('runError').textContent = friendlyError(e); $('runError').hidden = false;
+        $('errActions').hidden = false;
+        $('radarBtn').hidden = !($('source').value === 'optical' && ['noBefore', 'noAfter', 'allCloud'].includes(e?.code));
+      }
     } finally {
       $('runBtn').disabled = false; $('cancelBtn').hidden = true; $('progress').hidden = true;
     }
   });
   $('cancelBtn').addEventListener('click', () => state.abort?.abort());
+  $('retryBtn').addEventListener('click', () => $('runBtn').click());
+  $('radarBtn').addEventListener('click', () => { $('source').value = 'radar'; $('runBtn').click(); });
+  window.addEventListener('offline', () => toast(t('offline')));
 
   function drawRgba(canvas, rgba, w, h) {
     canvas.width = w; canvas.height = h;
@@ -385,8 +393,8 @@ import { siteReportHtml } from './core/report.js';
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
         [t('vvDb'), `${fmt(s.vvBeforeDb, 1)} → ${fmt(s.vvAfterDb, 1)} dB`],
       ] : [
-        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')}`],
-        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')}`],
+        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')} · ${fmt(r.before.clearPct, 0)}% ${t('clearScenes')}`],
+        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],

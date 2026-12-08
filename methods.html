@@ -28,7 +28,7 @@
   <h1>Method and limits</h1>
   <p>GridSight compares two Sentinel-2 Level-2A scenes of the same area and classifies each 10&nbsp;m pixel by how its surface changed. Everything runs in your browser; no imagery or site data is sent to a GridSight server.</p>
   <h2>Data</h2>
-  <p>Scenes come from the free public catalogues of Element&nbsp;84 Earth Search (AWS) and, as a fallback, Microsoft Planetary Computer. For each date GridSight searches a window of ± days, keeps scenes that fully cover the area under the cloud limit, and picks the one with the least cloud closest to the requested date. Both dates must use the same UTM zone.</p>
+  <p>Scenes come from the free public catalogues of Element&nbsp;84 Earth Search (AWS) and, as a fallback, Microsoft Planetary Computer. For each date GridSight searches a window of ± days, keeps scenes that fully cover the area under the cloud limit, and picks the one with the least cloud closest to the requested date. Because catalogue cloud cover is measured per 110 km tile, GridSight then checks how clear the scene is over your area and, if less than 70% is clear, tries up to two more candidates and keeps the clearest. Both dates must use the same UTM zone.</p>
   <h2>Processing</h2>
   <p>Bands blue, green, red, near-infrared (B08) and shortwave infrared (B11) are read directly from Cloud-Optimized GeoTIFFs on a shared grid (up to 800 × 800 pixels; coarser for areas wider than 8&nbsp;km). Values are converted to surface reflectance, including the −0.1 offset for processing baseline 04.00 and later. Pixels flagged as cloud, cloud shadow, cirrus, snow, saturated or no-data in the scene classification layer of either date are excluded.</p>
   <p>Indices: NDVI = (NIR − Red)/(NIR + Red), NDBI = (SWIR − NIR)/(SWIR + NIR), NDWI = (Green − NIR)/(Green + NIR).</p>
@@ -64,7 +64,7 @@
   <h1>方法與限制</h1>
   <p>GridSight 比對同一範圍的兩張 Sentinel-2 Level-2A 影像，並依地表變化為每個 10 公尺像素分類。所有運算都在你的瀏覽器裡進行，影像與場站資料不會傳到 GridSight 的伺服器。</p>
   <h2>資料</h2>
-  <p>影像來自 Element 84 Earth Search（AWS）的免費公開目錄，失敗時改用 Microsoft Planetary Computer。每個日期會在 ± 天的區間內搜尋，只保留完整涵蓋範圍且低於雲量上限的影像，再選雲量最少、最接近指定日期的一張。兩個日期必須落在同一個 UTM 分區。</p>
+  <p>影像來自 Element 84 Earth Search（AWS）的免費公開目錄，失敗時改用 Microsoft Planetary Computer。每個日期會在 ± 天的區間內搜尋，只保留完整涵蓋範圍且低於雲量上限的影像，再選雲量最少、最接近指定日期的一張。由於目錄的雲量是以 110 公里圖幅計算，GridSight 會再檢查範圍內的清晰程度，若不到 70% 清晰，最多再試兩張候選影像並保留最清晰的一張。兩個日期必須落在同一個 UTM 分區。</p>
   <h2>處理流程</h2>
   <p>直接從雲端最佳化 GeoTIFF 讀取藍、綠、紅、近紅外（B08）、短波紅外（B11）波段，重採樣到同一網格（最多 800 × 800 像素，範圍超過 8 公里時較粗）。數值換算為地表反射率，處理基線 04.00 以後的影像會套用 −0.1 偏移。任一日期在場景分類圖層中標為雲、雲影、卷雲、雪、飽和或無資料的像素都會排除。</p>
   <p>指數：NDVI =（近紅外 − 紅）/（近紅外 + 紅），NDBI =（短波紅外 − 近紅外）/（短波紅外 + 近紅外），NDWI =（綠 − 近紅外）/（綠 + 近紅外）。</p>

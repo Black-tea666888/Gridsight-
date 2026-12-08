@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- Upgrade 11: automatically skips scenes that are cloudy over the area (catalogue cloud is per tile) and reports % clear over the area; clear error when both dates are cloud-covered; "Try again" and "Try radar" buttons on errors; network timeouts; offline notice.
 - Upgrade 10: one-tap example run; plain-language result summary; quick date buttons (latest, −1/−2/−5 years); edit saved sites; delete with undo; sites sorted (alerts and due first) with a filter; link-preview image and Open Graph tags.
 
 ## 2026-12-08 (night)

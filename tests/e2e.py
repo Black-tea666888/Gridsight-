@@ -158,6 +158,20 @@ def main():
         poly_pixels = page.evaluate("window.__gridsight.state.result.stats.pixels")
         print("pixels full vs polygon:", full_pixels, poly_pixels)
         assert 0 < poly_pixels < full_pixels
+        # catalogue failure shows retry and (for optical "no scene") radar fallback
+        page.route("https://earth-search.aws.element84.com/v1/search", lambda r: r.fulfill(status=200, content_type="application/json", body='{"features": []}'))
+        page.route("https://planetarycomputer.microsoft.com/api/stac/v1/search", lambda r: r.fulfill(status=200, content_type="application/json", body='{"features": []}') if "sentinel-2" in (r.request.post_data or "") else pc_handler(r))
+        page.click("#runBtn")
+        page.wait_for_selector("#errActions:not([hidden])")
+        assert page.is_visible("#radarBtn"), "radar fallback should be offered"
+        page.unroute("https://earth-search.aws.element84.com/v1/search")
+        page.unroute("https://planetarycomputer.microsoft.com/api/stac/v1/search")
+        page.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
+        page.evaluate("window.__gridsight.state.result = null")
+        page.click("#retryBtn")
+        page.wait_for_function("window.__gridsight.state.result && !document.querySelector('#runBtn').disabled && document.querySelector('#errActions').hidden")
+        assert "clear over area" in page.text_content("#rKv")
+
         # radar mode (Sentinel-1) through the mocked Planetary Computer
         page.fill("#place", "23.13, 120.09")
         page.click("#searchForm button")

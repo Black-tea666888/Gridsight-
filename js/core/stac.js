@@ -121,6 +121,11 @@ export function scaleOffset(item, asset) {
   return { scale: 1e-4, offset: pb >= 4 ? -0.1 : 0 };
 }
 
+/** AbortSignal that fires after ms (undefined where unsupported). */
+export function timeoutSignal(ms) {
+  return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+}
+
 export class StacClient {
   constructor(fetchImpl = (...a) => fetch(...a)) {
     this.fetch = fetchImpl;
@@ -134,6 +139,7 @@ export class StacClient {
       const provider = PROVIDERS[id];
       try {
         const res = await this.fetch(provider.searchUrl, {
+          signal: timeoutSignal(25000),
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(buildSearchBody(provider, bbox, datetime, maxCloud)),
@@ -154,7 +160,7 @@ export class StacClient {
     if (provider.sign !== 'sas') return href;
     const cached = this.tokens[provider.id];
     if (!cached || cached.expires < Date.now() + 60e3) {
-      const res = await this.fetch(provider.tokenUrl);
+      const res = await this.fetch(provider.tokenUrl, { signal: timeoutSignal(15000) });
       if (!res.ok) throw new Error(`Token HTTP ${res.status}`);
       const j = await res.json();
       this.tokens[provider.id] = { token: j.token, expires: Date.parse(j['msft:expiry'] || '') || Date.now() + 30 * 60e3 };
