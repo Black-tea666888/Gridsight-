@@ -372,3 +372,30 @@ export function radarSummary(b) {
   }
   return { validPct: b.vv.length ? (n / b.vv.length) * 100 : 0, vvDb: n ? vv / n : null, vhDb: nh ? vh / nh : null };
 }
+
+/** Day-of-year gap between two dates, wrapping around the year (0–182). */
+export function seasonGapDays(a, b) {
+  const doy = (s) => { const d = new Date(`${s}T00:00:00Z`); return (d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5; };
+  const g = Math.abs(doy(a) - doy(b));
+  return Math.round(Math.min(g, 365 - g));
+}
+
+/**
+ * Plain confidence rating for a result. Returns { level: 'high'|'medium'|'low', reasons: [keys] }.
+ * Reasons are i18n keys under "conf.*".
+ */
+export function confidence(result) {
+  const s = result.stats, reasons = [];
+  let score = 0;
+  if (s.validPct < 60) { score += 2; reasons.push('lowClear'); } else if (s.validPct < 85) { score += 1; reasons.push('someCloud'); }
+  if (result.mode !== 'radar') {
+    const gap = seasonGapDays(result.before.date, result.after.date);
+    if (gap > 75) { score += 2; reasons.push('season'); } else if (gap > 40) { score += 1; reasons.push('seasonSome'); }
+    if (s.changedHa > 0 && (s.byClassHa.vegGain + s.byClassHa.vegLoss) / s.changedHa > 0.6) { score += 1; reasons.push('mostlyVeg'); }
+  } else {
+    reasons.push('radarNoise');
+    score += 1;
+  }
+  if (s.pixels < 400) { score += 1; reasons.push('small'); }
+  return { level: score >= 3 ? 'low' : score >= 1 ? 'medium' : 'high', reasons };
+}

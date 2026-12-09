@@ -143,6 +143,12 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .readout b { font-family: "IBM Plex Mono", monospace }
 .readout .infra { margin-top: 6px; font-size: 13px; color: var(--muted) }
 .readout .infra b { color: var(--ink) }
+.conf { margin-top: 10px; font-size: 13px }
+.conf .lvl { display: inline-block; font-weight: 700; padding: 2px 10px; border-radius: 999px; margin-inline-start: 6px }
+.conf .lvl.high { background: light-dark(#dff5ea, #12392a); color: var(--ok) }
+.conf .lvl.medium { background: light-dark(#fff1d6, #3a2c10); color: light-dark(#8a5a00, #f2c35a) }
+.conf .lvl.low { background: light-dark(#ffe1d6, #45200f); color: var(--alarm) }
+.conf ul { margin: 6px 0 0; padding-inline-start: 18px; color: var(--muted) }
 .bars { margin: 8px 0 0 }
 .barrow { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0 }
 .barrow .sw { width: 12px; height: 12px; border-radius: 50% }

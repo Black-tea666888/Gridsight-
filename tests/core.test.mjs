@@ -484,3 +484,19 @@ test('token service failure becomes a clear serviceDown error', async () => {
   const c2 = new stac.StacClient(async (url) => url.includes('/sign?') ? { ok: true, json: async () => ({ href: 'https://signed' }) } : { ok: false, status: 502 });
   assert.equal(await c2.signHref(stac.PROVIDERS.s1, 'https://acct.blob.core.windows.net/c/y.tif'), 'https://signed');
 });
+
+test('confidence rating reflects clouds, season gap and vegetation share', () => {
+  assert.equal(an.seasonGapDays('2020-01-10', '2024-01-20'), 10);
+  assert.equal(an.seasonGapDays('2021-12-25', '2022-01-05'), 11);
+  assert.equal(an.seasonGapDays('2020-01-01', '2020-07-01'), 182);
+  const base = { mode: 'optical', before: { date: '2020-02-01' }, after: { date: '2024-02-10' },
+    stats: { validPct: 99, pixels: 10000, changedHa: 100, byClassHa: { built: 90, vegGain: 5, vegLoss: 5, water: 0, other: 0 } } };
+  assert.deepEqual(an.confidence(base), { level: 'high', reasons: [] });
+  const season = an.confidence({ ...base, after: { date: '2024-08-10' } });
+  assert.equal(season.level, 'medium');
+  assert.ok(season.reasons.includes('season'));
+  const bad = an.confidence({ ...base, after: { date: '2024-08-10' }, stats: { ...base.stats, validPct: 50, byClassHa: { built: 10, vegGain: 80, vegLoss: 10, water: 0, other: 0 } } });
+  assert.equal(bad.level, 'low');
+  assert.deepEqual(bad.reasons, ['lowClear', 'season', 'mostlyVeg']);
+  assert.ok(an.confidence({ ...base, mode: 'radar' }).reasons.includes('radarNoise'));
+});

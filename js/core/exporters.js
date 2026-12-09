@@ -1,7 +1,7 @@
 // Export builders: CSV, GeoJSON, JSON backups. Pure functions.
 
 import { bboxToPolygon } from './geo.js';
-import { CLASSES } from './analysis.js';
+import { CLASSES, confidence } from './analysis.js';
 
 const CLASS_NAMES = { 1: 'built_or_panel', 2: 'vegetation_loss', 3: 'vegetation_gain', 4: 'water_change', 5: 'other_change', 6: 'radar_increase', 7: 'radar_decrease' };
 
@@ -41,6 +41,7 @@ export function resultRow(site, result) {
     radar_increase_ha: r3(s.byClassHa.radarUp),
     radar_decrease_ha: r3(s.byClassHa.radarDown),
     mode: result.mode || 'optical',
+    confidence: result.stats && result.before ? confidence(result).level : '',
     ndvi_before: r3(s.ndviBefore),
     ndvi_after: r3(s.ndviAfter),
     ndbi_before: r3(s.ndbiBefore),

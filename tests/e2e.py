@@ -91,6 +91,8 @@ def main():
         changed = page.text_content("#rChanged")
         bars = page.text_content("#rBars")
         print("changed:", changed, "|", bars[:160])
+        assert page.locator("#rConf .lvl").count() == 1
+        print("confidence:", page.text_content("#rConf .lvl"), "|", page.text_content("#rConf"))
         summ = page.text_content("#rSummary")
         print("summary:", summ)
         assert "new built / panel surface" in summ and "2023-10-05" in summ

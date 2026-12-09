@@ -48,6 +48,8 @@
   <p>Radar sees through cloud and works at night, so it helps where optical images are cloudy for months. GridSight reads terrain-corrected Sentinel-1 RTC backscatter (VV and VH) from Microsoft Planetary Computer, pairs two passes on the same relative orbit and direction, applies a 3 × 3 speckle filter, and flags pixels whose backscatter rose or fell by at least 3 dB (4 dB at low sensitivity, 2 dB at high). New metal structures and panel frames usually raise backscatter; removal, smooth surfaces and standing water lower it. Radar has no colour and is noisier than optical: treat small changes with caution.</p>
   <h2>Drawn polygons</h2>
   <p>When you draw a polygon, imagery is read for its bounding box and only pixels whose centres fall inside the polygon are counted.</p>
+  <h2>Confidence rating</h2>
+  <p>Each result gets a High / Medium / Low rating with reasons: little clear area, dates more than 40 or 75 days apart in the year (seasonal vegetation and sun angle), change that is mostly vegetation, radar speckle, or a very small area.</p>
   <h2>Monitoring and alerts</h2>
   <p>A monitored site compares its baseline date with the newest clear scene in the last 30 days. If the changed share of clear pixels reaches the site's threshold and at least 40% of pixels are clear, the site is flagged. Sites and history are stored only in this browser; use Export backup to keep or move them. Alerts appear when you open GridSight — there are no emails or push notifications.</p>
   <h2>Limits</h2>
@@ -84,6 +86,8 @@
   <p>雷達可以穿透雲層、夜間也能拍攝，適合長期多雲的地區。GridSight 從 Microsoft Planetary Computer 讀取經地形校正的 Sentinel-1 RTC 回波（VV 與 VH），配對同一相對軌道與方向的兩次過境，套用 3 × 3 斑點濾波，並標出回波增強或減弱至少 3 dB 的像素（低靈敏度 4 dB、高靈敏度 2 dB）。新增的金屬結構與光電板支架通常讓回波增強；拆除、平滑地面與積水則讓回波減弱。雷達影像沒有顏色、雜訊也比光學多，小範圍的變化請保守看待。</p>
   <h2>多邊形範圍</h2>
   <p>畫出多邊形時，會讀取它外框範圍的影像，但只計算中心點落在多邊形內的像素。</p>
+  <h2>可信度</h2>
+  <p>每個結果都會標示高／中／低可信度並列出原因：清晰範圍太少、兩個日期在一年中相差超過 40 或 75 天（季節性植被與太陽角度）、變化大多是植被、雷達斑點雜訊，或範圍太小。</p>
   <h2>監測與警示</h2>
   <p>監測場站會拿基準日期與最近 30 天內最清晰的影像比對。若變化像素占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。場站與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
   <h2>限制</h2>

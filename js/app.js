@@ -3,7 +3,7 @@ import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, rin
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
+import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
@@ -390,6 +390,9 @@ import { siteReportHtml } from './core/report.js';
     $('rChanged').textContent = `${fmt(s.changedHa, 1)} ha`;
     $('rChangedPct').textContent = `${fmt(s.changedPct, 1)}%`;
     $('rInfra').textContent = `${fmt(s.infraHa, 1)} ha`;
+    const cf = confidence(r);
+    $('rConf').innerHTML = `${esc(t('conf.title'))}<span class="lvl ${cf.level}">${esc(t('conf.' + cf.level))}</span>` +
+      (cf.reasons.length ? `<ul>${cf.reasons.map((k) => `<li>${esc(t('conf.' + k))}</li>`).join('')}</ul>` : '');
     const rows = r.mode === 'radar'
       ? [['radarUp', 6, s.byClassHa.radarUp], ['radarDown', 7, s.byClassHa.radarDown]]
       : [['built', 1, s.byClassHa.built], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],

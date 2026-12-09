@@ -32,31 +32,6 @@ def run_case(page, source, label, preset):
     return s["validPct"] > 10
 
 
-PROBE_JS = """async () => {
-  const out = [];
-  const t = async (label, url, init) => {
-    const t0 = performance.now();
-    try { const r = await fetch(url, init); const txt = (await r.text()).slice(0, 160).replace(/\\s+/g, ' ');
-      out.push(`${label}: ${r.status} ${Math.round(performance.now() - t0)}ms ${txt}`); return { r, txt }; }
-    catch (e) { out.push(`${label}: ERR ${e.message}`); return null; }
-  };
-  const PC = 'https://planetarycomputer.microsoft.com/api';
-  await t("token s1 by account", `${PC}/sas/v1/token/sentinel1euwestrtc/sentinel1-grd-rtc`);
-  await t('token s2', `${PC}/sas/v1/token/sentinel-2-l2a`);
-  const s = await fetch(`${PC}/stac/v1/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ collections: ['sentinel-1-rtc'], bbox: [71.86, 27.49, 71.96, 27.59], datetime: '2020-02-01T00:00:00Z/2020-02-20T00:00:00Z', limit: 1 }) }).then((r) => r.json()).catch(() => null);
-  const href = s?.features?.[0]?.assets?.vv?.href;
-  out.push('sample href: ' + (href || 'none'));
-  if (href) {
-    const sg = await t('sign endpoint', `${PC}/sas/v1/sign?href=${encodeURIComponent(href)}`);
-    let signed = null; try { signed = JSON.parse(sg?.txt || '{}').href; } catch {}
-    const tok = await fetch(`${PC}/sas/v1/token/sentinel-1-rtc`).then((r) => r.ok ? r.json() : null).catch(() => null);
-    const url = signed || (tok ? `${href}?${tok.token}` : null);
-    if (url) await t('blob range read', url, { headers: { Range: 'bytes=0-1023' } });
-    await t('blob unsigned', href, { headers: { Range: 'bytes=0-1023' } });
-  }
-  return out;
-}"""
 
 
 def main():
@@ -64,9 +39,6 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch()
         page = b.new_page(viewport={"width": 1300, "height": 900})
-        page.goto(BASE + "/index.html")
-        for line in page.evaluate(PROBE_JS):
-            print(f"::notice title=probe::{line[:300]}")
         logs = []
         page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
         page.on("requestfailed", lambda r: logs.append(f"error: request failed {r.url[:200]} {r.failure}"))
