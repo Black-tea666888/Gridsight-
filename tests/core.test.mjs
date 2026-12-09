@@ -83,7 +83,8 @@ test('StacClient falls back to the second provider and signs hrefs', async () =>
   const r = await c.search([0, 0, 1, 1], 'x', 30, '2024-01-01');
   assert.equal(r.provider.id, 'planetary');
   assert.equal(r.items[0].id, 'x');
-  assert.equal(await c.signHref(r.provider, 'https://a/b.tif'), 'https://a/b.tif?st=1&sig=x');
+  assert.equal(await c.signHref(r.provider, 'https://acct.blob.core.windows.net/cont/b.tif'), 'https://acct.blob.core.windows.net/cont/b.tif?st=1&sig=x');
+  assert.ok(calls.some((u) => u.endsWith('/sas/v1/token/acct/cont')), 'token requested per account/container');
   assert.equal(await c.signHref(stac.PROVIDERS.earthsearch, 'https://a/b.tif'), 'https://a/b.tif');
   await assert.rejects(new stac.StacClient(async () => { throw new TypeError('down'); }).search([0, 0, 1, 1], 'x', 30), /All catalogues failed/);
 });
@@ -477,6 +478,9 @@ test('infrastructure area excludes vegetation classes', () => {
 test('token service failure becomes a clear serviceDown error', async () => {
   let calls = 0;
   const c = new stac.StacClient(async () => { calls++; return { ok: false, status: 502 }; });
-  await assert.rejects(c.signHref(stac.PROVIDERS.s1, 'https://x/y.tif'), (e) => e.code === 'serviceDown');
-  assert.equal(calls, 5);
+  await assert.rejects(c.signHref(stac.PROVIDERS.s1, 'https://acct.blob.core.windows.net/c/y.tif'), (e) => e.code === 'serviceDown');
+  assert.equal(calls, 6); // 3 token attempts + 3 sign attempts
+  // token endpoint broken but sign endpoint works → signed href is used
+  const c2 = new stac.StacClient(async (url) => url.includes('/sign?') ? { ok: true, json: async () => ({ href: 'https://signed' }) } : { ok: false, status: 502 });
+  assert.equal(await c2.signHref(stac.PROVIDERS.s1, 'https://acct.blob.core.windows.net/c/y.tif'), 'https://signed');
 });

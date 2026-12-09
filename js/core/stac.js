@@ -168,23 +168,34 @@ export class StacClient {
     throw new Error(`All catalogues failed — ${errors.join('; ')}`);
   }
 
+  /**
+   * Planetary Computer blobs need a SAS token. Tokens are issued per storage account and container
+   * (the account/container form works for every collection); the per-href sign endpoint is the fallback.
+   */
   async signHref(provider, href) {
     if (provider.sign !== 'sas') return href;
-    const cached = this.tokens[provider.id];
-    if (!cached || cached.expires < Date.now() + 60e3) {
-      let j;
+    const m = /^https:\/\/([a-z0-9]+)\.blob\.core\.windows\.net\/([^/?]+)\//.exec(href);
+    const key = m ? `${m[1]}/${m[2]}` : provider.id;
+    const cached = this.tokens[key];
+    if (cached && cached.expires > Date.now() + 60e3) return href + (href.includes('?') ? '&' : '?') + cached.token;
+    const get = async (url) => withRetry(async () => {
+      const res = await this.fetch(url, { signal: timeoutSignal(15000) });
+      if (!res.ok) throw Object.assign(new Error(`Token HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
+      return res.json();
+    }, 3, 1000);
+    const base = 'https://planetarycomputer.microsoft.com/api/sas/v1';
+    try {
+      const j = await get(m ? `${base}/token/${m[1]}/${m[2]}` : provider.tokenUrl);
+      this.tokens[key] = { token: j.token, expires: Date.parse(j['msft:expiry'] || '') || Date.now() + 30 * 60e3 };
+      return href + (href.includes('?') ? '&' : '?') + j.token;
+    } catch (first) {
       try {
-        j = await withRetry(async () => {
-          const res = await this.fetch(provider.tokenUrl, { signal: timeoutSignal(15000) });
-          if (!res.ok) throw Object.assign(new Error(`Token HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
-          return res.json();
-        }, 5, 1500);
+        const j = await get(`${base}/sign?href=${encodeURIComponent(href)}`);
+        if (j.href) return j.href;
+        throw first;
       } catch (e) {
         throw Object.assign(new Error(`Token: ${e.message}`), { code: 'serviceDown', service: provider.name });
       }
-      this.tokens[provider.id] = { token: j.token, expires: Date.parse(j['msft:expiry'] || '') || Date.now() + 30 * 60e3 };
     }
-    const tok = this.tokens[provider.id].token;
-    return href + (href.includes('?') ? '&' : '?') + tok;
   }
 }

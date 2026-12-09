@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- Upgrade 16: radar fixed for real — Planetary Computer's per-collection token for sentinel-1-rtc always fails (backend 400), so SAS tokens are now requested per storage account/container, with the per-file sign endpoint as fallback.
 - Upgrade 15: separate "infrastructure change (excluding vegetation)" figure in results and CSV, so seasonal greening does not hide what was built; radar token requests retry 5 times with backoff and fall back to a clear "service temporarily unavailable" message.
 - Upgrade 14 (from a live check against real data): change rules no longer read sand→solar-panel darkening as "vegetation gain" or "other" — it now counts as new built/panel surface; vegetation classes require real vegetation; solar-panel rule retuned on real Bhadla readings; catalogue and token requests retry on transient 5xx/429 errors (fixes intermittent radar failures); example dates moved inside the Sentinel-2 L2A archive.
 - Upgrade 13: phone polish — tabs stay on one swipeable row, thumbnail captions show the date on its own line, and the page scrolls to the result when an analysis finishes.

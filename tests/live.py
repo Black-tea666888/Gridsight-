@@ -41,7 +41,7 @@ PROBE_JS = """async () => {
     catch (e) { out.push(`${label}: ERR ${e.message}`); return null; }
   };
   const PC = 'https://planetarycomputer.microsoft.com/api';
-  for (let i = 0; i < 3; i++) await t(`token s1 #${i + 1}`, `${PC}/sas/v1/token/sentinel-1-rtc`);
+  await t("token s1 by account", `${PC}/sas/v1/token/sentinel1euwestrtc/sentinel1-grd-rtc`);
   await t('token s2', `${PC}/sas/v1/token/sentinel-2-l2a`);
   const s = await fetch(`${PC}/stac/v1/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ collections: ['sentinel-1-rtc'], bbox: [71.86, 27.49, 71.96, 27.59], datetime: '2020-02-01T00:00:00Z/2020-02-20T00:00:00Z', limit: 1 }) }).then((r) => r.json()).catch(() => null);
