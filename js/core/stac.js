@@ -172,6 +172,31 @@ export class StacClient {
    * Planetary Computer blobs need a SAS token. Tokens are issued per storage account and container
    * (the account/container form works for every collection); the per-href sign endpoint is the fallback.
    */
+  /**
+   * List scenes (id, date, cloud only) for an area and period, following up to `pages` result pages.
+   * Uses the STAC fields extension so responses stay small.
+   */
+  async listScenes(bbox, from, to, providerId = 'earthsearch', pages = 4) {
+    const provider = PROVIDERS[providerId];
+    let body = {
+      collections: [provider.collection], bbox, limit: 500,
+      datetime: `${from}T00:00:00Z/${to}T23:59:59Z`,
+      fields: { include: ['id', 'properties.datetime', `properties.${provider.cloudProp || 'datetime'}`], exclude: ['assets', 'links', 'geometry'] },
+    };
+    const all = [];
+    for (let p = 0; p < pages && body; p++) {
+      const j = await withRetry(async () => {
+        const res = await this.fetch(provider.searchUrl, { signal: timeoutSignal(25000), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
+        return res.json();
+      });
+      all.push(...(j.features || []));
+      const next = (j.links || []).find((l) => l.rel === 'next');
+      body = next && next.body ? { ...body, ...next.body } : null;
+    }
+    return { provider, features: all };
+  }
+
   async signHref(provider, href) {
     if (provider.sign !== 'sas') return href;
     const m = /^https:\/\/([a-z0-9]+)\.blob\.core\.windows\.net\/([^/?]+)\//.exec(href);

@@ -119,6 +119,18 @@
               <option value="radar" data-i18n="srcRadar">Radar — Sentinel-1 (sees through cloud)</option>
             </select>
           </div>
+          <div class="strip" id="strip" hidden>
+            <div class="striphead">
+              <b data-i18n="stripTitle">Available scenes</b>
+              <div class="stripnav">
+                <button class="chip" id="stripPrev" type="button" aria-label="Earlier">‹</button>
+                <span id="stripRange" class="mono"></span>
+                <button class="chip" id="stripNext" type="button" aria-label="Later">›</button>
+              </div>
+            </div>
+            <div class="stripbox" id="stripBox"><svg id="stripSvg" role="img" aria-label="Scene timeline"></svg><div class="stripload" id="stripLoad" hidden></div></div>
+            <p class="stripinfo" id="stripInfo"></p>
+          </div>
           <div class="grid2">
             <div class="field"><label for="dBefore" data-i18n="before">Before</label><input type="date" id="dBefore"></div>
             <div class="field"><label for="dAfter" data-i18n="after">After</label><input type="date" id="dAfter"></div>

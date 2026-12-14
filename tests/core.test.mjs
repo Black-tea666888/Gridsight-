@@ -521,3 +521,30 @@ test('fleet KPIs, statuses, ordering and capacity estimate', async () => {
   assert.deepEqual(fl.fleetOrder([d, c, b, a], k).map((s) => s.id), ['a', 'b', 'c', 'd']);
   assert.deepEqual(fl.capacityMw(-5), { lo: 0, mid: 0, hi: 0 });
 });
+
+test('scene timeline helpers', async () => {
+  const sc = await import('../js/core/scenes.js');
+  const f = (id, dt, cloud) => ({ id, properties: { datetime: `${dt}T02:00:00Z`, 'eo:cloud_cover': cloud } });
+  const list = sc.dedupeScenes([f('a', '2024-03-02', 40), f('b', '2024-03-02', 5), f('c', '2024-01-10', 70), f('d', 'bad', 1)]);
+  assert.deepEqual(list.map((s) => [s.date, s.cloud, s.id, s.count]), [['2024-01-10', 70, 'c', 1], ['2024-03-02', 5, 'b', 2]]);
+  assert.equal(sc.nearestScene(list, '2024-01-12', 100).date, '2024-01-10');
+  assert.equal(sc.nearestScene(list, '2024-01-12', 30).date, '2024-03-02');
+  assert.equal(sc.nearestScene(list, '2024-01-12', 1), null);
+  assert.equal(sc.datePos('2024-07-01', '2024-01-01', '2025-01-01').toFixed(3), '0.497');
+  assert.equal(sc.posDate(0.5, '2024-01-01', '2024-01-03'), '2024-01-02');
+  assert.deepEqual(sc.yearTicks('2022-06-01', '2024-12-14'), ['2023-01-01', '2024-01-01']);
+});
+
+test('listScenes follows next links and requests small responses', async () => {
+  const bodies = [];
+  const c = new stac.StacClient(async (url, init) => {
+    const b = JSON.parse(init.body); bodies.push(b);
+    const page = b.token ? 2 : 1;
+    return { ok: true, json: async () => ({ features: [{ id: `p${page}`, properties: { datetime: '2024-01-01T00:00:00Z' } }], links: page === 1 ? [{ rel: 'next', body: { token: 'abc' } }] : [] }) };
+  });
+  const r = await c.listScenes([0, 0, 1, 1], '2024-01-01', '2024-12-31');
+  assert.deepEqual(r.features.map((f) => f.id), ['p1', 'p2']);
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0].fields.exclude, ['assets', 'links', 'geometry']);
+  assert.equal(bodies[1].token, 'abc');
+});

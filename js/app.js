@@ -10,6 +10,7 @@ import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
+import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -84,6 +85,7 @@ import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
     aoi.setBounds([[b[1], b[0]], [b[3], b[2]]]);
     if (!map.hasLayer(aoi) && !onFleet()) aoi.addTo(map);
     $('bbox').value = b.map((v) => v.toFixed(5)).join(', ');
+    if (typeof scheduleStrip === 'function') scheduleStrip();
     if (fit && !onFleet()) map.fitBounds(aoi.getBounds(), { padding: [40, 40], maxZoom: 15 });
     return true;
   }
@@ -173,6 +175,105 @@ import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
   });
   map.on('dblclick', () => polyMode && endPoly(true));
   document.addEventListener('keydown', (e) => { if (polyMode && e.key === 'Escape') endPoly(false); });
+
+  // ---------- scene strip ----------
+  const strip = { from: null, to: null, scenes: [], key: '', drag: null, timer: null, seq: 0 };
+  const stripYears = 3;
+  function stripSetRange(endDate, includeDate = null) {
+    const end = new Date(`${endDate}T00:00:00Z`);
+    const today = new Date();
+    const to = end > today ? ymd(today) : endDate;
+    const fromD = new Date(`${to}T00:00:00Z`); fromD.setUTCFullYear(fromD.getUTCFullYear() - stripYears);
+    let from = fromD.toISOString().slice(0, 10);
+    if (includeDate && includeDate < from) { const d = new Date(`${includeDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 60); from = d.toISOString().slice(0, 10); }
+    const floor = $('source').value === 'optical' ? '2017-01-01' : '2015-01-01';
+    strip.to = to; strip.from = from < floor ? floor : from;
+  }
+  function scheduleStrip() {
+    clearTimeout(strip.timer);
+    strip.timer = setTimeout(loadStrip, 650);
+  }
+  async function loadStrip() {
+    if (!state.bbox || $('view-analyze').hidden) return;
+    if (!strip.to) stripSetRange($('dAfter').value || ymd(new Date()), $('dBefore').value);
+    const src = $('source').value === 'radar' ? 's1' : 'earthsearch';
+    const key = `${src}|${state.bbox.join(',')}|${strip.from}|${strip.to}`;
+    $('strip').hidden = false;
+    $('stripRange').textContent = `${strip.from.slice(0, 7)}–${strip.to.slice(0, 7)}`;
+    if (key === strip.key) { drawStrip(); return; }
+    const seq = ++strip.seq;
+    $('stripLoad').hidden = false; $('stripLoad').textContent = t('stripLoading');
+    try {
+      const { provider, features } = await stac.listScenes(state.bbox, strip.from, strip.to, src);
+      if (seq !== strip.seq) return;
+      strip.scenes = dedupeScenes(features, provider.cloudProp || 'none');
+      strip.key = key;
+      $('stripLoad').hidden = strip.scenes.length > 0;
+      $('stripLoad').textContent = t('stripEmpty');
+      drawStrip();
+    } catch {
+      if (seq !== strip.seq) return;
+      $('stripLoad').hidden = false; $('stripLoad').textContent = t('errors.network');
+    }
+  }
+  function drawStrip() {
+    const svg = $('stripSvg');
+    const W = svg.clientWidth || 300, H = svg.clientHeight || 104;
+    const padT = 22, padB = 18, plotH = H - padT - padB;
+    const x = (d) => 8 + datePos(d, strip.from, strip.to) * (W - 16);
+    const y = (c) => padT + (Math.min(100, c) / 100) * plotH;
+    const maxCloud = $('source').value === 'radar' ? 100 : Number($('cloud').value) || 30;
+    const ticks = yearTicks(strip.from, strip.to).map((d) => `<line x1="${x(d)}" x2="${x(d)}" y1="${padT}" y2="${H - padB}" stroke="var(--line)"/><text x="${x(d) + 3}" y="${H - 4}" font-size="11" fill="var(--muted)">${d.slice(0, 4)}</text>`).join('');
+    const dots = strip.scenes.filter((s) => s.date >= strip.from && s.date <= strip.to).map((s) => {
+      const ok = s.cloud <= maxCloud;
+      return `<circle cx="${x(s.date).toFixed(1)}" cy="${y(s.cloud).toFixed(1)}" r="${ok ? 3.6 : 2.6}" fill="${ok ? 'var(--cobalt)' : 'none'}" stroke="${ok ? 'none' : 'var(--muted)'}" stroke-width="1.2"><title>${s.date} · ${Math.round(s.cloud)}%</title></circle>`;
+    }).join('');
+    const limit = `<line x1="8" x2="${W - 8}" y1="${y(maxCloud)}" y2="${y(maxCloud)}" stroke="var(--alarm)" stroke-dasharray="4 4" opacity=".7"/>`;
+    const handle = (d, label, color) => {
+      if (!d || d < strip.from || d > strip.to) return '';
+      const hx = x(d).toFixed(1);
+      return `<g class="hdl"><line x1="${hx}" x2="${hx}" y1="14" y2="${H - padB}" stroke="${color}" stroke-width="2.5"/><rect x="${hx - 11}" y="0" width="22" height="18" rx="9" fill="${color}"/><text x="${hx}" y="13" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">${label}</text></g>`;
+    };
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = ticks + limit + dots + handle($('dBefore').value, 'B', 'var(--cobalt)') + handle($('dAfter').value, 'A', 'var(--alarm)');
+    const info = (d) => { const s = strip.scenes.find((q) => q.date === d); return s ? `${d} · ${Math.round(s.cloud)}%` : d || '—'; };
+    $('stripInfo').innerHTML = `<b>B</b> ${esc(info($('dBefore').value))} &nbsp; <b>A</b> ${esc(info($('dAfter').value))} &nbsp; · ${esc(t('stripCount', { n: strip.scenes.length }))}<br>${esc(t('stripHelp'))}`;
+  }
+  function stripPick(clientX, which) {
+    const r = $('stripSvg').getBoundingClientRect();
+    const p = (clientX - r.left - 8) / Math.max(1, r.width - 16);
+    const maxCloud = $('source').value === 'radar' ? 100 : Number($('cloud').value) || 30;
+    const s = nearestScene(strip.scenes, posDate(p, strip.from, strip.to), maxCloud);
+    if (!s) return;
+    if (which === 'B') { if (s.date >= $('dAfter').value) return; $('dBefore').value = s.date; }
+    else { if (s.date <= $('dBefore').value) return; $('dAfter').value = s.date; }
+    $('win').value = '5';
+    drawStrip();
+  }
+  $('stripBox').addEventListener('pointerdown', (e) => {
+    if (!strip.scenes.length) return;
+    const r = $('stripSvg').getBoundingClientRect();
+    const px = e.clientX - r.left;
+    const hx = (d) => 8 + datePos(d, strip.from, strip.to) * (r.width - 16);
+    const db = Math.abs(px - hx($('dBefore').value)), da = Math.abs(px - hx($('dAfter').value));
+    strip.drag = db <= da ? 'B' : 'A';
+    $('stripBox').setPointerCapture(e.pointerId);
+    stripPick(e.clientX, strip.drag);
+  });
+  $('stripBox').addEventListener('pointermove', (e) => { if (strip.drag) stripPick(e.clientX, strip.drag); });
+  const endDrag = () => { strip.drag = null; };
+  $('stripBox').addEventListener('pointerup', endDrag);
+  $('stripBox').addEventListener('pointercancel', endDrag);
+  $('stripPrev').addEventListener('click', () => { const d = new Date(`${strip.from}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); stripSetRange(d.toISOString().slice(0, 10)); loadStrip(); });
+  $('stripNext').addEventListener('click', () => { const d = new Date(`${strip.to}T00:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() + stripYears); stripSetRange(d.toISOString().slice(0, 10)); loadStrip(); });
+  ['dBefore', 'dAfter', 'cloud'].forEach((id) => $(id).addEventListener('input', () => strip.scenes.length && drawStrip()));
+  ['dBefore', 'dAfter'].forEach((id) => $(id).addEventListener('change', () => {
+    const b = $('dBefore').value, a = $('dAfter').value;
+    if (strip.to && (b < strip.from || a > strip.to || a < strip.from)) { stripSetRange(a || ymd(new Date()), b); scheduleStrip(); }
+  }));
+  $('source').addEventListener('change', () => { strip.key = ''; strip.to = null; scheduleStrip(); });
+  const stripRo = new ResizeObserver(() => strip.scenes.length && drawStrip());
+  stripRo.observe($('stripBox'));
 
   // ---------- quick dates ----------
   document.querySelector('.chips').addEventListener('click', (e) => {
@@ -985,6 +1086,7 @@ import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
       if (state.bbox) aoi.addTo(map);
       if (state.polygon) aoiPoly.addTo(map);
       applyLayerToggles();
+      if (v === 'analyze' && state.bbox) scheduleStrip();
     }
     setTimeout(() => map.invalidateSize(), 50);
   }

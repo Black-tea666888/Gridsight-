@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-14
+- Upgrade 20: scene timeline strip — every Sentinel-2 (or Sentinel-1) scene available for the area over the last three years, plotted by date and cloud cover with your cloud limit as a line; drag the B and A handles (or tap a dot) to pick exactly which scenes to compare.
 - Upgrade 19: the before/after drag divider is replaced by a blink comparator — the map flips between the two dates at an adjustable speed, with the current date shown, so changes pop out.
 - Upgrade 18: new home — the Fleet dashboard (KPIs: sites, alerts, due, infrastructure change, estimated new solar MW), a map with every site coloured by status, site cards with the latest change thumbnail and numbers, an overflow menu, and a one-tap example fleet. "Analyze" is now "Inspect". New solar area is converted to an estimated capacity range (0.4–0.7 MW per ha).
 

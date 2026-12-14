@@ -14,6 +14,11 @@ def run_case(page, source, label, preset):
     page.wait_for_selector("#preset option:nth-child(2)", state="attached")
     page.select_option("#preset", str(preset))
     page.select_option("#source", source)
+    try:
+        page.wait_for_function("document.querySelectorAll('#stripSvg circle').length > 5", timeout=60000)
+        print(f"::notice title={label} scene strip::{page.locator('#stripSvg circle').count()} scenes shown, range {page.text_content('#stripRange')}")
+    except Exception as e:  # noqa: BLE001
+        print(f"::error title={label} scene strip::{page.text_content('#stripLoad')} {type(e).__name__}")
     page.evaluate("window.__gridsight.state.result = null")
     page.click("#runBtn")
     page.wait_for_function("window.__gridsight.state.result || !document.querySelector('#runError').hidden", timeout=240000)

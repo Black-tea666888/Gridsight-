@@ -17,6 +17,7 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Monthly trends**: one clear scene per month (up to 24 points), NDVI/NDBI chart and table, plus a time-lapse on the map that can be exported as a video.
 - **Exports**: CSV, GeoJSON (area + changed pixels), report PNG, site backup JSON (import/export), shareable links.
 - **Change hotspots**: connected areas of change ranked by size; tap one to zoom the map to it (also exported as GeoJSON polygons).
+- **Scene timeline**: see every available scene for the area by date and cloud cover, and drag B/A handles to pick the exact pair.
 - **Blink compare**: the map flips between before and after at an adjustable speed, the way astronomers spot moving objects.
 - **Draw area / polygon / My location**: drag a rectangle, tap out a polygon (analysis counts only pixels inside), or centre on your position.
 - **Solar panels (beta)**: experimental layer marking likely PV arrays, split into existing and new, with hectares.

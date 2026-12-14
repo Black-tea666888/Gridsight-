@@ -19,8 +19,19 @@ def item(id_, date):
     }
 
 
+def scene_list(prefix, start_year=2022):
+    feats = []
+    for i in range(48):
+        y, m = start_year + i // 12, i % 12 + 1
+        feats.append({"id": f"{prefix}{i}", "properties": {"datetime": f"{y}-{m:02d}-1{i % 9}T02:30:00Z", "eo:cloud_cover": (i * 37) % 100}})
+    return feats
+
+
 def stac_handler(route):
     body = json.loads(route.request.post_data or "{}")
+    if "fields" in body:
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"features": scene_list("s")}))
+        return
     dt = body.get("datetime", "")
     start = dt.split("/")[0][:10]
     if start[:4] >= "2025":
@@ -102,6 +113,23 @@ def main():
         valid = page.evaluate("window.__gridsight.state.result.stats.validPct")
         assert 85 < valid < 100, f"cloud corner should be masked, valid={valid}"
         page.screenshot(path="tests/out_desktop.png", full_page=False)
+
+        # scene strip: dots for available scenes, drag handle A to pick an earlier clear scene
+        page.wait_for_selector("#strip:not([hidden]) #stripSvg circle")
+        n_dots = page.locator("#stripSvg circle").count()
+        print("strip dots:", n_dots)
+        assert n_dots >= 30
+        before_after = page.input_value("#dAfter")
+        bb = page.locator("#stripBox").bounding_box()
+        page.mouse.move(bb["x"] + bb["width"] - 9, bb["y"] + 50)
+        page.mouse.down()
+        page.mouse.move(bb["x"] + bb["width"] * 0.8, bb["y"] + 50, steps=4)
+        page.mouse.up()
+        picked = page.input_value("#dAfter")
+        print("strip picked after:", before_after, "->", picked)
+        assert picked != before_after and page.input_value("#win") == "5"
+        page.fill("#dAfter", "2025-11-01")
+        page.fill("#win", "20")
 
         # hotspots: the 1 km block is one cluster of ~100 ha
         page.wait_for_selector("#rHot li")
