@@ -533,6 +533,7 @@ test('scene timeline helpers', async () => {
   assert.equal(sc.datePos('2024-07-01', '2024-01-01', '2025-01-01').toFixed(3), '0.497');
   assert.equal(sc.posDate(0.5, '2024-01-01', '2024-01-03'), '2024-01-02');
   assert.deepEqual(sc.yearTicks('2022-06-01', '2024-12-14'), ['2023-01-01', '2024-01-01']);
+  assert.deepEqual(sc.yearTicks('2022-06-01', null), []);
 });
 
 test('listScenes follows next links and requests small responses', async () => {

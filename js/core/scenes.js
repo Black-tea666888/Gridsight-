@@ -43,6 +43,7 @@ export function posDate(p, from, to) {
 /** Year ticks between two dates. */
 export function yearTicks(from, to) {
   const out = [];
+  if (!from || !to) return out;
   for (let y = Number(from.slice(0, 4)) + 1; y <= Number(to.slice(0, 4)); y++) out.push(`${y}-01-01`);
   return out;
 }

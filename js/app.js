@@ -217,6 +217,7 @@ import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/
     }
   }
   function drawStrip() {
+    if (!strip.from || !strip.to) return; // range is reset while a new source loads
     const svg = $('stripSvg');
     const W = svg.clientWidth || 300, H = svg.clientHeight || 104;
     const padT = 22, padB = 18, plotH = H - padT - padB;
@@ -251,7 +252,7 @@ import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/
     drawStrip();
   }
   $('stripBox').addEventListener('pointerdown', (e) => {
-    if (!strip.scenes.length) return;
+    if (!strip.scenes.length || !strip.from || !strip.to) return;
     const r = $('stripSvg').getBoundingClientRect();
     const px = e.clientX - r.left;
     const hx = (d) => 8 + datePos(d, strip.from, strip.to) * (r.width - 16);
@@ -271,7 +272,7 @@ import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/
     const b = $('dBefore').value, a = $('dAfter').value;
     if (strip.to && (b < strip.from || a > strip.to || a < strip.from)) { stripSetRange(a || ymd(new Date()), b); scheduleStrip(); }
   }));
-  $('source').addEventListener('change', () => { strip.key = ''; strip.to = null; scheduleStrip(); });
+  $('source').addEventListener('change', () => { strip.key = ''; strip.from = null; strip.to = null; strip.scenes = []; scheduleStrip(); });
   const stripRo = new ResizeObserver(() => strip.scenes.length && drawStrip());
   stripRo.observe($('stripBox'));
 
