@@ -9,6 +9,7 @@ import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './cor
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml } from './core/report.js';
+import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -75,14 +76,15 @@ import { siteReportHtml } from './core/report.js';
 
   map.on('click', (e) => !drawing && !polyMode && setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
 
+  const onFleet = () => document.body.dataset.view === 'sites';
   function setBbox(b, fit = true, keepPolygon = false) {
     if (!validBbox(b)) { toast(t('errors.area')); return false; }
     state.bbox = b;
     if (!keepPolygon) { state.polygon = null; map.removeLayer(aoiPoly); }
     aoi.setBounds([[b[1], b[0]], [b[3], b[2]]]);
-    if (!map.hasLayer(aoi)) aoi.addTo(map);
+    if (!map.hasLayer(aoi) && !onFleet()) aoi.addTo(map);
     $('bbox').value = b.map((v) => v.toFixed(5)).join(', ');
-    if (fit) map.fitBounds(aoi.getBounds(), { padding: [40, 40], maxZoom: 15 });
+    if (fit && !onFleet()) map.fitBounds(aoi.getBounds(), { padding: [40, 40], maxZoom: 15 });
     return true;
   }
 
@@ -132,7 +134,7 @@ import { siteReportHtml } from './core/report.js';
     if (!setBbox(ringBbox(ring), fit, true)) return false;
     state.polygon = ring;
     aoiPoly.setLatLngs(ring.map(([lon, lat]) => [lat, lon]));
-    if (!map.hasLayer(aoiPoly)) aoiPoly.addTo(map);
+    if (!map.hasLayer(aoiPoly) && !onFleet()) aoiPoly.addTo(map);
     return true;
   }
   function updatePolyBtn() {
@@ -415,6 +417,7 @@ import { siteReportHtml } from './core/report.js';
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
         [t('pvStat'), `${fmt(s.pvHa, 1)} ha · ${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
+        ...(s.newPvHa >= 1 ? [[t('estCapacity'), `≈ ${fmt(capacityMw(s.newPvHa).mid, 0)} MW (${fmt(capacityMw(s.newPvHa).lo, 0)}–${fmt(capacityMw(s.newPvHa).hi, 0)})`]] : []),
       ]),
       ...(r.polygon ? [[t('drawPolygon'), `${fmt(ringAreaHa(r.polygon), 1)} ha`]] : []),
       [t('catalogue'), r.provider],
@@ -484,6 +487,7 @@ import { siteReportHtml } from './core/report.js';
   }
   function applyLayerToggles() {
     for (const k of ['before', 'after', 'change', 'pv']) overlays[k] && map.removeLayer(overlays[k]);
+    if (onFleet()) return;
     const swipe = $('layerSwipe').checked;
     $('swipeSeg').hidden = !swipe;
     if (($('layerBefore').checked || swipe) && overlays.before) overlays.before.addTo(map);
@@ -606,8 +610,18 @@ import { siteReportHtml } from './core/report.js';
     toast(`${site.name} ✓`);
   });
 
+  function thumbFrom(canvas, size = 112) {
+    try {
+      const k = size / Math.max(canvas.width, canvas.height);
+      const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(canvas.width * k)), height: Math.max(1, Math.round(canvas.height * k)) });
+      c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch { return null; }
+  }
   function checkRecord(r, site) {
     return {
+      infraHa: round(r.stats.infraHa ?? r.stats.changedHa, 2), newPvHa: round(r.stats.newPvHa ?? 0, 2),
+      thumb: r === state.result ? thumbFrom($('cChange')) : null,
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
       changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
       built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold),
@@ -622,41 +636,90 @@ import { siteReportHtml } from './core/report.js';
     return `<svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
   }
 
+  const fleetLayer = L.layerGroup();
+  const STATUS_COLOR = { alert: '#ff5a1f', due: '#c98a00', new: '#8a90a8', ok: '#1f3cff' };
+  function kpiTile(label, value, sub = '', tone = '') {
+    return `<div class="kpi ${tone}"><span>${esc(label)}</span><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  }
   function renderSites() {
     const all = store.sites;
+    const k = fleetKpis(all);
     $('sitesEmpty').hidden = all.length > 0;
     $('siteFilterField').hidden = all.length < 4;
-    const due = new Set(dueSites(all).map((s) => s.id));
+    $('kpis').hidden = all.length === 0;
+    $('kpis').innerHTML = [
+      kpiTile(t('kpiSites'), esc(fmt(k.count, 0)), `${fmt(k.checked, 0)} ✓`),
+      kpiTile(t('kpiAlerts'), esc(fmt(k.alerts, 0)), '', k.alerts ? 'kpi-hot' : ''),
+      kpiTile(t('kpiDue'), esc(fmt(k.due, 0))),
+      kpiTile(t('kpiInfra'), `${esc(fmt(k.infraHa, 0))}<i> ha</i>`),
+      kpiTile(t('kpiMw'), `≈ ${esc(fmt(k.mw.mid, 0))}<i> MW</i>`, `${fmt(k.mw.lo, 0)}–${fmt(k.mw.hi, 0)} MW · ${t('mwNote')}`),
+    ].join('');
     const q = $('siteFilter').value.trim().toLowerCase();
-    const sites = all
-      .filter((s) => !q || `${s.name} ${s.notes} ${t('types.' + s.type)}`.toLowerCase().includes(q))
-      .sort((a, b) => (b.alert - a.alert) || (due.has(b.id) - due.has(a.id)) || a.name.localeCompare(b.name));
+    const sites = fleetOrder(all, k).filter((s) => !q || `${s.name} ${s.notes} ${t('types.' + s.type)}`.toLowerCase().includes(q));
+    const stLabel = { alert: 'stAlert', due: 'stDue', new: 'stNew', ok: 'stOk' };
     $('sitesList').innerHTML = sites.map((s) => {
-      const last = s.history[s.history.length - 1];
+      const last = lastCheck(s);
+      const st = k.statuses[s.id];
       const size = bboxSizeKm(s.bbox);
-      const status = !last ? '' : s.alert
-        ? `<div class="status bad">${esc(t('alertOn'))}: ${fmt(last.changedPct, 1)}% (≥ ${fmt(s.threshold, 1)}%)</div>`
-        : `<div class="status good">${esc(t('ok'))}: ${fmt(last.changedPct, 1)}%</div>`;
-      return `<li class="site${s.alert ? ' alert' : ''}" data-id="${esc(s.id)}">
-        <h3><span>${esc(s.name)}</span><small class="muted">${esc(t('types.' + s.type))}</small></h3>
-        <div class="meta">${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${esc(t('baseline'))} ${esc(s.baselineDate || '—')} · ${esc(t('lastCheck'))} ${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : t('never'))}${due.has(s.id) ? ` · <b>${esc(t('due'))}</b>` : ''}</div>
-        ${status}${sparkline(s.history)}
-        ${s.notes ? `<div class="meta">${esc(s.notes)}</div>` : ''}
-        <div class="actions">
-          <button class="btn primary" type="button" data-act="check">${esc(t('checkNow'))}</button>
-          <button class="btn" type="button" data-act="open">${esc(t('open'))}</button>
-          <button class="btn" type="button" data-act="report">${esc(t('report'))}</button>
-          <button class="btn" type="button" data-act="edit">${esc(t('editSite'))}</button>
-          ${s.alert ? `<button class="btn" type="button" data-act="ack">${esc(t('ack'))}</button>` : ''}
-          <button class="btn ghost" type="button" data-act="del">${esc(t('del'))}</button>
+      const thumb = last?.thumb ? `<img class="thumb" src="${esc(last.thumb)}" alt="" loading="lazy">` : `<div class="thumb ph" aria-hidden="true"></div>`;
+      const nums = last ? `<div class="nums">
+          <div><b>${esc(fmt(last.changedPct, 1))}%</b><small>${esc(t('changed'))}</small></div>
+          <div><b>${esc(fmt(last.infraHa ?? last.changedHa, 1))} ha</b><small>${esc(t('kpiInfra'))}</small></div>
+          ${last.newPvHa ? `<div><b>≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))} MW</b><small>${esc(t('kpiMw'))}</small></div>` : ''}
+        </div>` : '';
+      return `<li class="site st-${st}" data-id="${esc(s.id)}">
+        ${thumb}
+        <div class="sbody">
+          <h3><span>${esc(s.name)}</span><span class="chip st-${st}">${esc(t(stLabel[st]))}</span></h3>
+          <div class="meta">${esc(t('types.' + s.type))} · ${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${esc(t('baseline'))} ${esc(s.baselineDate || '—')} · ${esc(t('lastCheck'))} ${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : t('never'))}</div>
+          ${s.alert && last ? `<div class="status bad">${esc(t('alertOn'))}: ${fmt(last.changedPct, 1)}% ≥ ${fmt(s.threshold, 1)}%</div>` : ''}
+          ${nums}${sparkline(s.history)}
+          ${s.notes ? `<div class="meta">${esc(s.notes)}</div>` : ''}
+          <div class="actions">
+            <button class="btn primary" type="button" data-act="check">${esc(t('checkNow'))}</button>
+            <button class="btn" type="button" data-act="open">${esc(t('open'))}</button>
+            ${s.alert ? `<button class="btn" type="button" data-act="ack">${esc(t('ack'))}</button>` : ''}
+            <details class="more"><summary class="btn" aria-label="${esc(t('moreActions'))}">⋯</summary><div class="menu">
+              <button type="button" data-act="report">${esc(t('report'))}</button>
+              <button type="button" data-act="edit">${esc(t('editSite'))}</button>
+              <button type="button" data-act="locate">${esc(t('locate'))}</button>
+              <button type="button" class="danger" data-act="del">${esc(t('del'))}</button>
+            </div></details>
+          </div>
         </div></li>`;
     }).join('');
-    const alerts = all.filter((s) => s.alert).length;
-    $('alertBadge').hidden = alerts === 0;
-    $('alertBadge').textContent = String(alerts);
+    $('alertBadge').hidden = k.alerts === 0;
+    $('alertBadge').textContent = String(k.alerts);
+    // fleet map: one marker per site, coloured by status
+    fleetLayer.clearLayers();
+    for (const s of all) {
+      const c = bboxCenter(s.bbox);
+      L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 2.5, fillColor: STATUS_COLOR[k.statuses[s.id]], fillOpacity: 1 })
+        .bindTooltip(s.name, { direction: 'top', offset: [0, -8] })
+        .on('click', () => {
+          const li = document.querySelector(`.site[data-id="${CSS.escape(s.id)}"]`);
+          if (li) { li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1400); }
+        })
+        .addTo(fleetLayer);
+    }
+    if (!$('view-sites').hidden) showFleetMap();
   }
+  function showFleetMap(fit = false) {
+    if (!map.hasLayer(fleetLayer)) fleetLayer.addTo(map);
+    const pts = store.sites.map((s) => { const c = bboxCenter(s.bbox); return [c.lat, c.lon]; });
+    if (fit && pts.length) map.fitBounds(pts, { padding: [60, 60], maxZoom: 11 });
+  }
+  $('starterFleet').addEventListener('click', () => {
+    for (const idx of [0, 3, 5]) {
+      const p = PRESETS[idx];
+      store.addSite({ name: p.name, type: p.type, bbox: bboxFromCenter(p.lat, p.lon, p.side), threshold: 5, baselineDate: p.before });
+    }
+    renderSites();
+    showFleetMap(true);
+  });
 
   $('siteFilter').addEventListener('input', () => renderSites());
+  document.addEventListener('click', (e) => { document.querySelectorAll('details.more[open]').forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); }); });
   $('sitesList').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
@@ -664,6 +727,13 @@ import { siteReportHtml } from './core/report.js';
     const site = store.getSite(id);
     if (!site) return;
     const act = btn.dataset.act;
+    btn.closest('details')?.removeAttribute('open');
+    if (act === 'locate') {
+      const c = bboxCenter(site.bbox);
+      map.flyTo([c.lat, c.lon], 13, { duration: 0.8 });
+      document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (act === 'open') {
       if (site.polygon) setPolygon(site.polygon); else setBbox(site.bbox);
       const last = site.history[site.history.length - 1];
@@ -708,9 +778,9 @@ import { siteReportHtml } from './core/report.js';
       const today = ymd(new Date());
       const baseline = site.baselineDate || site.history[0]?.before;
       const r = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30), mode: site.mode });
-      store.addCheck(site.id, checkRecord(r, site));
       state.result = r; state.activeSiteId = site.id;
       renderResult();
+      store.addCheck(site.id, checkRecord(r, site));
       $('sitesMsg').textContent = '';
       return true;
     } catch (e) {
@@ -880,11 +950,21 @@ import { siteReportHtml } from './core/report.js';
 
   // ---------- views, language ----------
   function route() {
-    const view = (location.hash.slice(1).split('?')[0] || 'analyze');
+    const view = (location.hash.slice(1).split('?')[0] || (store.sites.length ? 'sites' : 'analyze'));
     const v = ['analyze', 'sites', 'trends'].includes(view) ? view : 'analyze';
     for (const id of ['analyze', 'sites', 'trends']) $('view-' + id).hidden = id !== v;
     document.querySelectorAll('.tabs a[data-view]').forEach((a) => { if (a.dataset.view === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    if (v === 'sites') renderSites();
+    document.body.dataset.view = v;
+    if (v === 'sites') {
+      for (const k of Object.keys(overlays)) overlays[k] && map.removeLayer(overlays[k]);
+      [aoi, aoiPoly].forEach((l) => map.removeLayer(l));
+      renderSites(); showFleetMap(!route.fitted); route.fitted = true;
+    } else {
+      map.removeLayer(fleetLayer);
+      if (state.bbox) aoi.addTo(map);
+      if (state.polygon) aoiPoly.addTo(map);
+      applyLayerToggles();
+    }
     setTimeout(() => map.invalidateSize(), 50);
   }
   window.addEventListener('hashchange', route);

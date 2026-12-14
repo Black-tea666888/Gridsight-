@@ -79,6 +79,7 @@ export class SiteStore {
   addCheck(id, check) {
     const s = this.getSite(id);
     if (!s) return null;
+    for (const h of s.history) delete h.thumb; // keep only the newest thumbnail to save space
     s.history.push({ ...check, checkedAt: new Date().toISOString() });
     if (s.history.length > MAX_HISTORY) s.history = s.history.slice(-MAX_HISTORY);
     s.lastCheckedAt = new Date().toISOString();

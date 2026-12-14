@@ -500,3 +500,24 @@ test('confidence rating reflects clouds, season gap and vegetation share', () =>
   assert.deepEqual(bad.reasons, ['lowClear', 'season', 'mostlyVeg']);
   assert.ok(an.confidence({ ...base, mode: 'radar' }).reasons.includes('radarNoise'));
 });
+
+test('fleet KPIs, statuses, ordering and capacity estimate', async () => {
+  const fl = await import('../js/core/fleet.js');
+  const now = Date.parse('2026-12-14T00:00:00Z');
+  const mk = (id, name, extra) => normalizeSite({ id, name, bbox: [120, 23, 120.02, 23.02], ...extra });
+  const a = mk('a', 'Alpha', { history: [{ changedPct: 9, infraHa: 30, newPvHa: 20 }], lastCheckedAt: '2026-12-13T00:00:00Z', alert: true });
+  const b = mk('b', 'Bravo', { history: [{ changedPct: 1, changedHa: 4 }], lastCheckedAt: '2026-11-01T00:00:00Z' });
+  const c = mk('c', 'Charlie', {});
+  const d = mk('d', 'Delta', { history: [{ changedPct: 2, infraHa: 1, newPvHa: 0 }], lastCheckedAt: '2026-12-12T00:00:00Z' });
+  const k = fl.fleetKpis([a, b, c, d], now);
+  assert.equal(k.count, 4);
+  assert.equal(k.checked, 3);
+  assert.equal(k.alerts, 1);
+  assert.equal(k.due, 2);
+  assert.equal(k.infraHa, 35);
+  assert.equal(k.newPvHa, 20);
+  assert.deepEqual(k.mw, { lo: 8, mid: 11, hi: 14 });
+  assert.deepEqual(k.statuses, { a: 'alert', b: 'due', c: 'new', d: 'ok' });
+  assert.deepEqual(fl.fleetOrder([d, c, b, a], k).map((s) => s.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(fl.capacityMw(-5), { lo: 0, mid: 0, hi: 0 });
+});

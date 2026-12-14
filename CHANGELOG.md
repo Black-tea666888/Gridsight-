@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-14
+- Upgrade 18: new home — the Fleet dashboard (KPIs: sites, alerts, due, infrastructure change, estimated new solar MW), a map with every site coloured by status, site cards with the latest change thumbnail and numbers, an overflow menu, and a one-tap example fleet. "Analyze" is now "Inspect". New solar area is converted to an estimated capacity range (0.4–0.7 MW per ha).
+
 ## 2026-12-09
 - Upgrade 17: confidence rating (High / Medium / Low) on every result with plain reasons — cloud, season gap between dates, mostly-vegetation change, radar speckle, tiny area; also in CSV. CI moved to current action versions.
 - Upgrade 16: radar fixed for real — Planetary Computer's per-collection token for sentinel-1-rtc always fails (backend 400), so SAS tokens are now requested per storage account/container, with the per-file sign endpoint as fallback.

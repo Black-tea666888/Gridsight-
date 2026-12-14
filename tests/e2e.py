@@ -23,7 +23,7 @@ def stac_handler(route):
     body = json.loads(route.request.post_data or "{}")
     dt = body.get("datetime", "")
     start = dt.split("/")[0][:10]
-    if start.startswith("2025"):
+    if start[:4] >= "2025":
         feats = [item("after_scene", "2025-11-02")]
     else:
         feats = [item(f"before_scene_{start[:7]}", start[:8] + "05")]
@@ -45,7 +45,7 @@ def pc_handler(route):
         return
     body = json.loads(req.post_data or "{}")
     start = body.get("datetime", "").split("/")[0][:10]
-    feats = [s1_item("after_s1", "2025-11-02")] if start.startswith("2025") else [s1_item("before_s1", "2023-11-03")]
+    feats = [s1_item("after_s1", "2025-11-02")] if start[:4] >= "2025" else [s1_item("before_s1", "2023-11-03")]
     route.fulfill(status=200, content_type="application/json", body=json.dumps({"type": "FeatureCollection", "features": feats}))
 
 
@@ -226,21 +226,22 @@ def main():
         c2.close()
 
         # edit the site, then delete and undo
-        page.click('.site button[data-act="edit"]')
+        page.click('.site details.more summary'); page.click('.site button[data-act="edit"]')
         page.fill("#fName", "Test farm 2")
         page.fill("#fThr", "50")
         page.click("#siteForm button[value=save]")
         page.wait_for_function("document.querySelector('.site h3 span').textContent === 'Test farm 2'")
-        page.click('.site button[data-act="del"]')
+        page.click('.site details.more summary'); page.click('.site button[data-act="del"]')
         assert page.locator(".site").count() == 0
         page.click("#toastAct")
         page.wait_for_selector(".site")
         assert page.text_content(".site h3 span") == "Test farm 2"
-        page.click('.site button[data-act="edit"]')
+        page.click('.site details.more summary'); page.click('.site button[data-act="edit"]')
         page.fill("#fName", "Test farm")
         page.fill("#fThr", "5")
         page.click("#siteForm button[value=save]")
         page.wait_for_function("document.querySelector('.site h3 span').textContent === 'Test farm'")
+        page.click('.site details.more summary')
         with ctx.expect_page() as rp:
             page.click('.site button[data-act="report"]')
         rep = rp.value
@@ -256,11 +257,11 @@ def main():
         page.wait_for_selector("#view-sites", state="visible")
 
         page.select_option("#langSel", "zh")
-        assert page.text_content("#view-sites h2") == "監測場站", page.text_content("#view-sites h2")
+        assert page.text_content("#view-sites h2") == "場站總覽", page.text_content("#view-sites h2")
         page.select_option("#langSel", "ja")
-        assert page.text_content("#view-sites h2") == "監視サイト"
+        assert page.text_content("#view-sites h2") == "フリート"
         page.select_option("#langSel", "es")
-        assert page.text_content("#view-sites h2") == "Sitios monitoreados"
+        assert page.text_content("#view-sites h2") == "Flota"
         page.select_option("#langSel", "zh")
         page.click('.site button[data-act="ack"]')
         assert page.is_hidden("#alertBadge")
@@ -297,13 +298,34 @@ def main():
         page.reload()
         page.click('a[data-view="sites"]')
         assert page.locator(".site").count() == 1
-        assert page.text_content("#view-sites h2") == "監測場站"
+        assert page.text_content("#view-sites h2") == "場站總覽"
 
         # share link restores area and dates
         page.goto(BASE + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01")
         page.reload()
         assert page.input_value("#dBefore") == "2023-11-01"
         assert "120.07" in page.input_value("#bbox")
+
+        # fleet: example fleet, KPIs, map markers, check a site → thumbnail + numbers
+        c3 = b.new_context(viewport={"width": 1300, "height": 1000}, locale="en-US")
+        p3 = c3.new_page()
+        p3.on("pageerror", lambda e: errors.append("fleet: " + str(e)))
+        p3.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
+        p3.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
+        p3.goto(BASE + "/index.html#sites")
+        p3.click("#starterFleet")
+        p3.wait_for_selector(".site")
+        assert p3.locator(".site").count() == 3
+        assert p3.locator(".kpi").count() == 5
+        assert p3.locator("path.leaflet-interactive").count() >= 3, "fleet markers"
+        qigu = p3.locator(".site", has_text="Qigu")
+        qigu.locator('button[data-act="check"]').click()
+        p3.wait_for_function("document.querySelector('.site img.thumb')", timeout=30000)
+        p3.goto(BASE + "/index.html#sites")
+        p3.wait_for_selector(".site img.thumb")
+        print("fleet kpis:", p3.text_content("#kpis").replace("\n", " ")[:160])
+        p3.screenshot(path="tests/out_fleet.png", full_page=True)
+        c3.close()
 
         m = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
         mp = m.new_page()
