@@ -110,13 +110,15 @@ def main():
         print("hotspot:", hot.strip().replace("\n", " "))
         assert "New built" in hot
         page.click("#rHot button")
-        # swipe clips the after image
-        page.check("#layerSwipe")
-        assert page.is_visible("#swipeSeg")
-        page.fill("#swipe", "30")
-        page.dispatch_event("#swipe", "input")
-        clip = page.evaluate("[...document.querySelectorAll('.leaflet-image-layer')].map(e => e.style.clipPath).filter(Boolean)")
-        assert clip == ["inset(0px 0px 0px 30%)"] or clip == ["inset(0 0 0 30%)"], clip
+        # blink comparator alternates before/after
+        page.check("#layerBlink")
+        assert page.is_visible("#blinkSeg")
+        seen = set()
+        for _ in range(6):
+            seen.add(page.text_content("#mapStat b"))
+            page.wait_for_timeout(400)
+        print("blink dates:", sorted(seen))
+        assert len(seen) == 2, seen
         page.check("#layerNone")
         # recent analyses remembered
         assert page.is_visible("#recentField")

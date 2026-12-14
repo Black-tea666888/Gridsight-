@@ -57,10 +57,11 @@ export const STRINGS = {
     retry: 'Try again', tryRadar: 'Try radar (sees through cloud)', offline: 'You are offline — saved sites and the app still open, but new analyses need a connection.', clearScenes: 'clear over area',
     editSite: 'Edit', editTitle: 'Edit site', undo: 'Undo', deleted: '{name} deleted', filterSites: 'Filter sites', quickDates: 'Quick dates', dLatest: 'Latest', dYears: '−{n} yr', tryExample: 'Try an example: Bhadla Solar Park, India', summary: 'Between {b} and {a}, about {ha} ha ({pct}% of clear pixels) changed — mostly {cls}.', summaryNone: 'Almost no change between {b} and {a}.',
     fleetTitle: 'Fleet', fleetSub: 'Every energy site you watch, with its latest satellite check.', kpiSites: 'Sites', kpiAlerts: 'Alerts', kpiDue: 'Due for check', kpiInfra: 'Infrastructure change', kpiMw: 'Est. new solar', mwNote: 'rough estimate, 0.4–0.7 MW per ha of panels', onboardTitle: 'Build your fleet in three steps', onboard1: 'Inspect an area: pick a solar farm, wind farm, plant or construction site and two dates.', onboard2: 'Save it as a monitored site with an alert threshold.', onboard3: 'Come back any time and press “Check all due” — sites over their threshold light up.', starterFleet: 'Add an example fleet', stNew: 'Not checked yet', stAlert: 'Alert', stDue: 'Due', stOk: 'OK', estCapacity: 'Est. new solar capacity', locate: 'Show on map', moreActions: 'More actions',
+    layerBlink: 'Blink', blinkSpeed: 'Speed',
     layers: 'Layers', shareList: 'Share list', shareCopied: 'Share link copied', shareEmpty: 'No sites to share yet',
     shareImportTitle: 'Import shared sites?', importShared: 'Import', drawArea: 'Draw area', drawing: 'Drag on the map…', myLocation: 'My location', locFail: 'Location unavailable',
     recent: 'Recent analyses', recentPick: 'Pick a recent analysis…', clearRecent: 'Clear',
-    layerSwipe: 'Swipe', swipe: 'Before ◀ ▶ After',
+    
     hotspots: 'Change hotspots', hotspotsEmpty: 'No clusters of change found.', hotspotZoom: 'Show on map',
   },
   zh: {
@@ -119,10 +120,11 @@ export const STRINGS = {
     retry: '再試一次', tryRadar: '改用雷達（可穿透雲層）', offline: '目前離線：已存的場站和程式仍可開啟，但新的分析需要網路。', clearScenes: '範圍內清晰',
     editSite: '編輯', editTitle: '編輯場站', undo: '復原', deleted: '已刪除 {name}', filterSites: '篩選場站', quickDates: '快速日期', dLatest: '最新', dYears: '−{n} 年', tryExample: '試試範例：印度 Bhadla 太陽能園區', summary: '{b} 到 {a} 之間，約 {ha} 公頃（清晰像素的 {pct}%）有變化，主要是{cls}。', summaryNone: '{b} 到 {a} 之間幾乎沒有變化。',
     fleetTitle: '場站總覽', fleetSub: '你監測的所有能源場站，以及每一個最新的衛星檢查結果。', kpiSites: '場站', kpiAlerts: '警示', kpiDue: '需要檢查', kpiInfra: '基礎設施變化', kpiMw: '估計新增光電', mwNote: '粗估，每公頃光電板約 0.4–0.7 MW', onboardTitle: '三步驟建立你的場站總覽', onboard1: '檢視一個範圍：選太陽能、風電、電廠或工地，再選兩個日期。', onboard2: '把它存成監測場站，並設定警示門檻。', onboard3: '之後隨時回來按「檢查所有到期場站」，超過門檻的場站會亮起。', starterFleet: '加入範例場站組', stNew: '尚未檢查', stAlert: '警示', stDue: '到期', stOk: '正常', estCapacity: '估計新增光電容量', locate: '在地圖上顯示', moreActions: '更多動作',
+    layerBlink: '閃爍比對', blinkSpeed: '速度',
     layers: '圖層', shareList: '分享清單', shareCopied: '已複製分享連結', shareEmpty: '還沒有可分享的場站',
     shareImportTitle: '匯入分享的場站？', importShared: '匯入', drawArea: '畫出範圍', drawing: '在地圖上拖曳…', myLocation: '我的位置', locFail: '無法取得位置',
     recent: '最近分析', recentPick: '選擇最近的分析…', clearRecent: '清除',
-    layerSwipe: '滑動比對', swipe: '之前 ◀ ▶ 之後',
+    
     hotspots: '變化熱點', hotspotsEmpty: '沒有找到成片的變化。', hotspotZoom: '在地圖上顯示',
   },
 };
@@ -181,11 +183,12 @@ STRINGS.ja = {
   retry: '再試行', tryRadar: 'レーダーで試す（雲を透過）', offline: 'オフラインです。保存したサイトとアプリは開けますが、新しい分析には接続が必要です。', clearScenes: '範囲内の晴天率',
   editSite: '編集', editTitle: 'サイトを編集', undo: '元に戻す', deleted: '{name} を削除しました', filterSites: 'サイトを絞り込む', quickDates: 'クイック日付', dLatest: '最新', dYears: '−{n} 年', tryExample: 'サンプルを試す：インド・バドラ太陽光発電所', summary: '{b} から {a} の間に約 {ha} ha（晴天ピクセルの {pct}%）が変化しました。主な変化は「{cls}」です。', summaryNone: '{b} から {a} の間にほとんど変化はありません。',
   fleetTitle: 'フリート', fleetSub: '監視しているすべてのエネルギー施設と、最新の衛星チェック結果。', kpiSites: 'サイト', kpiAlerts: '警告', kpiDue: '確認が必要', kpiInfra: 'インフラの変化', kpiMw: '新規太陽光（推定）', mwNote: '概算：パネル 1 ha あたり 0.4–0.7 MW', onboardTitle: '3ステップでフリートを作る', onboard1: '範囲を解析：太陽光・風力・発電所・建設現場と2つの日付を選びます。', onboard2: 'しきい値を決めて監視サイトとして保存します。', onboard3: 'いつでも戻って「期限のサイトをすべて確認」を押すと、しきい値を超えたサイトが光ります。', starterFleet: 'サンプルのフリートを追加', stNew: '未確認', stAlert: '警告', stDue: '期限', stOk: '正常', estCapacity: '新規太陽光の推定容量', locate: '地図で表示', moreActions: 'その他の操作',
+  layerBlink: 'ブリンク比較', blinkSpeed: '速さ',
   layers: 'レイヤー', shareList: 'リストを共有', shareCopied: '共有リンクをコピーしました', shareEmpty: '共有できるサイトがまだありません',
   shareImportTitle: '共有されたサイトを読み込みますか？', importShared: '読み込む',
   drawArea: '範囲を描く', drawing: '地図上をドラッグ…', myLocation: '現在地', locFail: '位置情報を取得できません',
   recent: '最近の分析', recentPick: '最近の分析を選ぶ…', clearRecent: 'クリア',
-  layerSwipe: 'スワイプ', swipe: '変化前 ◀ ▶ 変化後',
+  
   hotspots: '変化のホットスポット', hotspotsEmpty: 'まとまった変化は見つかりませんでした。', hotspotZoom: '地図で表示',
 };
 
@@ -243,11 +246,12 @@ STRINGS.es = {
   retry: 'Reintentar', tryRadar: 'Probar con radar (atraviesa las nubes)', offline: 'Estás sin conexión: los sitios guardados y la app siguen abriendo, pero los análisis nuevos necesitan conexión.', clearScenes: 'despejado en el área',
   editSite: 'Editar', editTitle: 'Editar sitio', undo: 'Deshacer', deleted: '{name} eliminado', filterSites: 'Filtrar sitios', quickDates: 'Fechas rápidas', dLatest: 'Más reciente', dYears: '−{n} años', tryExample: 'Prueba un ejemplo: parque solar de Bhadla, India', summary: 'Entre {b} y {a} cambiaron unas {ha} ha ({pct}% de los píxeles despejados), sobre todo {cls}.', summaryNone: 'Casi sin cambios entre {b} y {a}.',
   fleetTitle: 'Flota', fleetSub: 'Todos los sitios de energía que vigilas, con su última revisión satelital.', kpiSites: 'Sitios', kpiAlerts: 'Alertas', kpiDue: 'Revisión pendiente', kpiInfra: 'Cambio de infraestructura', kpiMw: 'Solar nueva estimada', mwNote: 'estimación aproximada: 0,4–0,7 MW por ha de paneles', onboardTitle: 'Arma tu flota en tres pasos', onboard1: 'Inspecciona un área: elige un parque solar, eólico, una central o una obra y dos fechas.', onboard2: 'Guárdala como sitio monitoreado con un umbral de alerta.', onboard3: 'Vuelve cuando quieras y pulsa “Revisar todos los pendientes”: los sitios sobre el umbral se destacan.', starterFleet: 'Añadir una flota de ejemplo', stNew: 'Sin revisar', stAlert: 'Alerta', stDue: 'Pendiente', stOk: 'Bien', estCapacity: 'Capacidad solar nueva estimada', locate: 'Ver en el mapa', moreActions: 'Más acciones',
+  layerBlink: 'Parpadeo', blinkSpeed: 'Velocidad',
   layers: 'Capas', shareList: 'Compartir lista', shareCopied: 'Enlace para compartir copiado', shareEmpty: 'Aún no hay sitios para compartir',
   shareImportTitle: '¿Importar los sitios compartidos?', importShared: 'Importar',
   drawArea: 'Dibujar área', drawing: 'Arrastra sobre el mapa…', myLocation: 'Mi ubicación', locFail: 'Ubicación no disponible',
   recent: 'Análisis recientes', recentPick: 'Elige un análisis reciente…', clearRecent: 'Borrar',
-  layerSwipe: 'Deslizar', swipe: 'Antes ◀ ▶ Después',
+  
   hotspots: 'Focos de cambio', hotspotsEmpty: 'No se encontraron zonas de cambio agrupadas.', hotspotZoom: 'Ver en el mapa',
 };
 

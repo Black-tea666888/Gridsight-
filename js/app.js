@@ -435,11 +435,16 @@ import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
     $('rSummary').textContent = s.changedPct < 0.5
       ? t('summaryNone', { b: r.before.date, a: r.after.date })
       : t('summary', { b: r.before.date, a: r.after.date, ha: fmt(s.changedHa, 1), pct: fmt(s.changedPct, 1), cls: t(main[0]).toLowerCase() });
-    $('mapStat').hidden = false;
-    $('mapStat').innerHTML = `<b>${esc(fmt(s.changedHa, 1))} ha</b>${esc(t('changed'))} · ${esc(fmt(s.changedPct, 1))}%`;
+    renderMapStat();
     renderOverlays();
   }
 
+  function renderMapStat() {
+    const r = state.result;
+    if (!r) return;
+    $('mapStat').hidden = false;
+    $('mapStat').innerHTML = `<b>${esc(fmt(r.stats.changedHa, 1))} ha</b>${esc(t('changed'))} · ${esc(fmt(r.stats.changedPct, 1))}%`;
+  }
   function renderHotspots() {
     const r = state.result;
     if (!r.hotspots) {
@@ -480,30 +485,46 @@ import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
     applyLayerToggles();
     if (r.polygon) setPolygon(r.polygon, true); else setBbox(r.bbox, true);
   }
-  function applySwipe() {
-    const el = overlays.after?.getElement();
-    if (!el) return;
-    el.style.clipPath = $('layerSwipe').checked ? `inset(0 0 0 ${$('swipe').value}%)` : '';
+  // Blink comparator: alternate before/after in place so change pops out (as astronomers do).
+  let blinkTimer = null, blinkShowAfter = true;
+  function stopBlink() { clearInterval(blinkTimer); blinkTimer = null; }
+  function blinkTick() {
+    const r = state.result;
+    if (!r || !overlays.after) return;
+    blinkShowAfter = !blinkShowAfter;
+    overlays.after.setOpacity(blinkShowAfter ? Number($('opacity').value) : 0);
+    $('mapStat').hidden = false;
+    $('mapStat').innerHTML = `<b>${esc(blinkShowAfter ? r.after.date : r.before.date)}</b>${esc(t(blinkShowAfter ? 'after' : 'before'))}`;
+    $('mapStat').classList.toggle('blink-before', !blinkShowAfter);
+  }
+  function startBlink() {
+    stopBlink();
+    blinkShowAfter = false;
+    blinkTick();
+    blinkTimer = setInterval(blinkTick, Number($('blinkSpeed').value));
   }
   function applyLayerToggles() {
     for (const k of ['before', 'after', 'change', 'pv']) overlays[k] && map.removeLayer(overlays[k]);
+    stopBlink();
+    $('mapStat').classList.remove('blink-before');
     if (onFleet()) return;
-    const swipe = $('layerSwipe').checked;
-    $('swipeSeg').hidden = !swipe;
-    if (($('layerBefore').checked || swipe) && overlays.before) overlays.before.addTo(map);
-    if (($('layerAfter').checked || swipe) && overlays.after) overlays.after.addTo(map);
-    applySwipe();
+    const blink = $('layerBlink').checked;
+    $('blinkSeg').hidden = !blink;
+    if (($('layerBefore').checked || blink) && overlays.before) overlays.before.addTo(map);
+    if (($('layerAfter').checked || blink) && overlays.after) { overlays.after.setOpacity(Number($('opacity').value)); overlays.after.addTo(map); }
+    if (blink && overlays.after) startBlink();
+    else if (state.result) renderMapStat();
     if ($('layerChange').checked && overlays.change) overlays.change.addTo(map);
     if ($('layerPv').checked && overlays.pv) overlays.pv.addTo(map);
   }
-  ['layerChange', 'layerPv', 'layerNone', 'layerBefore', 'layerAfter', 'layerSwipe'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
-  $('swipe').addEventListener('input', applySwipe);
+  ['layerChange', 'layerPv', 'layerNone', 'layerBefore', 'layerAfter', 'layerBlink'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
+  $('blinkSpeed').addEventListener('input', () => { if (blinkTimer) startBlink(); });
   $('toolToggle').addEventListener('click', () => {
     const open = $('mapTools').classList.toggle('open');
     $('toolToggle').setAttribute('aria-expanded', String(open));
   });
   L.DomEvent.disableClickPropagation($('toolToggle'));
-  ['swipe', 'opacity'].forEach((id) => L.DomEvent.disableClickPropagation($(id)));
+  ['blinkSpeed', 'opacity'].forEach((id) => L.DomEvent.disableClickPropagation($(id)));
   L.DomEvent.disableClickPropagation(document.querySelector('.maptools'));
   $('opacity').addEventListener('input', () => Object.values(overlays).forEach((o) => o?.setOpacity(Number($('opacity').value))));
 

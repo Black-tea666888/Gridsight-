@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-14
+- Upgrade 19: the before/after drag divider is replaced by a blink comparator — the map flips between the two dates at an adjustable speed, with the current date shown, so changes pop out.
 - Upgrade 18: new home — the Fleet dashboard (KPIs: sites, alerts, due, infrastructure change, estimated new solar MW), a map with every site coloured by status, site cards with the latest change thumbnail and numbers, an overflow menu, and a one-tap example fleet. "Analyze" is now "Inspect". New solar area is converted to an estimated capacity range (0.4–0.7 MW per ha).
 
 ## 2026-12-09
