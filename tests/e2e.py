@@ -281,6 +281,18 @@ def main():
         assert rep.locator("svg circle").count() >= 1
         print("report ok:", rep.title())
         rep.close()
+        # command palette: Ctrl+K, fuzzy search, Enter runs the command
+        page.keyboard.press("Control+k")
+        page.wait_for_selector("#cmdDlg[open]")
+        page.keyboard.type("trnds")
+        assert "Trends" in page.text_content("#cmd0"), page.text_content("#cmdList")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#view-trends", state="visible")
+        page.keyboard.press("Control+k")
+        page.keyboard.type("topaz")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#view-analyze", state="visible")
+        assert "Topaz" in page.locator("#preset option:checked").text_content()
         page.keyboard.press("1")
         page.wait_for_selector("#view-analyze", state="visible")
         page.keyboard.press("2")

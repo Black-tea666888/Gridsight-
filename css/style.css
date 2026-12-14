@@ -240,6 +240,22 @@ body[data-view=sites] .maptools, body[data-view=sites] .mapstat, body[data-view=
 .tlrow input[type=range] { flex: 1; min-width: 140px; min-height: 0; padding: 0; border: 0; accent-color: var(--cobalt) }
 .tllabel { font: 600 15px "IBM Plex Mono", monospace; min-width: 70px }
 
+/* command palette */
+.cmdk { gap: 8px; min-height: 40px; padding: 0 12px }
+.kbd { font: 600 11.5px "IBM Plex Mono", monospace; padding: 2px 6px; border-radius: 6px; border: 1.5px solid var(--line); color: var(--muted) }
+dialog.cmd { width: min(640px, 94vw); padding: 0; margin-top: 12vh; overflow: hidden }
+.cmd input { border: 0; border-bottom: 1.5px solid var(--line); border-radius: 0; font-size: 18px; padding: 18px 20px; min-height: 60px; background: var(--panel) }
+.cmd input:focus-visible { outline: none }
+.cmd ul { list-style: none; margin: 0; padding: 6px; max-height: min(52vh, 440px); overflow-y: auto }
+.cmd li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 10px; cursor: pointer; min-height: 44px }
+.cmd li small { color: var(--muted); font-size: 12px; flex: none }
+.cmd li[aria-selected=true] { background: var(--cobalt); color: var(--on-cobalt) }
+.cmd li[aria-selected=true] small { color: inherit; opacity: .8 }
+.cmd li mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px }
+.cmd .empty { color: var(--muted); cursor: default }
+.cmdfoot { margin: 0; padding: 8px 14px; border-top: 1.5px solid var(--line); display: flex; gap: 6px; justify-content: flex-end }
+@media (max-width: 600px) { .cmdk .kbd { display: none } dialog.cmd { margin-top: 6vh } }
+
 /* dialogs & toast */
 dialog { border: 2px solid var(--ink); border-radius: 16px; background: var(--panel); color: var(--ink); width: min(480px, 92vw); padding: 20px 22px }
 dialog::backdrop { background: rgb(13 15 28 / .5) }

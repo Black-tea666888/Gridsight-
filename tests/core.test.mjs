@@ -548,3 +548,13 @@ test('listScenes follows next links and requests small responses', async () => {
   assert.deepEqual(bodies[0].fields.exclude, ['assets', 'links', 'geometry']);
   assert.equal(bodies[1].token, 'abc');
 });
+
+test('fuzzy matcher ranks direct and word-start matches', async () => {
+  const fz = await import('../js/core/fuzzy.js');
+  assert.ok(fz.fuzzy('flt', 'Go to Fleet'));
+  assert.equal(fz.fuzzy('xyz', 'Go to Fleet'), null);
+  assert.ok(fz.fuzzy('fleet', 'Go to Fleet').score > fz.fuzzy('flt', 'Go to Fleet').score);
+  assert.ok(fz.fuzzy('bh', 'Example: Bhadla Solar Park').score > fz.fuzzy('bh', 'Open site: Ab hill').score);
+  assert.deepEqual(fz.fuzzy('', 'anything'), { score: 0, hits: [] });
+  assert.equal(fz.highlight('a<b', [1], (c) => c.replace('<', '&lt;')), 'a<mark>&lt;</mark>b');
+});

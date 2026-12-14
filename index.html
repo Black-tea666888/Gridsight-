@@ -35,6 +35,7 @@
     <a href="#trends" data-view="trends" data-i18n="navSeries">Trends</a>
     <a href="methods.html" data-i18n="navMethods">Method &amp; limits</a>
   </nav>
+  <button class="btn ghost cmdk" id="cmdBtn" type="button" aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="kbd">⌘K</span><span class="sr" data-i18n="cmdTitle">Search and commands</span></button>
   <label class="sr" for="langSel">Language</label>
   <select id="langSel" class="langsel"></select>
 </header>
@@ -298,6 +299,13 @@
 </dialog>
 
 
+
+<dialog id="cmdDlg" class="cmd" aria-labelledby="cmdInputLabel">
+  <label id="cmdInputLabel" for="cmdInput" class="sr" data-i18n="cmdTitle">Search and commands</label>
+  <input id="cmdInput" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdList" data-i18n-ph="cmdPh" placeholder="Type a command, site or example…">
+  <ul id="cmdList" role="listbox"></ul>
+  <p class="cmdfoot"><span class="kbd">↑↓</span> <span class="kbd">↵</span> <span class="kbd">esc</span></p>
+</dialog>
 
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button class="toastbtn" id="toastAct" type="button" hidden></button></div>
 

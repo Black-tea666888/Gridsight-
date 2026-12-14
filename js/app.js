@@ -11,6 +11,7 @@ import { PRESETS } from './presets.js';
 import { siteReportHtml } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
+import { fuzzy, highlight } from './core/fuzzy.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -1092,6 +1093,77 @@ import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/
   }
   window.addEventListener('hashchange', route);
 
+  // ---------- command palette ----------
+  const cmd = { items: [], sel: 0 };
+  function commands() {
+    const go = (h) => () => { location.hash = h; };
+    const toggle = (id) => () => { location.hash = '#analyze'; const el = $(id); el.checked = el.type === 'radio' ? true : !el.checked; el.dispatchEvent(new Event('change')); };
+    const list = [
+      [`${t('cmdGo')}: ${t('navSites')}`, '2', go('#sites')],
+      [`${t('cmdGo')}: ${t('navAnalyze')}`, '1', go('#analyze')],
+      [`${t('cmdGo')}: ${t('navSeries')}`, '3', go('#trends')],
+      [`${t('cmdGo')}: ${t('navMethods')}`, '', () => { location.href = 'methods.html'; }],
+      [t('run'), 'R', () => { location.hash = '#analyze'; $('runBtn').click(); }],
+      [t('tryExample'), '', () => { location.hash = '#analyze'; $('tryBtn').click(); }],
+      [t('checkAll'), '', () => { location.hash = '#sites'; $('checkAllBtn').click(); }],
+      [t('starterFleet'), '', () => { location.hash = '#sites'; $('starterFleet').click(); }],
+      [t('drawArea'), 'D', () => { location.hash = '#analyze'; $('drawBtn').click(); }],
+      [t('drawPolygon'), 'P', () => { location.hash = '#analyze'; $('polyBtn').click(); }],
+      [t('myLocation'), '', () => { location.hash = '#analyze'; $('locBtn').click(); }],
+      [`${t('source')}: ${t('srcOptical')}`, '', () => { $('source').value = 'optical'; $('source').dispatchEvent(new Event('change')); }],
+      [`${t('source')}: ${t('srcRadar')}`, '', () => { $('source').value = 'radar'; $('source').dispatchEvent(new Event('change')); }],
+      [`${t('cmdToggle')}: ${t('layerChange')}`, '', toggle('layerChange')],
+      [`${t('cmdToggle')}: ${t('layerPv')}`, '', toggle('layerPv')],
+      [`${t('cmdToggle')}: ${t('layerBlink')}`, 'B', toggle('layerBlink')],
+      ...(state.result ? [[t('exportCsv'), '', () => $('expCsv').click()], [t('exportGeo'), '', () => $('expGeo').click()], [t('exportPng'), '', () => $('expPng').click()], [t('saveSite'), '', () => $('saveSiteBtn').click()]] : []),
+      ...PRESETS.map((p, i) => [`${t('cmdExample')}: ${p.name}`, t('types.' + p.type), () => { location.hash = '#analyze'; $('preset').value = String(i); $('preset').dispatchEvent(new Event('change')); }]),
+      ...store.sites.map((s) => [`${t('cmdOpenSite')}: ${s.name}`, t('types.' + s.type), () => { location.hash = '#sites'; setTimeout(() => document.querySelector(`.site[data-id="${CSS.escape(s.id)}"] button[data-act="open"]`)?.click(), 0); }]),
+      ...store.sites.map((s) => [`${t('cmdCheckSite')}: ${s.name}`, '', () => { location.hash = '#sites'; setTimeout(() => document.querySelector(`.site[data-id="${CSS.escape(s.id)}"] button[data-act="check"]`)?.click(), 0); }]),
+      ...LANGS.filter(([c]) => c !== lang).map(([c, n]) => [`${t('cmdLang')}: ${n}`, '', () => { $('langSel').value = c; $('langSel').dispatchEvent(new Event('change')); }]),
+      [t('shortcuts'), '?', () => toast(t('shortcuts'))],
+    ];
+    return list.map(([label, hint, run]) => ({ label, hint, run }));
+  }
+  function renderCmd() {
+    const q = $('cmdInput').value;
+    const all = commands();
+    cmd.items = q.trim()
+      ? all.map((c) => ({ ...c, m: fuzzy(q, c.label) })).filter((c) => c.m).sort((a, b) => b.m.score - a.m.score).slice(0, 14)
+      : all.slice(0, 14).map((c) => ({ ...c, m: { hits: [] } }));
+    cmd.sel = Math.min(cmd.sel, Math.max(0, cmd.items.length - 1));
+    $('cmdList').innerHTML = cmd.items.length
+      ? cmd.items.map((c, i) => `<li role="option" id="cmd${i}" data-i="${i}" aria-selected="${i === cmd.sel}"><span>${highlight(c.label, c.m.hits, esc)}</span>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</li>`).join('')
+      : `<li class="empty">${esc(t('cmdEmpty'))}</li>`;
+    $('cmdInput').setAttribute('aria-activedescendant', cmd.items.length ? `cmd${cmd.sel}` : '');
+    document.getElementById(`cmd${cmd.sel}`)?.scrollIntoView({ block: 'nearest' });
+  }
+  function openCmd() {
+    if ($('cmdDlg').open) return;
+    $('cmdInput').value = ''; cmd.sel = 0; renderCmd();
+    $('cmdDlg').showModal(); $('cmdInput').focus();
+  }
+  function runCmd(i) {
+    const c = cmd.items[i];
+    if (!c) return;
+    $('cmdDlg').close();
+    c.run();
+  }
+  $('cmdBtn').addEventListener('click', openCmd);
+  $('cmdInput').addEventListener('input', () => { cmd.sel = 0; renderCmd(); });
+  $('cmdInput').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = cmd.items.length || 1;
+      cmd.sel = (cmd.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      renderCmd();
+    } else if (e.key === 'Enter') { e.preventDefault(); runCmd(cmd.sel); }
+  });
+  $('cmdList').addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) runCmd(Number(li.dataset.i)); });
+  $('cmdDlg').addEventListener('click', (e) => { if (e.target === $('cmdDlg')) $('cmdDlg').close(); });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
+  });
+
   // keyboard shortcuts (ignored while typing)
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, dialog')) return;
@@ -1100,6 +1172,7 @@ import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/
     else if (k === '/') { e.preventDefault(); location.hash = '#analyze'; $('place').focus(); }
     else if (k === 'd') { e.preventDefault(); $('drawBtn').click(); }
     else if (k === 'p') { e.preventDefault(); $('polyBtn').click(); }
+    else if (k === 'b' && state.result) { e.preventDefault(); $('layerBlink').checked = !$('layerBlink').checked; if (!$('layerBlink').checked) $('layerNone').checked = true; applyLayerToggles(); }
     else if (k === '1') location.hash = '#analyze';
     else if (k === '2') location.hash = '#sites';
     else if (k === '3') location.hash = '#trends';
