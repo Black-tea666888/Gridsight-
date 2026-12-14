@@ -25,6 +25,7 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Share by link**: send your monitored-site list to another phone or person; opening the link offers to import it.
 - **Place suggestions** while typing, and a background worker that keeps the page responsive.
 - **Recent analyses**: the last 10 runs are remembered in the browser.
+- **Phone bottom sheet**: on phones the map fills the screen and controls live in a sheet you drag up or down.
 - **Installable app**: add to the home screen on phones; the app shell opens offline.
 - **English / 中文 / 日本語 / Español** interface, picked automatically from the phone's language.
 - **Catalogue fallback**: Element 84 Earth Search first, Microsoft Planetary Computer if search or imagery reads fail.

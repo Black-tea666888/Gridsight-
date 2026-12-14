@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-14
+- Upgrade 22: on phones, Inspect is now a full-screen map with a draggable bottom sheet (peek / half / full; tap the handle or use arrow keys), which drops to peek when you jump to a hotspot and rises to show results. Fixed a timeline error when switching data source.
 - Upgrade 21: command palette (⌘K / Ctrl+K, or the search button) — fuzzy-search every action, example, monitored site, layer, data source and language, and run it with Enter; B toggles blink compare.
 - Upgrade 20: scene timeline strip — every Sentinel-2 (or Sentinel-1) scene available for the area over the last three years, plotted by date and cloud cover with your cloud limit as a line; drag the B and A handles (or tap a dot) to pick exactly which scenes to compare.
 - Upgrade 19: the before/after drag divider is replaced by a blink comparator — the map flips between the two dates at an adjustable speed, with the current date shown, so changes pop out.

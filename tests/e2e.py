@@ -374,6 +374,22 @@ def main():
         mp.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
         mp.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         mp.goto(BASE + "/index.html")
+        # bottom sheet: map fills the screen, sheet snaps peek/half/full
+        h_half = mp.evaluate("document.getElementById('panel').offsetHeight")
+        g = mp.locator("#sheetGrab").bounding_box()
+        mp.mouse.move(g["x"] + g["width"] / 2, g["y"] + 10)
+        mp.mouse.down()
+        mp.mouse.move(g["x"] + g["width"] / 2, g["y"] - 300, steps=6)
+        mp.mouse.up()
+        mp.wait_for_timeout(400)
+        h_full = mp.evaluate("document.getElementById('panel').offsetHeight")
+        mp.locator("#sheetGrab").click()
+        mp.wait_for_timeout(400)
+        h_peek = mp.evaluate("document.getElementById('panel').offsetHeight")
+        print("sheet heights half/full/peek:", h_half, h_full, h_peek)
+        assert h_full > h_half > h_peek
+        map_h = mp.evaluate("document.querySelector('.mapwrap').offsetHeight")
+        assert map_h > 500, map_h
         assert mp.is_hidden("#mapTools")
         mp.click("#toolToggle")
         assert mp.is_visible("#mapTools") and mp.is_visible("#layerChange")

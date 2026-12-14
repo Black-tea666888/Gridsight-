@@ -240,6 +240,21 @@ body[data-view=sites] .maptools, body[data-view=sites] .mapstat, body[data-view=
 .tlrow input[type=range] { flex: 1; min-width: 140px; min-height: 0; padding: 0; border: 0; accent-color: var(--cobalt) }
 .tllabel { font: 600 15px "IBM Plex Mono", monospace; min-width: 70px }
 
+/* phone: Inspect becomes a full-screen map with a draggable bottom sheet */
+.sheetgrab { display: none }
+@media (max-width: 600px) {
+  body[data-view=analyze] { height: 100dvh; overflow: hidden }
+  body[data-view=analyze] .mapwrap { position: fixed; left: 0; right: 0; top: var(--hdr, 64px); bottom: calc(var(--sheet, 45dvh) - 18px); height: auto; min-height: 0; border: 0; transition: bottom .28s cubic-bezier(.2, .8, .2, 1) }
+  body[data-view=analyze] .panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; height: var(--sheet, 45dvh); max-width: none; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px 20px 0 0; border-top: 2px solid var(--ink); background: var(--bg); padding-top: 0; box-shadow: 0 -12px 32px rgb(13 15 28 / .2); transition: height .28s cubic-bezier(.2, .8, .2, 1) }
+  body[data-view=analyze].sheet-drag .panel, body[data-view=analyze].sheet-drag .mapwrap { transition: none }
+  body[data-view=analyze] .sheetgrab { display: flex; position: sticky; top: 0; z-index: 5; width: calc(100% + 32px); margin: 0 -16px 6px; justify-content: center; align-items: center; height: 30px; padding: 0; border: 0; background: var(--bg); touch-action: none; cursor: grab }
+  body[data-view=analyze] .sheetgrab i { width: 46px; height: 5px; border-radius: 3px; background: var(--muted); opacity: .55 }
+  body[data-view=analyze] .foot { display: none }
+  body[data-view=analyze] .tooltoggle { bottom: 30px }
+  body[data-view=analyze] .maptools.open { bottom: 78px }
+}
+@media (max-width: 600px) and (prefers-reduced-motion: reduce) { body[data-view=analyze] .panel, body[data-view=analyze] .mapwrap { transition: none } }
+
 /* command palette */
 .cmdk { gap: 8px; min-height: 40px; padding: 0 12px }
 .kbd { font: 600 11.5px "IBM Plex Mono", monospace; padding: 2px 6px; border-radius: 6px; border: 1.5px solid var(--line); color: var(--muted) }

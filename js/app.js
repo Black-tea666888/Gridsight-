@@ -218,6 +218,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }
   }
   function drawStrip() {
+    if (!strip.from || !strip.to) return;
     const svg = $('stripSvg');
     const W = svg.clientWidth || 300, H = svg.clientHeight || 104;
     const padT = 22, padB = 18, plotH = H - padT - padB;
@@ -272,7 +273,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const b = $('dBefore').value, a = $('dAfter').value;
     if (strip.to && (b < strip.from || a > strip.to || a < strip.from)) { stripSetRange(a || ymd(new Date()), b); scheduleStrip(); }
   }));
-  $('source').addEventListener('change', () => { strip.key = ''; strip.to = null; scheduleStrip(); });
+  $('source').addEventListener('change', () => { strip.key = ''; stripSetRange($('dAfter').value || ymd(new Date()), $('dBefore').value); scheduleStrip(); });
   const stripRo = new ResizeObserver(() => strip.scenes.length && drawStrip());
   stripRo.observe($('stripBox'));
 
@@ -451,7 +452,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       state.activeSiteId = null;
       renderResult();
       writeHash();
-      if (matchMedia('(max-width: 900px)').matches) $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      if (isPhone()) setSheet('half');
+      if (matchMedia('(max-width: 900px)').matches) setTimeout(() => $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), isPhone() ? 320 : 0);
       store.addRecent({ bbox: r.bbox, before: $('dBefore').value, after: $('dAfter').value, changedHa: r.stats.changedHa });
       renderRecent();
     } catch (e) {
@@ -570,7 +572,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (hotRect) map.removeLayer(hotRect);
     hotRect = L.rectangle(h.bounds, { color: '#1f3cff', weight: 3, fill: false }).addTo(map);
     map.fitBounds(h.bounds, { padding: [80, 80], maxZoom: 17 });
-    document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    revealMap();
   });
 
   function renderOverlays() {
@@ -854,7 +856,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (act === 'locate') {
       const c = bboxCenter(site.bbox);
       map.flyTo([c.lat, c.lon], 13, { duration: 0.8 });
-      document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      revealMap();
       return;
     }
     if (act === 'open') {
@@ -1092,6 +1094,59 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     setTimeout(() => map.invalidateSize(), 50);
   }
   window.addEventListener('hashchange', route);
+
+  // ---------- phone bottom sheet ----------
+  const sheet = { state: 'half', drag: null };
+  const isPhone = () => matchMedia('(max-width: 600px)').matches;
+  const rootStyle = document.documentElement.style;
+  function setHeaderVar() { rootStyle.setProperty('--hdr', `${document.querySelector('.top').offsetHeight}px`); }
+  function sheetHeights() {
+    const H = window.innerHeight, hdr = document.querySelector('.top').offsetHeight;
+    return { peek: Math.round(H * 0.24), half: Math.round(H * 0.52), full: H - hdr - 8 };
+  }
+  function setSheet(stateName) {
+    sheet.state = stateName;
+    rootStyle.setProperty('--sheet', `${sheetHeights()[stateName]}px`);
+    $('sheetGrab').setAttribute('aria-expanded', String(stateName === 'full'));
+    setTimeout(() => map.invalidateSize(), 300);
+  }
+  $('sheetGrab').addEventListener('pointerdown', (e) => {
+    if (!isPhone()) return;
+    sheet.drag = { y: e.clientY, h: $('panel').offsetHeight, moved: false };
+    $('sheetGrab').setPointerCapture(e.pointerId);
+    document.body.classList.add('sheet-drag');
+  });
+  $('sheetGrab').addEventListener('pointermove', (e) => {
+    if (!sheet.drag) return;
+    const dy = sheet.drag.y - e.clientY;
+    if (Math.abs(dy) > 4) sheet.drag.moved = true;
+    const hs = sheetHeights();
+    rootStyle.setProperty('--sheet', `${Math.max(hs.peek * 0.7, Math.min(hs.full, sheet.drag.h + dy))}px`);
+  });
+  const endSheetDrag = () => {
+    if (!sheet.drag) return;
+    document.body.classList.remove('sheet-drag');
+    const moved = sheet.drag.moved;
+    sheet.drag = null;
+    if (!moved) { setSheet(sheet.state === 'full' ? 'peek' : sheet.state === 'peek' ? 'half' : 'full'); return; }
+    const h = $('panel').offsetHeight, hs = sheetHeights();
+    setSheet(Object.entries(hs).sort((a, b) => Math.abs(a[1] - h) - Math.abs(b[1] - h))[0][0]);
+  };
+  $('sheetGrab').addEventListener('pointerup', endSheetDrag);
+  $('sheetGrab').addEventListener('pointercancel', endSheetDrag);
+  $('sheetGrab').addEventListener('keydown', (e) => {
+    const order = ['peek', 'half', 'full'];
+    if (e.key === 'ArrowUp') { e.preventDefault(); setSheet(order[Math.min(2, order.indexOf(sheet.state) + 1)]); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSheet(order[Math.max(0, order.indexOf(sheet.state) - 1)]); }
+  });
+  window.addEventListener('resize', () => { setHeaderVar(); if (isPhone()) setSheet(sheet.state); });
+  setHeaderVar();
+  setSheet('half');
+  /** On phones in Inspect, reveal the map by lowering the sheet; elsewhere scroll the map into view. */
+  function revealMap() {
+    if (isPhone() && !$('view-analyze').hidden) setSheet('peek');
+    else document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   // ---------- command palette ----------
   const cmd = { items: [], sel: 0 };
