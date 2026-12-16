@@ -15,6 +15,8 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Site dossier**: one page per site with status, KPIs, history chart, latest change map and every check.
 - **Auto-check on open**: optionally re-checks due sites when you open GridSight and notifies you of alerts.
 - **Site reports**: one-page printable report per site (history chart, table, latest images) — print or save as PDF.
+- **Fleet report**: one printable document for the whole portfolio — summary KPIs and a site table, then a page per site.
+- **Portfolio import**: load hundreds of sites at once from GeoJSON (points or outlines) or CSV (lat/lon or bounds; types like PV, BESS, coal recognised automatically).
 - **Command palette**: ⌘K / Ctrl+K searches every action, site, example and setting.
 - **Keyboard shortcuts**: R run, / search, D draw box, P polygon, 1–3 switch tabs, ? help.
 - **Monthly trends**: one clear scene per month (up to 24 points), NDVI/NDBI chart and table, plus a time-lapse on the map that can be exported as a video.

@@ -580,3 +580,28 @@ test('fleet report has a summary table and one section per site', async () => {
   assert.ok(html.includes('<img src="data:image/jpeg;base64,AA"'));
   assert.ok(!html.includes('<x>'));
 });
+
+test('importer reads CSV with quotes, semicolons and bounds', async () => {
+  const { parseSitesFile, guessType } = await import('../js/core/importer.js');
+  const r = parseSitesFile('﻿Name,Primary_Fuel,Latitude,Longitude\n"Bhadla, Phase 2",Solar,27.53,71.92\nBad,Wind,,\nGansu,wind,40.2,97.0\n', 'p.csv');
+  assert.equal(r.kind, 'csv'); assert.equal(r.sites.length, 2); assert.equal(r.skipped, 1);
+  assert.equal(r.sites[0].name, 'Bhadla, Phase 2'); assert.equal(r.sites[0].type, 'solar'); assert.equal(r.sites[1].type, 'wind');
+  const b = parseSitesFile('name;west;south;east;north\nX;120;23;120.02;23.02\n', 'b.csv');
+  assert.deepEqual(b.sites[0].bbox, [120, 23, 120.02, 23.02]);
+  assert.equal(guessType('BESS 100MW'), 'storage'); assert.equal(guessType('Coal'), 'thermal');
+  assert.throws(() => parseSitesFile('a,b\n1,2', 'x.csv'));
+});
+
+test('importer reads GeoJSON points and polygons and recognises backups', async () => {
+  const { parseSitesFile } = await import('../js/core/importer.js');
+  const gj = { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { Name: 'P', technology: 'pv' }, geometry: { type: 'Point', coordinates: [120.5, 23.5] } },
+    { type: 'Feature', properties: { name: 'Poly' }, geometry: { type: 'Polygon', coordinates: [[[120, 23], [120.01, 23], [120.01, 23.01], [120, 23.01], [120, 23]]] } },
+    { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [5, 0], [5, 5], [0, 0]]] } },
+  ] };
+  const r = parseSitesFile(JSON.stringify(gj), 'a.geojson');
+  assert.equal(r.sites.length, 2); assert.equal(r.skipped, 1);
+  assert.equal(r.sites[0].type, 'solar'); assert.equal(r.sites[1].polygon.length, 4);
+  assert.ok(normalizeSite(r.sites[1]).polygon);
+  assert.equal(parseSitesFile('{"version":1,"sites":[]}', 'b.json').kind, 'backup');
+});

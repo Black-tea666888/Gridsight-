@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-16
+- Upgrade 27: import a whole portfolio at once — GeoJSON (points or plant outlines), CSV with lat/lon or west/south/east/north columns (comma, semicolon or tab; quoted fields; common column names such as Latitude, Primary_Fuel), or a GridSight backup. Asset types are recognised from text (PV, BESS, coal, substation…); rows without a valid location are skipped and counted.
 - Upgrade 26: whole-fleet report — a summary page (KPIs and a table of every site with status, latest change, infrastructure hectares and estimated MW) followed by one page per site, ready to print or save as PDF; site reports now include the latest change map even when opened later.
 - Upgrade 25: guided first-visit tour (Fleet, Inspect, scene timeline, command palette) with a spotlight, keyboard arrows and Esc, in all four languages; also in the command palette. On phones, map controls hide while the sheet is fully open.
 - Upgrade 24: accessibility audit with axe-core (WCAG 2 A/AA + best practice) on every view, light and dark, desktop and phone — now zero violations: white-on-orange text uses a darker orange (5.2:1), orange text uses an accessible shade per theme, and the page has a proper level-one heading inside the header landmark.

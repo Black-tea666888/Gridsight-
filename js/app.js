@@ -5,6 +5,7 @@ import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
 import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
+import { parseSitesFile } from './core/importer.js';
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
@@ -970,7 +971,15 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('importFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     if (!f) return;
-    try { const n = store.importJson(await f.text()); renderSites(); $('sitesMsg').textContent = t('imported', { n }); }
+    try {
+      const r = parseSitesFile(await f.text(), f.name);
+      let n = 0;
+      if (r.kind === 'backup') n = store.importJson(r.text);
+      else for (const s of r.sites) { store.addSite(s); n++; }
+      renderSites();
+      const msg = t('imported', { n }) + (r.skipped ? ' · ' + t('importSkipped', { n: r.skipped }) : '');
+      $('sitesMsg').textContent = msg; toast(msg);
+    }
     catch (err) { $('sitesMsg').textContent = t('errors.generic', { msg: err.message }); }
     e.target.value = '';
   });

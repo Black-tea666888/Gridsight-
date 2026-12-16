@@ -401,6 +401,11 @@ def main():
         assert fpage.locator("section.site").count() == 3, fpage.locator("section.site").count()
         print("fleet report:", fpage.title())
         fpage.close()
+        before_n = p3.locator("#sitesList .site").count()
+        p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,27.5,71.9\nNo loc,wind,,\n"}])
+        p3.wait_for_function(f"document.querySelectorAll('#sitesList .site').length === {before_n + 1}")
+        assert "1" in p3.text_content("#sitesMsg"), p3.text_content("#sitesMsg")
+        print("csv import:", p3.text_content("#sitesMsg"))
         p3.wait_for_selector("#view-sites:not([hidden])")
         p3.check("#autoCheck")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True
