@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-16
+- Upgrade 24: accessibility audit with axe-core (WCAG 2 A/AA + best practice) on every view, light and dark, desktop and phone — now zero violations: white-on-orange text uses a darker orange (5.2:1), orange text uses an accessible shade per theme, and the page has a proper level-one heading inside the header landmark.
 - Upgrade 23: site dossier page (status, KPIs, change-history chart with threshold, latest change map, full check table, actions); recent-activity feed on the Fleet page; optional auto-check of due sites when GridSight opens, with a browser notification when any site raises an alert.
 
 ## 2026-12-14

@@ -17,6 +17,8 @@ TYPE    Schibsted Grotesk headings, IBM Plex Sans text, Plex Mono for figures
   --cobalt: light-dark(#1f3cff, #7d8fff);
   --on-cobalt: light-dark(#ffffff, #0b0d17);
   --alarm: #ff5a1f;
+  --alarm-fill: #c2410c; /* orange behind white text: 5.2:1 */
+  --alarm-ink: light-dark(#c2410c, #ff8a5c); /* orange text on page backgrounds */
   --ok: light-dark(#0f7a4f, #4fd39a);
   --focus: var(--cobalt);
 }
@@ -47,7 +49,7 @@ small { font-size: 13px }
 .tabs a { padding: 10px 12px; text-decoration: none; color: var(--ink); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 3px solid transparent }
 .tabs a:hover { color: var(--cobalt) }
 .tabs a[aria-current=page] { border-bottom-color: var(--alarm); color: var(--cobalt) }
-.badge { background: var(--alarm); color: #fff; border-radius: 99px; font: 600 12px/20px "IBM Plex Mono", monospace; padding: 0 7px }
+.badge { background: var(--alarm-fill); color: #fff; border-radius: 99px; font: 600 12px/20px "IBM Plex Mono", monospace; padding: 0 7px }
 .top .btn.ghost { border-color: var(--ink) }
 .langsel { width: auto; min-height: 40px; border-radius: 999px; border: 1.5px solid var(--ink); padding: 6px 30px 6px 14px; font-weight: 600; font-size: 14px }
 
@@ -61,7 +63,7 @@ small { font-size: 13px }
 .maptools { position: absolute; z-index: 500; right: 12px; bottom: 26px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100% - 24px) }
 .seg { background: var(--panel); border: 1.5px solid var(--ink); border-radius: 999px; padding: 6px 12px; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 500; min-height: 36px }
 .seg input[type=range] { width: 90px }
-.mapstat { position: absolute; z-index: 500; left: 56px; top: 12px; background: var(--alarm); color: #fff; padding: 10px 14px; border-radius: 10px; font: 600 13px/1.3 "IBM Plex Sans", sans-serif; box-shadow: 0 6px 18px rgb(0 0 0 / .18) }
+.mapstat { position: absolute; z-index: 500; left: 56px; top: 12px; background: var(--alarm-fill); color: #fff; padding: 10px 14px; border-radius: 10px; font: 600 13px/1.3 "IBM Plex Sans", sans-serif; box-shadow: 0 6px 18px rgb(0 0 0 / .18) }
 .mapstat b { display: block; font: 600 26px/1.05 "IBM Plex Mono", monospace }
 .mapstat.blink-before { background: var(--cobalt) }
 .tooltoggle { display: none }
@@ -97,7 +99,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .btn.primary:hover { filter: brightness(1.1) }
 .btn.big-btn { min-height: 52px; padding: 0 28px; font-size: 16px; flex: 1 }
 .btn.ghost { background: transparent }
-.btn.danger { background: var(--alarm); border-color: var(--alarm); color: #fff }
+.btn.danger { background: var(--alarm-fill); border-color: var(--alarm-fill); color: #fff }
 .btn:disabled { opacity: .45; cursor: not-allowed }
 .actions { display: flex; gap: 8px; margin: 14px 0 0 }
 .actions.wrap { flex-wrap: wrap }
@@ -109,7 +111,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .suggest li small { color: var(--muted); font-size: 12px }
 .suggest li[aria-selected=true], .suggest li:hover { background: var(--soft) }
 .sharelist { margin: 0 0 8px; padding-left: 18px; max-height: 40vh; overflow: auto; font-size: 14px }
-.btn[aria-pressed=true] { background: var(--alarm); border-color: var(--alarm); color: #fff }
+.btn[aria-pressed=true] { background: var(--alarm-fill); border-color: var(--alarm-fill); color: #fff }
 .leaflet-container.drawing { cursor: crosshair; touch-action: none }
 .hot { grid-column: 1 / -1 }
 .hot h3 { font: 600 17px/1.2 "Schibsted Grotesk", sans-serif; margin: 0 0 8px }
@@ -123,7 +125,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .progress { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-top: 12px }
 .bar { flex: 1; height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden }
 .bar i { display: block; height: 100%; width: 0; background: var(--alarm); transition: width .3s }
-.error { color: var(--alarm); font-weight: 600 }
+.error { color: var(--alarm-ink); font-weight: 600 }
 
 /* scene strip */
 .strip { margin: 6px 0 10px; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--field) }
@@ -152,7 +154,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 @media (max-width: 1100px) { .dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } .dash > :nth-child(2) { grid-column: 1 / -1; order: -1 } }
 @media (max-width: 680px) { .dash { grid-template-columns: 1fr } }
 .readout { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 8px }
-.big { font: 600 clamp(34px, 5vw, 50px)/1.05 "IBM Plex Mono", monospace; color: var(--alarm); white-space: nowrap; letter-spacing: -0.03em }
+.big { font: 600 clamp(34px, 5vw, 50px)/1.05 "IBM Plex Mono", monospace; color: var(--alarm-ink); white-space: nowrap; letter-spacing: -0.03em }
 .readout b { font-family: "IBM Plex Mono", monospace }
 .readout .infra { margin-top: 6px; font-size: 13px; color: var(--muted) }
 .readout .infra b { color: var(--ink) }
@@ -160,7 +162,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .conf .lvl { display: inline-block; font-weight: 700; padding: 2px 10px; border-radius: 999px; margin-inline-start: 6px }
 .conf .lvl.high { background: light-dark(#dff5ea, #12392a); color: var(--ok) }
 .conf .lvl.medium { background: light-dark(#fff1d6, #3a2c10); color: light-dark(#8a5a00, #f2c35a) }
-.conf .lvl.low { background: light-dark(#ffe1d6, #45200f); color: var(--alarm) }
+.conf .lvl.low { background: light-dark(#ffe1d6, #45200f); color: var(--alarm-ink) }
 .conf ul { margin: 6px 0 0; padding-inline-start: 18px; color: var(--muted) }
 .bars { margin: 8px 0 0 }
 .barrow { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0 }
@@ -187,7 +189,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .kpi b { font: 600 clamp(26px, 3.2vw, 34px)/1.1 "IBM Plex Mono", monospace; letter-spacing: -0.03em }
 .kpi b i { font-style: normal; font-size: 0.5em; color: var(--muted) }
 .kpi small { font-size: 12px; color: var(--muted) }
-.kpi.kpi-hot { background: var(--alarm); border-color: var(--alarm); color: #fff }
+.kpi.kpi-hot { background: var(--alarm-fill); border-color: var(--alarm-fill); color: #fff }
 .kpi.kpi-hot span, .kpi.kpi-hot small { color: rgb(255 255 255 / .85) }
 .onboard h3 { font: 800 22px/1.2 "Schibsted Grotesk", sans-serif; margin: 0 0 12px }
 .steps3 { list-style: none; padding: 0; margin: 0 0 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px }
@@ -201,12 +203,12 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .site .thumb.ph { background: repeating-linear-gradient(45deg, var(--soft) 0 8px, transparent 8px 16px) }
 .site h3 { font: 600 17px/1.25 "Schibsted Grotesk", sans-serif; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: start; gap: 8px }
 .chip { flex: none; font: 600 12px/1 "IBM Plex Sans", sans-serif; padding: 5px 10px; border-radius: 999px; background: var(--soft); color: var(--muted) }
-.chip.st-alert { background: var(--alarm); color: #fff }
+.chip.st-alert { background: var(--alarm-fill); color: #fff }
 .chip.st-due { background: light-dark(#fff1d6, #3a2c10); color: light-dark(#8a5a00, #f2c35a) }
 .chip.st-ok { background: light-dark(#e6eaff, #1b2240); color: var(--cobalt) }
 .site .meta { font-size: 13px; color: var(--muted) }
 .site .status { font-size: 13px; font-weight: 600; margin-top: 6px }
-.site .status.bad { color: var(--alarm) }
+.site .status.bad { color: var(--alarm-ink) }
 .nums { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px }
 .nums div { display: flex; flex-direction: column }
 .nums b { font: 600 16px "IBM Plex Mono", monospace }
@@ -241,7 +243,7 @@ body[data-view=sites] .maptools, body[data-view=sites] .mapstat, body[data-view=
 .more .menu { position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); min-width: 170px; background: var(--panel); border: 1.5px solid var(--ink); border-radius: 12px; padding: 6px; box-shadow: 0 12px 28px rgb(0 0 0 / .16); display: grid }
 .more .menu button { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; font: 500 14px "IBM Plex Sans", sans-serif; color: var(--ink); cursor: pointer; min-height: 40px }
 .more .menu button:hover, .more .menu button:focus-visible { background: var(--soft) }
-.more .menu button.danger { color: var(--alarm) }
+.more .menu button.danger { color: var(--alarm-ink) }
 
 /* trends */
 #view-trends .grid2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); max-width: 900px }
