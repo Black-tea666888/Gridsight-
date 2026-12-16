@@ -1183,6 +1183,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
   function setSheet(stateName) {
     sheet.state = stateName;
+    document.body.classList.toggle('sheet-full', stateName === 'full');
     rootStyle.setProperty('--sheet', `${sheetHeights()[stateName]}px`);
     $('sheetGrab').setAttribute('aria-expanded', String(stateName === 'full'));
     setTimeout(() => map.invalidateSize(), 300);
@@ -1225,6 +1226,52 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     else document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  // ---------- guided tour ----------
+  const TOUR = [
+    { hash: '#sites', el: () => document.querySelector('.tabs a[data-view="sites"]') },
+    { hash: '#analyze', el: () => $('searchForm').closest('.card') },
+    { hash: '#analyze', el: () => ($('strip').hidden ? $('dBefore').closest('.card') : $('strip')) },
+    { hash: null, el: () => $('cmdBtn') },
+  ];
+  let tourIdx = 0;
+  function placeTour() {
+    const step = TOUR[tourIdx];
+    const el = step.el();
+    if (!el) return;
+    if (isPhone() && $('view-analyze').contains(el)) setSheet('full');
+    el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect(), pad = 6;
+      Object.assign($('tourSpot').style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+      const card = $('tourCard'), cw = card.offsetWidth, ch = card.offsetHeight;
+      const below = r.bottom + 14 + ch < innerHeight;
+      card.style.top = `${Math.max(12, below ? r.bottom + 14 : r.top - ch - 14)}px`;
+      card.style.left = `${Math.min(innerWidth - cw - 12, Math.max(12, r.left + r.width / 2 - cw / 2))}px`;
+    });
+    const [title, text] = t('tour')[tourIdx];
+    $('tourStep').textContent = `${tourIdx + 1} / ${TOUR.length}`;
+    $('tourTitle').textContent = title; $('tourText').textContent = text;
+    $('tourBack').hidden = tourIdx === 0;
+    $('tourNext').textContent = tourIdx === TOUR.length - 1 ? t('tourDone') : t('tourNext');
+  }
+  function showTourStep(i) {
+    tourIdx = i;
+    const h = TOUR[i].hash;
+    if (h && !location.hash.startsWith(h)) { location.hash = h; setTimeout(placeTour, 120); } else placeTour();
+  }
+  function startTour() { $('tour').hidden = false; showTourStep(0); $('tourNext').focus(); }
+  function endTour() { $('tour').hidden = true; store.setSetting('toured', true); if (isPhone() && !$('view-analyze').hidden) setSheet('half'); }
+  $('tourNext').addEventListener('click', () => (tourIdx < TOUR.length - 1 ? showTourStep(tourIdx + 1) : endTour()));
+  $('tourBack').addEventListener('click', () => showTourStep(Math.max(0, tourIdx - 1)));
+  $('tourSkip').addEventListener('click', endTour);
+  document.addEventListener('keydown', (e) => {
+    if ($('tour').hidden) return;
+    if (e.key === 'Escape') endTour();
+    else if (e.key === 'ArrowRight') $('tourNext').click();
+    else if (e.key === 'ArrowLeft' && tourIdx > 0) $('tourBack').click();
+  });
+  window.addEventListener('resize', () => { if (!$('tour').hidden) placeTour(); });
+
   // ---------- command palette ----------
   const cmd = { items: [], sel: 0 };
   function commands() {
@@ -1253,6 +1300,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       ...store.sites.map((s) => [`${t('cmdCheckSite')}: ${s.name}`, '', () => { location.hash = '#sites'; setTimeout(() => document.querySelector(`.site[data-id="${CSS.escape(s.id)}"] button[data-act="check"]`)?.click(), 0); }]),
       ...LANGS.filter(([c]) => c !== lang).map(([c, n]) => [`${t('cmdLang')}: ${n}`, '', () => { $('langSel').value = c; $('langSel').dispatchEvent(new Event('change')); }]),
       [t('shortcuts'), '?', () => toast(t('shortcuts'))],
+      [t('tourStart'), '', () => startTour()],
     ];
     return list.map(([label, hint, run]) => ({ label, hint, run }));
   }
@@ -1366,5 +1414,6 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   setTimeout(() => autoCheckDue().catch(() => {}), 1500);
+  if (!store.settings.toured && !location.hash.includes('share=') && !navigator.webdriver) setTimeout(startTour, 900);
   window.__gridsight = { state, store, pipeline };
 }

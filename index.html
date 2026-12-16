@@ -332,6 +332,20 @@
   <p class="cmdfoot"><span class="kbd">↑↓</span> <span class="kbd">↵</span> <span class="kbd">esc</span></p>
 </dialog>
 
+<div class="tour" id="tour" hidden>
+  <div class="tourspot" id="tourSpot"></div>
+  <div class="tourcard" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <small id="tourStep" class="mono"></small>
+    <h3 id="tourTitle"></h3>
+    <p id="tourText"></p>
+    <div class="actions">
+      <button class="btn ghost" id="tourSkip" type="button" data-i18n="tourSkip">Skip</button>
+      <button class="btn" id="tourBack" type="button" data-i18n="tourBack">Back</button>
+      <button class="btn primary" id="tourNext" type="button" data-i18n="tourNext">Next</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button class="toastbtn" id="toastAct" type="button" hidden></button></div>
 
 <footer class="foot"><span data-i18n="footer">Contains modified Copernicus Sentinel data.</span> · <a href="https://github.com/Black-tea666888" rel="noopener">GridSight</a></footer>

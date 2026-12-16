@@ -348,6 +348,21 @@ def main():
         assert page.input_value("#dBefore") == "2023-11-01"
         assert "120.07" in page.input_value("#bbox")
 
+        # guided tour from the command palette: 4 steps, keyboard navigation, remembered when done
+        page.select_option("#langSel", "en")
+        page.keyboard.press("Control+k")
+        page.keyboard.type("take the tour")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#tour:not([hidden])")
+        steps = []
+        for _ in range(4):
+            page.wait_for_timeout(250)
+            steps.append(page.text_content("#tourTitle"))
+            page.keyboard.press("ArrowRight")
+        print("tour:", steps)
+        assert len(set(steps)) == 4 and page.is_hidden("#tour")
+        assert page.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.toured") is True
+
         # fleet: example fleet, KPIs, map markers, check a site → thumbnail + numbers
         c3 = b.new_context(viewport={"width": 1300, "height": 1000}, locale="en-US")
         p3 = c3.new_page()
