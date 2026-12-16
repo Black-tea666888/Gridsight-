@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-16
+- Upgrade 26: whole-fleet report — a summary page (KPIs and a table of every site with status, latest change, infrastructure hectares and estimated MW) followed by one page per site, ready to print or save as PDF; site reports now include the latest change map even when opened later.
 - Upgrade 25: guided first-visit tour (Fleet, Inspect, scene timeline, command palette) with a spotlight, keyboard arrows and Esc, in all four languages; also in the command palette. On phones, map controls hide while the sheet is fully open.
 - Upgrade 24: accessibility audit with axe-core (WCAG 2 A/AA + best practice) on every view, light and dark, desktop and phone — now zero violations: white-on-orange text uses a darker orange (5.2:1), orange text uses an accessible shade per theme, and the page has a proper level-one heading inside the header landmark.
 - Upgrade 23: site dossier page (status, KPIs, change-history chart with threshold, latest change map, full check table, actions); recent-activity feed on the Fleet page; optional auto-check of due sites when GridSight opens, with a browser notification when any site raises an alert.

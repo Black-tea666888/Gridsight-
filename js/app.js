@@ -8,7 +8,7 @@ import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } f
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
-import { siteReportHtml, historySvg } from './core/report.js';
+import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed } from './core/fleet.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
@@ -843,6 +843,18 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const pts = store.sites.map((s) => { const c = bboxCenter(s.bbox); return [c.lat, c.lon]; });
     if (fit && pts.length) map.fitBounds(pts, { padding: [60, 60], maxZoom: 11 });
   }
+  function openHtml(html, name) {
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, '_blank');
+    if (!w) download(name, blob);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  $('fleetReport').addEventListener('click', () => {
+    if (!store.sites.length) { toast(t('shareEmpty')); return; }
+    const k = fleetKpis(store.sites);
+    openHtml(fleetReportHtml(fleetOrder(store.sites, k), k, t), `gridsight-fleet-${ymd(new Date())}.html`);
+  });
   $('starterFleet').addEventListener('click', () => {
     for (const idx of [0, 3, 5]) {
       const p = PRESETS[idx];
@@ -878,12 +890,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       location.hash = '#analyze';
     } else if (act === 'report') {
       const imgs = state.activeSiteId === id && state.result ? { before: $('cBefore').toDataURL(), after: $('cAfter').toDataURL(), change: $('cChange').toDataURL() } : null;
-      const html = siteReportHtml(site, t, imgs);
-      const blob = new Blob([html], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      const w = window.open(url, '_blank');
-      if (!w) download(`${safeFileName(site.name)}-report.html`, blob);
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const last = lastCheck(site);
+      openHtml(siteReportHtml(site, t, imgs || (last?.thumb ? { change: last.thumb } : null)), `${safeFileName(site.name)}-report.html`);
     } else if (act === 'ack') { store.acknowledge(id); renderSites(); if (document.body.dataset.view === 'site') renderDossier(); }
     else if (act === 'del') {
       const copy = JSON.parse(JSON.stringify(site));
@@ -1285,6 +1293,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       [t('run'), 'R', () => { location.hash = '#analyze'; $('runBtn').click(); }],
       [t('tryExample'), '', () => { location.hash = '#analyze'; $('tryBtn').click(); }],
       [t('checkAll'), '', () => { location.hash = '#sites'; $('checkAllBtn').click(); }],
+      [t('fleetReport'), '', () => $('fleetReport').click()],
       [t('starterFleet'), '', () => { location.hash = '#sites'; $('starterFleet').click(); }],
       [t('drawArea'), 'D', () => { location.hash = '#analyze'; $('drawBtn').click(); }],
       [t('drawPolygon'), 'P', () => { location.hash = '#analyze'; $('polyBtn').click(); }],

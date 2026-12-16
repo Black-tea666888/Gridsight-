@@ -394,6 +394,14 @@ def main():
         p3.screenshot(path="tests/out_dossier.png", full_page=True)
         p3.click(".back")
         p3.wait_for_selector("#view-sites:not([hidden])")
+        with c3.expect_page() as fr:
+            p3.click("#fleetReport")
+        fpage = fr.value
+        fpage.wait_for_load_state()
+        assert fpage.locator("section.site").count() == 3, fpage.locator("section.site").count()
+        print("fleet report:", fpage.title())
+        fpage.close()
+        p3.wait_for_selector("#view-sites:not([hidden])")
         p3.check("#autoCheck")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True
         p3.screenshot(path="tests/out_fleet.png", full_page=True)

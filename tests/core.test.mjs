@@ -567,3 +567,16 @@ test('activity feed lists newest checks across sites', async () => {
   assert.deepEqual(f.map((r) => [r.site.id, r.check.changedPct]), [['a', 2], ['b', 3]]);
   assert.equal(fl.activityFeed([a, b]).length, 3);
 });
+
+test('fleet report has a summary table and one section per site', async () => {
+  const { fleetReportHtml } = await import('../js/core/report.js');
+  const fl = await import('../js/core/fleet.js');
+  const a = normalizeSite({ id: 'a', name: 'Alpha <x>', type: 'solar', bbox: [120, 23, 120.02, 23.02], history: [{ before: '2024-01-01', after: '2025-01-01', changedPct: 9, infraHa: 30, newPvHa: 20, checkedAt: '2026-12-01T00:00:00Z', alert: true, thumb: 'data:image/jpeg;base64,AA' }], lastCheckedAt: '2026-12-01T00:00:00Z', alert: true });
+  const b = normalizeSite({ id: 'b', name: 'Bravo', type: 'wind', bbox: [120, 23, 120.02, 23.02] });
+  const html = fleetReportHtml([a, b], fl.fleetKpis([a, b]), makeT('en'), new Date('2026-12-16T00:00:00Z'));
+  assert.equal((html.match(/<section class="site">/g) || []).length, 2);
+  assert.ok(html.includes('Alpha &lt;x&gt;'));
+  assert.ok(html.includes('≈ 11'));
+  assert.ok(html.includes('<img src="data:image/jpeg;base64,AA"'));
+  assert.ok(!html.includes('<x>'));
+});
