@@ -215,7 +215,25 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .site .actions { margin: 10px 0 0; flex-wrap: wrap }
 .site .btn { min-height: 38px; font-size: 13px; padding: 0 12px }
 @media (max-width: 600px) { .site { grid-template-columns: 64px minmax(0, 1fr); gap: 10px } .site .thumb { width: 64px; height: 64px } }
-body[data-view=sites] .mapwrap { height: min(42vh, 440px); min-height: 280px }
+body[data-view=sites] .mapwrap, body[data-view=site] .mapwrap { height: min(42vh, 440px); min-height: 280px }
+body[data-view=site] .maptools, body[data-view=site] .mapstat, body[data-view=site] .tooltoggle { display: none !important }
+.back { display: inline-block; margin-bottom: 10px; font-weight: 600; text-decoration: none }
+.dossier { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: start }
+@media (max-width: 800px) { .dossier { grid-template-columns: 1fr } }
+.dossier h3, .feed h3 { font: 600 17px/1.2 "Schibsted Grotesk", sans-serif; margin: 0 0 10px }
+.dschart svg { display: block }
+#dsThumb img { width: 100%; border-radius: 10px; image-rendering: pixelated; border: 1.5px solid var(--line) }
+.feed { margin: 0 0 16px }
+ol.feed { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px }
+ol.feed a { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 10px; border-radius: 10px; text-decoration: none; color: var(--ink); min-height: 44px }
+ol.feed a:hover { background: var(--soft) }
+ol.feed time { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted) }
+ol.feed b { font: 600 13px "IBM Plex Mono", monospace; white-space: nowrap }
+ol.feed .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 8px; background: var(--cobalt) }
+ol.feed .dot.alert { background: var(--alarm) }
+.autocheck { display: flex; gap: 10px; align-items: center; margin: 0 0 14px; font-size: 14px; font-weight: 500 }
+.site h3 a { color: inherit; text-decoration: none }
+.site h3 a:hover { text-decoration: underline; text-underline-offset: 3px }
 body[data-view=sites] .maptools, body[data-view=sites] .mapstat, body[data-view=sites] .tooltoggle { display: none !important }
 .more { position: relative }
 .more > summary { list-style: none; cursor: pointer }

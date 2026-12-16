@@ -220,6 +220,8 @@
       </div>
       <div class="kpis" id="kpis"></div>
       <p class="muted" id="sitesMsg" role="status"></p>
+      <label class="autocheck" id="autoCheckRow" hidden><input type="checkbox" id="autoCheck"> <span data-i18n="autoCheck">Check due sites automatically when I open GridSight, and notify me of alerts</span></label>
+      <div class="card feed" id="feedCard" hidden><h3 data-i18n="feedTitle">Recent activity</h3><ol class="feed" id="feed"></ol></div>
       <div class="onboard card" id="sitesEmpty">
         <h3 data-i18n="onboardTitle">Build your fleet in three steps</h3>
         <ol class="steps3">
@@ -234,6 +236,27 @@
       </div>
       <div class="field" id="siteFilterField" hidden><label for="siteFilter" class="sr" data-i18n="filterSites">Filter sites</label><input id="siteFilter" type="search" data-i18n-ph="filterSites" placeholder="Filter sites"></div>
       <ul class="sites" id="sitesList"></ul>
+    </div>
+
+    <!-- SITE DOSSIER -->
+    <div class="view" id="view-site" hidden>
+      <a class="back" href="#sites" data-i18n="backFleet">← Fleet</a>
+      <div class="fleethead">
+        <div><h2 class="h-xl" id="dsName">—</h2><p class="muted" id="dsMeta"></p></div>
+        <div class="actions wrap" id="dsActions">
+          <button class="btn primary" type="button" data-dact="check" data-i18n="checkNow">Check now</button>
+          <button class="btn" type="button" data-dact="open" data-i18n="navAnalyze">Inspect</button>
+          <button class="btn" type="button" data-dact="report" data-i18n="report">Report</button>
+          <button class="btn" type="button" data-dact="edit" data-i18n="editSite">Edit</button>
+        </div>
+      </div>
+      <p class="muted" id="dsMsg" role="status"></p>
+      <div class="kpis" id="dsKpis"></div>
+      <div class="dossier">
+        <div class="card"><h3 data-i18n="dsHistory">Change history</h3><div id="dsChart" class="dschart"></div></div>
+        <div class="card"><h3 data-i18n="dsLatest">Latest change map</h3><div id="dsThumb"></div></div>
+      </div>
+      <div class="card"><div class="scroll"><table class="tbl" id="dsTable"></table></div></div>
     </div>
 
     <!-- TRENDS -->

@@ -50,3 +50,10 @@ export function fleetOrder(sites, kpis) {
     || ((lastCheck(b)?.changedPct ?? -1) - (lastCheck(a)?.changedPct ?? -1))
     || a.name.localeCompare(b.name));
 }
+
+/** Newest checks across all sites, for the activity feed. */
+export function activityFeed(sites, n = 8) {
+  const rows = [];
+  for (const s of sites) for (const h of s.history) if (h.checkedAt) rows.push({ site: s, check: h });
+  return rows.sort((a, b) => (a.check.checkedAt < b.check.checkedAt ? 1 : -1)).slice(0, n);
+}

@@ -366,6 +366,21 @@ def main():
         p3.goto(BASE + "/index.html#sites")
         p3.wait_for_selector(".site img.thumb")
         print("fleet kpis:", p3.text_content("#kpis").replace("\n", " ")[:160])
+        assert p3.locator("#feed li").count() >= 1, "activity feed"
+        p3.locator(".site h3 a", has_text="Qigu").click()
+        p3.wait_for_selector("#view-site:not([hidden])")
+        assert "Qigu" in p3.text_content("#dsName")
+        assert p3.locator("#dsKpis .kpi").count() == 5
+        assert p3.locator("#dsChart svg circle").count() >= 1
+        assert p3.locator("#dsTable tbody tr").count() >= 1
+        assert p3.get_attribute('.tabs a[data-view="sites"]', "aria-current") == "page"
+        p3.click('#dsActions button[data-dact="check"]')
+        p3.wait_for_function("document.querySelectorAll('#dsTable tbody tr').length >= 2", timeout=30000)
+        p3.screenshot(path="tests/out_dossier.png", full_page=True)
+        p3.click(".back")
+        p3.wait_for_selector("#view-sites:not([hidden])")
+        p3.check("#autoCheck")
+        assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True
         p3.screenshot(path="tests/out_fleet.png", full_page=True)
         c3.close()
 

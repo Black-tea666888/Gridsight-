@@ -8,8 +8,8 @@ import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } f
 import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
-import { siteReportHtml } from './core/report.js';
-import { fleetKpis, fleetOrder, capacityMw, lastCheck } from './core/fleet.js';
+import { siteReportHtml, historySvg } from './core/report.js';
+import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed } from './core/fleet.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
 
@@ -78,7 +78,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
 
   map.on('click', (e) => !drawing && !polyMode && setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
 
-  const onFleet = () => document.body.dataset.view === 'sites';
+  const onFleet = () => ['sites', 'site'].includes(document.body.dataset.view);
   function setBbox(b, fit = true, keepPolygon = false) {
     if (!validBbox(b)) { toast(t('errors.area')); return false; }
     state.bbox = b;
@@ -722,6 +722,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (editing) {
       store.updateSite(editing, { name: $('fName').value.trim() || 'Site', type: $('fType').value, threshold: Number($('fThr').value), baselineDate: $('fBase').value || null, notes: $('fNotes').value });
       renderSites();
+      if (document.body.dataset.view === 'site') renderDossier();
       return;
     }
     if (!state.result) return;
@@ -795,7 +796,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       return `<li class="site st-${st}" data-id="${esc(s.id)}">
         ${thumb}
         <div class="sbody">
-          <h3><span>${esc(s.name)}</span><span class="chip st-${st}">${esc(t(stLabel[st]))}</span></h3>
+          <h3><a href="#site?id=${encodeURIComponent(s.id)}"><span>${esc(s.name)}</span></a><span class="chip st-${st}">${esc(t(stLabel[st]))}</span></h3>
           <div class="meta">${esc(t('types.' + s.type))} · ${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${esc(t('baseline'))} ${esc(s.baselineDate || '—')} · ${esc(t('lastCheck'))} ${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : t('never'))}</div>
           ${s.alert && last ? `<div class="status bad">${esc(t('alertOn'))}: ${fmt(last.changedPct, 1)}% ≥ ${fmt(s.threshold, 1)}%</div>` : ''}
           ${nums}${sparkline(s.history)}
@@ -815,6 +816,14 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }).join('');
     $('alertBadge').hidden = k.alerts === 0;
     $('alertBadge').textContent = String(k.alerts);
+    $('autoCheckRow').hidden = all.length === 0;
+    $('autoCheck').checked = !!store.settings.autoCheck;
+    const feed = activityFeed(all, 8);
+    $('feedCard').hidden = feed.length === 0;
+    $('feed').innerHTML = feed.map(({ site: s2, check: c }) => `<li><a href="#site?id=${encodeURIComponent(s2.id)}">
+      <time>${esc(String(c.checkedAt).slice(0, 10))}</time>
+      <span><i class="dot${c.alert ? ' alert' : ''}"></i>${esc(s2.name)}</span>
+      <b>${esc(fmt(c.infraHa ?? c.changedHa, 1))} ha · ${esc(fmt(c.changedPct, 1))}%</b></a></li>`).join('');
     // fleet map: one marker per site, coloured by status
     fleetLayer.clearLayers();
     for (const s of all) {
@@ -849,10 +858,12 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
     const id = btn.closest('.site').dataset.id;
+    btn.closest('details')?.removeAttribute('open');
+    await siteAction(btn.dataset.act, id, btn);
+  });
+  async function siteAction(act, id, btn) {
     const site = store.getSite(id);
     if (!site) return;
-    const act = btn.dataset.act;
-    btn.closest('details')?.removeAttribute('open');
     if (act === 'locate') {
       const c = bboxCenter(site.bbox);
       map.flyTo([c.lat, c.lon], 13, { duration: 0.8 });
@@ -873,11 +884,12 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       const w = window.open(url, '_blank');
       if (!w) download(`${safeFileName(site.name)}-report.html`, blob);
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } else if (act === 'ack') { store.acknowledge(id); renderSites(); }
+    } else if (act === 'ack') { store.acknowledge(id); renderSites(); if (document.body.dataset.view === 'site') renderDossier(); }
     else if (act === 'del') {
       const copy = JSON.parse(JSON.stringify(site));
       const index = store.sites.indexOf(site);
       store.removeSite(id); renderSites();
+      if (document.body.dataset.view === 'site') location.hash = '#sites';
       toast(t('deleted', { name: site.name }), { label: t('undo'), run: () => {
         store.addSite(copy);
         const list = store.state.sites, j = list.findIndex((x) => x.id === copy.id);
@@ -891,14 +903,17 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       $('fBase').value = site.baselineDate || ''; $('fNotes').value = site.notes || '';
       $('siteDlg').showModal();
     } else if (act === 'check') {
-      btn.disabled = true; btn.textContent = t('running');
+      if (btn) { btn.disabled = true; btn.textContent = t('running'); }
       await checkSite(site);
       renderSites();
+      if (document.body.dataset.view === 'site') renderDossier();
+      if (btn) { btn.disabled = false; btn.textContent = t('checkNow'); }
     }
-  });
+  }
 
   async function checkSite(site) {
     $('sitesMsg').textContent = `${site.name} · ${t('running')}`;
+    $('dsMsg').textContent = $('sitesMsg').textContent;
     try {
       const today = ymd(new Date());
       const baseline = site.baselineDate || site.history[0]?.before;
@@ -906,7 +921,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       state.result = r; state.activeSiteId = site.id;
       renderResult();
       store.addCheck(site.id, checkRecord(r, site));
-      $('sitesMsg').textContent = '';
+      $('sitesMsg').textContent = ''; $('dsMsg').textContent = '';
       return true;
     } catch (e) {
       $('sitesMsg').textContent = `${site.name}: ${friendlyError(e)}`;
@@ -1074,13 +1089,75 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
 
   // ---------- views, language ----------
+  // ---------- site dossier ----------
+  const dossierLayer = L.layerGroup();
+  function dossierId() { return new URLSearchParams(location.hash.split('?')[1] || '').get('id'); }
+  function renderDossier() {
+    const site = store.getSite(dossierId());
+    if (!site) { location.hash = '#sites'; return; }
+    const k = fleetKpis(store.sites);
+    const st = k.statuses[site.id];
+    const last = lastCheck(site);
+    const size = bboxSizeKm(site.bbox);
+    const stLabel = { alert: 'stAlert', due: 'stDue', new: 'stNew', ok: 'stOk' };
+    $('dsName').innerHTML = `${esc(site.name)} <span class="chip st-${st}">${esc(t(stLabel[st]))}</span>`;
+    $('dsMeta').textContent = `${t('types.' + site.type)} · ${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${t('baseline')} ${site.baselineDate || '—'}${site.notes ? ' · ' + site.notes : ''}`;
+    $('dsKpis').innerHTML = [
+      kpiTile(t('changed'), last ? `${esc(fmt(last.changedPct, 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
+      kpiTile(t('kpiInfra'), last ? `${esc(fmt(last.infraHa ?? last.changedHa, 1))}<i> ha</i>` : '—'),
+      kpiTile(t('kpiMw'), last?.newPvHa ? `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>` : '—'),
+      kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`),
+      kpiTile(t('lastCheck'), esc(site.lastCheckedAt ? site.lastCheckedAt.slice(0, 10) : t('never'))),
+    ].join('');
+    $('dsChart').innerHTML = site.history.length ? historySvg(site.history, site.threshold, 720, 220) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
+    $('dsThumb').innerHTML = last?.thumb ? `<img src="${esc(last.thumb)}" alt="">` : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
+    const rows = [...site.history].reverse();
+    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('changed'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th></th></tr></thead><tbody>` +
+      rows.map((h) => `<tr><td>${esc(String(h.checkedAt || '').slice(0, 10))}</td><td>${esc(h.before || '')}</td><td>${esc(h.after || '')}</td><td>${esc(fmt(h.changedPct, 2))}%</td><td>${esc(fmt(h.infraHa ?? h.changedHa, 1))} ha</td><td>${esc(fmt(h.validPct, 0))}%</td><td>${h.alert ? '●' : ''}</td></tr>`).join('') + '</tbody>' : '';
+    dossierLayer.clearLayers();
+    const shape = site.polygon ? L.polygon(site.polygon.map(([lon, lat]) => [lat, lon])) : L.rectangle([[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]]);
+    shape.setStyle({ color: st === 'alert' ? '#ff5a1f' : '#1f3cff', weight: 3, fillOpacity: 0.08 }).addTo(dossierLayer);
+    if (!map.hasLayer(dossierLayer)) dossierLayer.addTo(map);
+    map.fitBounds(shape.getBounds(), { padding: [40, 40], maxZoom: 15 });
+  }
+  $('dsActions').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-dact]');
+    if (b) siteAction(b.dataset.dact, dossierId(), b);
+  });
+
+  // ---------- auto-check on open ----------
+  $('autoCheck').addEventListener('change', async () => {
+    const on = $('autoCheck').checked;
+    store.setSetting('autoCheck', on);
+    if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* optional */ } }
+  });
+  async function autoCheckDue() {
+    if (!store.settings.autoCheck || navigator.onLine === false) return;
+    const due = dueSites(store.sites);
+    if (!due.length) return;
+    toast(t('autoChecking', { n: due.length }));
+    let alerts = 0;
+    for (const s of due) { await checkSite(s); if (store.getSite(s.id)?.alert) alerts++; }
+    renderSites();
+    toast(t('autoDone', { n: due.length, a: alerts }));
+    if (alerts && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(t('notifyTitle'), { body: t('autoDone', { n: due.length, a: alerts }), icon: 'icons/icon-192.png' }); } catch { /* some browsers only allow notifications from a service worker */ }
+    }
+  }
+
   function route() {
     const view = (location.hash.slice(1).split('?')[0] || (store.sites.length ? 'sites' : 'analyze'));
-    const v = ['analyze', 'sites', 'trends'].includes(view) ? view : 'analyze';
-    for (const id of ['analyze', 'sites', 'trends']) $('view-' + id).hidden = id !== v;
-    document.querySelectorAll('.tabs a[data-view]').forEach((a) => { if (a.dataset.view === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    const v = ['analyze', 'sites', 'trends', 'site'].includes(view) ? view : 'analyze';
+    for (const id of ['analyze', 'sites', 'trends', 'site']) $('view-' + id).hidden = id !== v;
+    const tab = v === 'site' ? 'sites' : v;
+    document.querySelectorAll('.tabs a[data-view]').forEach((a) => { if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     document.body.dataset.view = v;
-    if (v === 'sites') {
+    if (v !== 'site') map.removeLayer(dossierLayer);
+    if (v === 'site') {
+      for (const k of Object.keys(overlays)) overlays[k] && map.removeLayer(overlays[k]);
+      [aoi, aoiPoly, fleetLayer].forEach((l) => map.removeLayer(l));
+      renderDossier();
+    } else if (v === 'sites') {
       for (const k of Object.keys(overlays)) overlays[k] && map.removeLayer(overlays[k]);
       [aoi, aoiPoly].forEach((l) => map.removeLayer(l));
       renderSites(); showFleetMap(!route.fitted); route.fitted = true;
@@ -1288,5 +1365,6 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  setTimeout(() => autoCheckDue().catch(() => {}), 1500);
   window.__gridsight = { state, store, pipeline };
 }

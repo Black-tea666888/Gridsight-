@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-16
+- Upgrade 23: site dossier page (status, KPIs, change-history chart with threshold, latest change map, full check table, actions); recent-activity feed on the Fleet page; optional auto-check of due sites when GridSight opens, with a browser notification when any site raises an alert.
+
 ## 2026-12-14
 - Upgrade 22: on phones, Inspect is now a full-screen map with a draggable bottom sheet (peek / half / full; tap the handle or use arrow keys), which drops to peek when you jump to a hotspot and rises to show results. Fixed a timeline error when switching data source.
 - Upgrade 21: command palette (⌘K / Ctrl+K, or the search button) — fuzzy-search every action, example, monitored site, layer, data source and language, and run it with Enter; B toggles blink compare.

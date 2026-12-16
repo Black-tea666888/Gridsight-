@@ -12,6 +12,8 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Change analysis**: pick an area (click the map, search a place, enter a bounding box, or choose an example site) and two dates. GridSight finds the clearest scenes, masks cloud and shadow, and classifies each pixel as new built/panel surface, vegetation loss, vegetation gain, water change or other change.
 - **Results**: changed area in hectares and percent, per-class breakdown, NDVI/NDBI before and after, before/after/change thumbnails, and map overlays with an opacity slider.
 - **Monitored sites**: save an area with a type, baseline date and alert threshold. "Check now" compares the baseline with the newest clear scene; sites over the threshold are flagged and counted in the header badge. History sparkline per site.
+- **Site dossier**: one page per site with status, KPIs, history chart, latest change map and every check.
+- **Auto-check on open**: optionally re-checks due sites when you open GridSight and notifies you of alerts.
 - **Site reports**: one-page printable report per site (history chart, table, latest images) — print or save as PDF.
 - **Command palette**: ⌘K / Ctrl+K searches every action, site, example and setting.
 - **Keyboard shortcuts**: R run, / search, D draw box, P polygon, 1–3 switch tabs, ? help.

@@ -558,3 +558,12 @@ test('fuzzy matcher ranks direct and word-start matches', async () => {
   assert.deepEqual(fz.fuzzy('', 'anything'), { score: 0, hits: [] });
   assert.equal(fz.highlight('a<b', [1], (c) => c.replace('<', '&lt;')), 'a<mark>&lt;</mark>b');
 });
+
+test('activity feed lists newest checks across sites', async () => {
+  const fl = await import('../js/core/fleet.js');
+  const a = normalizeSite({ id: 'a', name: 'A', bbox: [120, 23, 120.02, 23.02], history: [{ checkedAt: '2026-12-01T00:00:00Z', changedPct: 1 }, { checkedAt: '2026-12-10T00:00:00Z', changedPct: 2 }] });
+  const b = normalizeSite({ id: 'b', name: 'B', bbox: [120, 23, 120.02, 23.02], history: [{ checkedAt: '2026-12-05T00:00:00Z', changedPct: 3 }, { changedPct: 9 }] });
+  const f = fl.activityFeed([a, b], 2);
+  assert.deepEqual(f.map((r) => [r.site.id, r.check.changedPct]), [['a', 2], ['b', 3]]);
+  assert.equal(fl.activityFeed([a, b]).length, 3);
+});
