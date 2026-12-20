@@ -74,7 +74,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   });
   map.on('baselayerchange', (e) => { if (e.layer === osm && darkMq?.matches) { map.removeLayer(osm); osmDark.addTo(map); } });
   const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff5a1f', weight: 3, fill: false, dashArray: '6 4' });
-  const overlays = { change: null, before: null, after: null, pv: null };
+  const overlays = { change: null, before: null, after: null, pv: null, targets: null };
   const aoiPoly = L.polygon([], { color: '#ff5a1f', weight: 3, fillOpacity: 0.06 });
 
   map.on('click', (e) => !drawing && !polyMode && setBbox(bboxFromCenter(e.latlng.lat, e.latlng.lng, Number($('side').value)), false));
@@ -515,6 +515,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         [t('scene') + ' · ' + t('after'), `${r.after.date} · ${t('orbit')} ${r.after.orbit}`],
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
         [t('vvDb'), `${fmt(s.vvBeforeDb, 1)} → ${fmt(s.vvAfterDb, 1)} dB`],
+        ...(Math.max(s.targetsBefore || 0, s.targetsAfter || 0) >= 2 ? [[t('turbines'), turbineText(s)]] : []),
       ] : [
         [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')} · ${fmt(r.before.clearPct, 0)}% ${t('clearScenes')}`],
         [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
@@ -544,6 +545,12 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     renderOverlays();
   }
 
+  function turbineText(s) {
+    const parts = [`${fmt(s.targetsBefore, 0)} → ${fmt(s.targetsAfter, 0)}`];
+    if (s.targetsNew) parts.push(`+${fmt(s.targetsNew, 0)} ${t('turbinesNew')}`);
+    if (s.targetsGone) parts.push(`−${fmt(s.targetsGone, 0)} ${t('turbinesGone')}`);
+    return parts.join(' · ');
+  }
   function renderMapStat() {
     const r = state.result;
     if (!r) return;
@@ -587,6 +594,16 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     overlays.after = L.imageOverlay(drawRgba(tmp, imgOf(r, r.afterBands), r.width, r.height).toDataURL(), bounds, { opacity: op });
     overlays.change = L.imageOverlay(drawRgba(tmp, classOverlay(r.classes), r.width, r.height).toDataURL(), bounds, { opacity: op, className: 'pix' });
     overlays.pv = r.pv ? L.imageOverlay(drawRgba(tmp, pvOverlay(r.pv), r.width, r.height).toDataURL(), bounds, { opacity: op }) : null;
+    // Radar point targets (likely wind turbines): orange = new, white = already there, hollow grey = gone.
+    const pts = r.targets || [];
+    if (pts.length && Math.max(r.stats.targetsBefore || 0, r.stats.targetsAfter || 0) >= 2) {
+      const toLL = linearLonLat(r.bbox);
+      overlays.targets = L.layerGroup(pts.map((p) => {
+        const [lon, lat] = toLL(p.x + 0.5, p.y + 0.5, r.width, r.height);
+        const style = p.gone ? { color: '#6b6b6b', fill: false, weight: 2 } : p.isNew ? { color: '#7a2e00', fillColor: '#ff7a1a', fillOpacity: 1, weight: 2 } : { color: '#1f3cff', fillColor: '#ffffff', fillOpacity: 1, weight: 2 };
+        return L.circleMarker([lat, lon], { radius: 5, interactive: false, ...style });
+      }));
+    } else overlays.targets = null;
     applyLayerToggles();
     if (r.polygon) setPolygon(r.polygon, true); else setBbox(r.bbox, true);
   }
@@ -609,7 +626,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     blinkTimer = setInterval(blinkTick, Number($('blinkSpeed').value));
   }
   function applyLayerToggles() {
-    for (const k of ['before', 'after', 'change', 'pv']) overlays[k] && map.removeLayer(overlays[k]);
+    for (const k of ['before', 'after', 'change', 'pv', 'targets']) overlays[k] && map.removeLayer(overlays[k]);
     stopBlink();
     $('mapStat').classList.remove('blink-before');
     if (onFleet()) return;
@@ -620,6 +637,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (blink && overlays.after) startBlink();
     else if (state.result) renderMapStat();
     if ($('layerChange').checked && overlays.change) overlays.change.addTo(map);
+    if ($('layerChange').checked && overlays.targets) overlays.targets.addTo(map);
     if ($('layerPv').checked && overlays.pv) overlays.pv.addTo(map);
   }
   ['layerChange', 'layerPv', 'layerNone', 'layerBefore', 'layerAfter', 'layerBlink'].forEach((id) => $(id).addEventListener('change', applyLayerToggles));
@@ -752,6 +770,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
       changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
       built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold),
+      ...(r.mode === 'radar' && r.stats.targetsAfter != null ? { turbines: r.stats.targetsAfter, turbinesNew: r.stats.targetsNew } : {}),
     };
   }
 

@@ -343,10 +343,84 @@ export function compareRadar(before, after, width, height, pixelAreaM2, threshol
   };
 }
 
+/** Defaults for bright point targets (wind turbines and other lone tall metal structures). */
+export const TARGET_DEFAULTS = { minDb: 0, contrastDb: 8, bgRadius: 7, peakRadius: 3, clutterRadius: 4, clutterDb: -3, maxClutter: 8, minSepM: 120, matchM: 40 };
+
+/**
+ * Bright isolated point targets in one radar scene (linear VV backscatter).
+ * A target is a local peak at least `minDb` that stands `contrastDb` above the mean of its
+ * surroundings, with few other bright pixels nearby (rejects towns, industry and steep slopes),
+ * and at least `minSepM` from a brighter target (one per turbine).
+ * Returns [{ x, y, db }] in grid pixels.
+ */
+export function detectBrightTargets(vv, width, height, pixelM = 10, opts = {}, aoiMask = null) {
+  const o = { ...TARGET_DEFAULTS, ...opts };
+  const n = width * height;
+  const db = new Float32Array(n);
+  const sum = new Float32Array((width + 1) * (height + 1)), cnt = new Uint32Array((width + 1) * (height + 1));
+  const bright = new Uint32Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let rs = 0, rc = 0, rb = 0;
+    for (let x = 0; x < width; x++) {
+      const v = vv[y * width + x];
+      const ok = v > 0;
+      db[y * width + x] = ok ? toDb(v) : -Infinity;
+      if (ok) { rs += v; rc++; if (db[y * width + x] >= o.clutterDb) rb++; }
+      const k = (y + 1) * (width + 1) + x + 1;
+      sum[k] = sum[k - width - 1] + rs; cnt[k] = cnt[k - width - 1] + rc; bright[k] = bright[k - width - 1] + rb;
+    }
+  }
+  const box = (arr, x, y, r) => {
+    const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(width, x + r + 1), y1 = Math.min(height, y + r + 1);
+    const w1 = width + 1;
+    return arr[y1 * w1 + x1] - arr[y0 * w1 + x1] - arr[y1 * w1 + x0] + arr[y0 * w1 + x0];
+  };
+  const cands = [];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x, d = db[i];
+    if (!(d >= o.minDb) || (aoiMask && !aoiMask[i])) continue;
+    let peak = true;
+    for (let dy = -o.peakRadius; dy <= o.peakRadius && peak; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -o.peakRadius; dx <= o.peakRadius; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= width || (!dx && !dy)) continue;
+        const e = db[yy * width + xx];
+        if (e > d || (e === d && yy * width + xx < i)) { peak = false; break; }
+      }
+    }
+    if (!peak) continue;
+    const c = box(cnt, x, y, o.bgRadius) - 1;
+    if (c < 8) continue;
+    const bg = (box(sum, x, y, o.bgRadius) - vv[i]) / c;
+    if (!(bg > 0) || d - toDb(bg) < o.contrastDb) continue;
+    if (box(bright, x, y, o.clutterRadius) > o.maxClutter) continue;
+    cands.push({ x, y, db: Math.round(d * 10) / 10 });
+  }
+  cands.sort((a, b) => b.db - a.db);
+  const sep = (o.minSepM / pixelM) ** 2, out = [];
+  for (const c of cands) if (!out.some((p) => (p.x - c.x) ** 2 + (p.y - c.y) ** 2 < sep)) out.push(c);
+  return out;
+}
+
+/** Pair targets between dates; marks after-targets with no before-target within maxPx as new. */
+export function matchTargets(before, after, maxPx) {
+  const near = (p, list) => list.some((q) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 <= maxPx * maxPx);
+  const afterOut = after.map((p) => ({ ...p, isNew: !near(p, before) }));
+  const gone = before.filter((p) => !near(p, after)).map((p) => ({ ...p, gone: true }));
+  return { before: before.length, after: after.length, added: afterOut.filter((p) => p.isNew).length, gone: gone.length, points: [...afterOut, ...gone] };
+}
+
 /** Radar comparison job with hotspots (for the worker or inline use). */
 export function analyzeRadarPair(before, after, pixelAreaM2, thresholdDb, width, height, opts = {}) {
   const { classes, stats } = compareRadar(before, after, width, height, pixelAreaM2, thresholdDb, opts);
-  return { classes, stats, rawHotspots: hotspots(classes, width, height, 4, 12) };
+  const pixelM = Math.sqrt(pixelAreaM2) || 10;
+  const tb = detectBrightTargets(before.vv, width, height, pixelM, opts.targets, opts.aoiMask);
+  const ta = detectBrightTargets(after.vv, width, height, pixelM, opts.targets, opts.aoiMask);
+  const targets = matchTargets(tb, ta, Math.max(1, TARGET_DEFAULTS.matchM / pixelM));
+  Object.assign(stats, { targetsBefore: targets.before, targetsAfter: targets.after, targetsNew: targets.added, targetsGone: targets.gone });
+  return { classes, stats, rawHotspots: hotspots(classes, width, height, 4, 12), targets: targets.points };
 }
 
 /** Greyscale RGBA of VV backscatter in dB (−25 … 0 dB). */

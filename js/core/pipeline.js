@@ -134,14 +134,14 @@ export class Pipeline {
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
     const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
-    const { classes, stats, rawHotspots } = await this.radarFn(ra, rb, pixelArea, thresholdDb, grid.width, grid.height, aoiMask ? { aoiMask } : {});
+    const { classes, stats, rawHotspots, targets = [] } = await this.radarFn(ra, rb, pixelArea, thresholdDb, grid.width, grid.height, aoiMask ? { aoiMask } : {});
     check();
     onProgress('done', 1);
     const info = (it) => ({ id: it.id, date: String(it.properties.datetime).slice(0, 10), cloud: null, epsg: itemEpsg(it), orbit: `${it.properties['sat:orbit_state'] || ''} ${it.properties['sat:relative_orbit'] ?? ''}`.trim() });
     return {
       mode: 'radar', bbox, provider: provider.name, providerId: provider.id, grid,
       width: grid.width, height: grid.height, before: info(before), after: info(after),
-      beforeBands: ra, afterBands: rb, classes, pv: null, stats, rawHotspots, thresholdDb,
+      beforeBands: ra, afterBands: rb, classes, pv: null, stats, rawHotspots, targets, thresholdDb,
       polygon: aoiMask ? polygon : null, alternatives: { before: a.items.length, after: b.items.length },
     };
   }

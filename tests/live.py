@@ -6,7 +6,7 @@ import json, os, sys
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
-CASES = [("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3), ("radar", "Topaz control radar", 3)]
+CASES = [("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3), ("radar", "Topaz control radar", 3), ("radar", "Alta wind radar (turbine count)", 4)]
 
 
 def run_case(page, source, label, preset):
@@ -33,6 +33,8 @@ def run_case(page, source, label, preset):
     r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
     s = r["stats"]
     print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | infra {round(s.get('infraHa') or 0)} ha | solar {round(s.get('pvHa') or 0)} ha (new {round(s.get('newPvHa') or 0)}) | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
+    if "targetsAfter" in s:
+        print(f"::notice title={label} point targets::before {s.get('targetsBefore')} after {s.get('targetsAfter')} new {s.get('targetsNew')} gone {s.get('targetsGone')}")
     print(json.dumps(r, default=str)[:1500])
     return s["validPct"] > 10
 

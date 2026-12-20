@@ -727,3 +727,31 @@ test('fleet CSV and GeoJSON exports carry the latest check and import back uncha
   assert.equal(gback.sites.length, 2);
   assert.equal(gback.sites[1].polygon.length, 3); assert.equal(gback.sites[1].mode, 'radar'); assert.equal(gback.sites[0].threshold, 8);
 });
+
+test('radar point targets: isolated bright peaks count once, towns are ignored, new ones are matched', () => {
+  const W = 200, H = 120;
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const scene = (turbines) => {
+    const vv = new Float32Array(W * H);
+    for (let i = 0; i < vv.length; i++) vv[i] = 0.03 + 0.04 * rnd(); // about −13 dB with speckle
+    for (const [x, y] of turbines) { vv[y * W + x] = 6; vv[y * W + x + 1] = 3; } // a turbine smears over two pixels
+    for (let y = 90; y < 100; y++) for (let x = 150; x < 165; x++) if ((x + y) % 2) vv[y * W + x] = 2 + rnd(); // a town: many bright pixels
+    vv[5 * W + 5] = 0; // nodata
+    return vv;
+  };
+  const old = [[20, 20], [50, 20], [80, 20], [110, 20], [140, 20]];
+  const b = an.detectBrightTargets(scene(old), W, H, 10);
+  assert.equal(b.length, 5, JSON.stringify(b));
+  assert.deepEqual(b.map((p) => p.x).sort((x, y) => x - y), [20, 50, 80, 110, 140]);
+  const a = an.detectBrightTargets(scene([...old, [30, 60], [70, 61]]), W, H, 10);
+  assert.equal(a.length, 7);
+  const m = an.matchTargets(b, a, 4);
+  assert.equal(m.added, 2); assert.equal(m.gone, 0);
+  assert.deepEqual(m.points.filter((p) => p.isNew).map((p) => [p.x, p.y]).sort(), [[30, 60], [70, 61]]);
+  const mask = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < 60; x++) mask[y * W + x] = 1;
+  assert.equal(an.detectBrightTargets(scene(old), W, H, 10, {}, mask).length, 2);
+  const r = an.analyzeRadarPair({ vv: scene(old), vh: scene(old) }, { vv: scene([...old.slice(1), [30, 60]]), vh: scene(old) }, 100, 3, W, H);
+  assert.equal(r.stats.targetsBefore, 5); assert.equal(r.stats.targetsAfter, 5);
+  assert.equal(r.stats.targetsNew, 1); assert.equal(r.stats.targetsGone, 1);
+  assert.equal(r.targets.length, 6);
+});
