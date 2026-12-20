@@ -35,6 +35,13 @@ def run_case(page, source, label, preset):
     print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | infra {round(s.get('infraHa') or 0)} ha | solar {round(s.get('pvHa') or 0)} ha (new {round(s.get('newPvHa') or 0)}) | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
     if "targetsAfter" in s:
         print(f"::notice title={label} point targets::before {s.get('targetsBefore')} after {s.get('targetsAfter')} new {s.get('targetsNew')} gone {s.get('targetsGone')}")
+        sweep = page.evaluate("""async () => { const an = await import('./js/core/analysis.js'); const r = window.__gridsight.state.result; const px = Math.sqrt(r.stats.validHa * 1e4 / Math.max(1, r.stats.pixels * r.stats.validPct / 100));
+            const out = []; for (const minDb of [0, 5, 10]) for (const contrastDb of [8, 12, 16]) { const o = { minDb, contrastDb };
+              const b = an.detectBrightTargets(r.beforeBands.vv, r.width, r.height, px, o), a = an.detectBrightTargets(r.afterBands.vv, r.width, r.height, px, o);
+              const m4 = an.matchTargets(b, a, 4), m8 = an.matchTargets(b, a, 8);
+              out.push(`min ${minDb} con ${contrastDb}: ${b.length}->${a.length} kept4 ${a.length - m4.added} kept8 ${a.length - m8.added}`); }
+            return `px ${px.toFixed(1)} m | ` + out.join(' | '); }""")
+        print(f"::notice title={label} target sweep::{sweep}")
     print(json.dumps(r, default=str)[:1500])
     return s["validPct"] > 10
 
