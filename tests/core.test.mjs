@@ -671,3 +671,28 @@ test('store trims old history when browser storage is full, and reports it', () 
   st2.state.sites.push(normalizeSite({ name: 'X', bbox: [120, 23, 120.02, 23.02] }));
   assert.equal(st2.save(), false); assert.deepEqual(iss2, ['failed']);
 });
+
+test('checkQueue orders due sites (never checked, then oldest) and limits them', async () => {
+  const fl = await import('../js/core/fleet.js');
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const mk = (id, last) => normalizeSite({ id, name: id, bbox: [120, 23, 120.02, 23.02], lastCheckedAt: last });
+  const sites = [mk('recent', '2026-12-19T00:00:00Z'), mk('old', '2026-11-01T00:00:00Z'), mk('never', null), mk('older', '2026-10-01T00:00:00Z')];
+  assert.deepEqual(fl.checkQueue(sites, { now }).map((s) => s.id), ['never', 'older', 'old']);
+  assert.deepEqual(fl.checkQueue(sites, { now, limit: 2 }).map((s) => s.id), ['never', 'older']);
+});
+
+test('runChecks counts results, stops on repeated failures and on abort', async () => {
+  const { runChecks } = await import('../js/core/fleet.js');
+  const list = ['a', 'b', 'c', 'd', 'e'];
+  const ok = await runChecks(list, async (s) => ({ ok: s !== 'b', alert: s === 'c' }));
+  assert.deepEqual(ok, { total: 5, done: 4, failed: 1, alerts: 1, left: 0, stopped: null });
+  const seen = [];
+  const down = await runChecks(list, async (s) => { seen.push(s); if (s === 'a') return { ok: true }; throw new Error('offline'); }, { maxFails: 3 });
+  assert.equal(down.stopped, 'failures'); assert.deepEqual(seen, ['a', 'b', 'c', 'd']); assert.equal(down.left, 1);
+  const ac = new AbortController(); const prog = [];
+  const stopped = await runChecks(list, async (s) => { if (s === 'b') ac.abort(); return { ok: true }; }, { signal: ac.signal, onProgress: (i, n) => prog.push(`${i + 1}/${n}`) });
+  assert.equal(stopped.stopped, 'user'); assert.equal(stopped.done, 1); assert.equal(stopped.left, 4);
+  assert.deepEqual(prog, ['1/5', '2/5']);
+  const lastFails = await runChecks(['x', 'y', 'z'], async () => ({ ok: false }), { maxFails: 3 });
+  assert.equal(lastFails.stopped, null); assert.equal(lastFails.failed, 3);
+});

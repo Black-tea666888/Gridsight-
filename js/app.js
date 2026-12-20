@@ -6,11 +6,11 @@ import { Pipeline, CancelledError } from './core/pipeline.js';
 import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
-import { SiteStore, SITE_TYPES, dueSites, encodeShare, decodeShare } from './core/store.js';
+import { SiteStore, SITE_TYPES, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
-import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed } from './core/fleet.js';
+import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks } from './core/fleet.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
 
@@ -921,7 +921,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
 
   async function checkSite(site) {
-    $('sitesMsg').textContent = `${site.name} · ${t('running')}`;
+    $('sitesMsg').textContent = `${state.batchLabel || ''}${site.name} · ${t('running')}`;
     $('dsMsg').textContent = $('sitesMsg').textContent;
     try {
       const today = ymd(new Date());
@@ -937,12 +937,44 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       return false;
     }
   }
-  $('checkAllBtn').addEventListener('click', async () => {
-    const due = dueSites(store.sites);
-    $('checkAllBtn').disabled = true;
-    for (const s of due) { await checkSite(s); renderSites(); }
-    $('checkAllBtn').disabled = false;
-    if (!due.length) $('sitesMsg').textContent = '✓';
+  // Check many sites in a row, with progress, a Stop button, and an early stop when checks keep failing.
+  const AUTO_LIMIT = 10;
+  async function checkBatch({ auto = false } = {}) {
+    if (state.batch) return null;
+    const all = checkQueue(store.sites);
+    const list = auto ? all.slice(0, AUTO_LIMIT) : all;
+    if (!list.length) { if (!auto) $('sitesMsg').textContent = '✓'; return null; }
+    state.batch = new AbortController();
+    const btn = $('checkAllBtn');
+    btn.textContent = t('stopChecks'); btn.classList.remove('primary');
+    if (auto) toast(t('autoChecking', { n: list.length }));
+    let r;
+    try {
+      r = await runChecks(list, async (site) => {
+        const ok = await checkSite(site);
+        renderSites();
+        return { ok, alert: !!store.getSite(site.id)?.alert };
+      }, {
+        signal: state.batch.signal,
+        onProgress: (i, n) => { state.batchLabel = n > 1 ? `${i + 1} / ${n} · ` : ''; },
+      });
+    } finally {
+      state.batch = null; state.batchLabel = '';
+      btn.textContent = t('checkAll'); btn.classList.add('primary');
+      renderSites();
+    }
+    const stillDue = checkQueue(store.sites).length;
+    let msg = t('batchDone', { n: r.done + r.failed, a: r.alerts, f: r.failed });
+    if (r.stopped === 'failures') msg = t('batchFailStop', { n: r.failed }) + ' ' + msg;
+    else if (r.stopped === 'user') msg = t('batchStopped', { n: stillDue }) + ' ' + msg;
+    else if (auto && all.length > list.length) msg += ' ' + t('autoMore', { n: all.length - list.length });
+    $('sitesMsg').textContent = msg;
+    if (auto || r.stopped) toast(msg);
+    return r;
+  }
+  $('checkAllBtn').addEventListener('click', () => {
+    if (state.batch) { state.batch.abort(); state.abort?.abort(); return; }
+    checkBatch().catch(() => {});
   });
   $('shareSites').addEventListener('click', async () => {
     if (!store.sites.length) { toast(t('shareEmpty')); return; }
@@ -1150,15 +1182,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   });
   async function autoCheckDue() {
     if (!store.settings.autoCheck || navigator.onLine === false) return;
-    const due = dueSites(store.sites);
-    if (!due.length) return;
-    toast(t('autoChecking', { n: due.length }));
-    let alerts = 0;
-    for (const s of due) { await checkSite(s); if (store.getSite(s.id)?.alert) alerts++; }
-    renderSites();
-    toast(t('autoDone', { n: due.length, a: alerts }));
-    if (alerts && 'Notification' in window && Notification.permission === 'granted') {
-      try { new Notification(t('notifyTitle'), { body: t('autoDone', { n: due.length, a: alerts }), icon: 'icons/icon-192.png' }); } catch { /* some browsers only allow notifications from a service worker */ }
+    const r = await checkBatch({ auto: true });
+    if (r?.alerts && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(t('notifyTitle'), { body: t('autoDone', { n: r.done, a: r.alerts }), icon: 'icons/icon-192.png' }); } catch { /* some browsers only allow notifications from a service worker */ }
     }
   }
 
@@ -1301,7 +1327,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       [`${t('cmdGo')}: ${t('navMethods')}`, '', () => { location.href = 'methods.html'; }],
       [t('run'), 'R', () => { location.hash = '#analyze'; $('runBtn').click(); }],
       [t('tryExample'), '', () => { location.hash = '#analyze'; $('tryBtn').click(); }],
-      [t('checkAll'), '', () => { location.hash = '#sites'; $('checkAllBtn').click(); }],
+      [t('checkAll'), '', () => { location.hash = '#sites'; checkBatch().catch(() => {}); }],
       [t('fleetReport'), '', () => $('fleetReport').click()],
       [t('starterFleet'), '', () => { location.hash = '#sites'; $('starterFleet').click(); }],
       [t('drawArea'), 'D', () => { location.hash = '#analyze'; $('drawBtn').click(); }],

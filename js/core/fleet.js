@@ -57,3 +57,32 @@ export function activityFeed(sites, n = 8) {
   for (const s of sites) for (const h of s.history) if (h.checkedAt) rows.push({ site: s, check: h });
   return rows.sort((a, b) => (a.check.checkedAt < b.check.checkedAt ? 1 : -1)).slice(0, n);
 }
+
+/** Due sites in check order: never-checked first, then the longest since their last check. */
+export function checkQueue(sites, { days = 7, now = Date.now(), limit = Infinity } = {}) {
+  const when = (s) => (s.lastCheckedAt ? Date.parse(s.lastCheckedAt) || 0 : 0);
+  return dueSites(sites, days, now).sort((a, b) => when(a) - when(b)).slice(0, limit);
+}
+
+/**
+ * Run site checks one at a time. `check(site)` resolves to { ok, alert }.
+ * Stops when `signal` aborts (the check in flight is not counted) or after `maxFails`
+ * failures in a row, which usually means the connection or a data service is down.
+ * Returns { total, done, failed, alerts, left, stopped: null | 'user' | 'failures' }.
+ */
+export async function runChecks(list, check, { signal, maxFails = 3, onProgress } = {}) {
+  const r = { total: list.length, done: 0, failed: 0, alerts: 0, left: 0, stopped: null };
+  let streak = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (signal?.aborted) { r.stopped = 'user'; break; }
+    onProgress?.(i, list.length, list[i]);
+    let res;
+    try { res = await check(list[i]); } catch { res = { ok: false }; }
+    if (signal?.aborted) { r.stopped = 'user'; break; }
+    if (res?.ok) { r.done++; streak = 0; if (res.alert) r.alerts++; continue; }
+    r.failed++;
+    if (++streak >= maxFails && i < list.length - 1) { r.stopped = 'failures'; break; }
+  }
+  r.left = r.total - r.done - r.failed;
+  return r;
+}

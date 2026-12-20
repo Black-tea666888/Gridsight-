@@ -394,6 +394,12 @@ def main():
         p3.screenshot(path="tests/out_dossier.png", full_page=True)
         p3.click(".back")
         p3.wait_for_selector("#view-sites:not([hidden])")
+        # check all due: the button turns into Stop while running, and a summary follows
+        p3.click("#checkAllBtn")
+        p3.wait_for_function("document.querySelector('#checkAllBtn').textContent === 'Stop checking' || document.querySelector('#sitesMsg').textContent.includes('Checked')")
+        p3.wait_for_function("document.querySelector('#sitesMsg').textContent.includes('Checked')", timeout=120000)
+        assert p3.text_content("#checkAllBtn") == "Check all due", p3.text_content("#checkAllBtn")
+        print("check all:", p3.text_content("#sitesMsg"))
         with c3.expect_page() as fr:
             p3.click("#fleetReport")
         fpage = fr.value
