@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-20
+- Upgrade 29: checking many sites is now safe for big fleets. "Check all due" shows progress (3 / 20 · site name), turns into a Stop button while it runs, checks the longest-unchecked sites first, and stops by itself after 3 failed checks in a row (usually a lost connection) instead of grinding through every site. The automatic check when GridSight opens now checks at most 10 sites per visit and says how many are left for next time; the summary counts alerts and failures, and the alert notification only fires for real alerts.
 - Upgrade 28: safer imports and storage. Importing the same file or shared link twice no longer creates copies (sites with the same name and area are counted as "already in your list"). CSVs from European spreadsheets with decimal commas (52,37) now import instead of being skipped. Asset types are read from whole words, so "Amsterdam substation" is no longer hydro and "Las Vegas BESS" no longer thermal. Broken GeoJSON features are skipped instead of failing the whole file. When browser storage fills up, GridSight trims older check history (newest checks and every site are kept) and offers a one-tap backup instead of silently losing changes; a private window that keeps no data is flagged once.
 
 ## 2026-12-16
