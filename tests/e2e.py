@@ -407,6 +407,16 @@ def main():
         assert fpage.locator("section.site").count() == 3, fpage.locator("section.site").count()
         print("fleet report:", fpage.title())
         fpage.close()
+        # export the fleet as a spreadsheet table
+        p3.click("#exportMenu summary")
+        with p3.expect_download() as dl:
+            p3.click("#exportFleetCsv")
+        with open(dl.value.path(), encoding="utf-8-sig") as fh:
+            fleet_csv = fh.read()
+        assert fleet_csv.startswith("name,type,status,mode,latitude,longitude"), fleet_csv[:80]
+        assert fleet_csv.count("\n") == 4, fleet_csv
+        assert not p3.evaluate("document.querySelector('#exportMenu').open")
+        print("fleet csv:", fleet_csv.splitlines()[1][:100])
         before_n = p3.locator("#sitesList .site").count()
         p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,27.5,71.9\nNo loc,wind,,\n"}])
         p3.wait_for_function(f"document.querySelectorAll('#sitesList .site').length === {before_n + 1}")

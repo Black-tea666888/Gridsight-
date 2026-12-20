@@ -20,7 +20,7 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Command palette**: ⌘K / Ctrl+K searches every action, site, example and setting.
 - **Keyboard shortcuts**: R run, / search, D draw box, P polygon, 1–3 switch tabs, ? help.
 - **Monthly trends**: one clear scene per month (up to 24 points), NDVI/NDBI chart and table, plus a time-lapse on the map that can be exported as a video.
-- **Exports**: CSV, GeoJSON (area + changed pixels), report PNG, site backup JSON (import/export), shareable links.
+- **Exports**: CSV, GeoJSON (area + changed pixels), report PNG, site backup JSON (import/export), shareable links, and the whole fleet as a table (CSV) or map (GeoJSON) with each site's status and latest check — both import back into GridSight.
 - **Change hotspots**: connected areas of change ranked by size; tap one to zoom the map to it (also exported as GeoJSON polygons).
 - **Scene timeline**: see every available scene for the area by date and cloud cover, and drag B/A handles to pick the exact pair.
 - **Blink compare**: the map flips between before and after at an adjustable speed, the way astronomers spot moving objects.

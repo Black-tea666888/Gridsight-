@@ -10,7 +10,7 @@ import { SiteStore, SITE_TYPES, encodeShare, decodeShare } from './core/store.js
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
-import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks } from './core/fleet.js';
+import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson } from './core/fleet.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
 
@@ -999,7 +999,19 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       $('sitesMsg').textContent = t('imported', { n: added }) + (duplicates ? ' · ' + t('importDupes', { n: duplicates }) : '');
     }, { once: true });
   }
-  $('exportSites').addEventListener('click', () => download(`gridsight-sites-${ymd(new Date())}.json`, store.exportJson(), 'application/json'));
+  const closeExportMenu = () => { $('exportMenu').open = false; };
+  $('exportSites').addEventListener('click', () => { closeExportMenu(); download(`gridsight-sites-${ymd(new Date())}.json`, store.exportJson(), 'application/json'); });
+  function exportFleet(kind) {
+    closeExportMenu();
+    if (!store.sites.length) { toast(t('exportEmpty')); return; }
+    const kpis = fleetKpis(store.sites);
+    const sites = fleetOrder(store.sites, kpis);
+    const day = ymd(new Date());
+    if (kind === 'csv') download(`gridsight-fleet-${day}.csv`, '\ufeff' + toCsv(fleetRows(sites, kpis)), 'text/csv;charset=utf-8');
+    else download(`gridsight-fleet-${day}.geojson`, JSON.stringify(fleetGeoJson(sites, kpis)), 'application/geo+json');
+  }
+  $('exportFleetCsv').addEventListener('click', () => exportFleet('csv'));
+  $('exportFleetGeo').addEventListener('click', () => exportFleet('geojson'));
   $('importFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1329,6 +1341,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       [t('tryExample'), '', () => { location.hash = '#analyze'; $('tryBtn').click(); }],
       [t('checkAll'), '', () => { location.hash = '#sites'; checkBatch().catch(() => {}); }],
       [t('fleetReport'), '', () => $('fleetReport').click()],
+      [`${t('exportMenu')}: ${t('exportCsvBtn')}`, '', () => exportFleet('csv')],
+      [`${t('exportMenu')}: ${t('exportGeoBtn')}`, '', () => exportFleet('geojson')],
+      [`${t('exportMenu')}: ${t('exportJsonBtn')}`, '', () => $('exportSites').click()],
       [t('starterFleet'), '', () => { location.hash = '#sites'; $('starterFleet').click(); }],
       [t('drawArea'), 'D', () => { location.hash = '#analyze'; $('drawBtn').click(); }],
       [t('drawPolygon'), 'P', () => { location.hash = '#analyze'; $('polyBtn').click(); }],

@@ -215,7 +215,11 @@
           <button class="btn primary" id="checkAllBtn" type="button" data-i18n="checkAll">Check all due</button>
           <button class="btn" id="fleetReport" type="button" data-i18n="fleetReport">Fleet report</button>
           <button class="btn" id="shareSites" type="button" data-i18n="shareList">Share list</button>
-          <button class="btn" id="exportSites" type="button" data-i18n="exportBtn">Export backup</button>
+          <details class="more" id="exportMenu"><summary class="btn" data-i18n="exportMenu">Export</summary><div class="menu">
+            <button type="button" id="exportSites" data-i18n="exportJsonBtn">Backup (JSON)</button>
+            <button type="button" id="exportFleetCsv" data-i18n="exportCsvBtn">Table (CSV)</button>
+            <button type="button" id="exportFleetGeo" data-i18n="exportGeoBtn">Map (GeoJSON)</button>
+          </div></details>
           <label class="btn" for="importFile"><span data-i18n="importBtn">Import sites</span></label>
           <input type="file" id="importFile" accept=".json,.geojson,.csv,.txt,application/json,application/geo+json,text/csv" class="sr">
         </div>
