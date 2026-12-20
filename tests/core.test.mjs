@@ -727,3 +727,25 @@ test('fleet CSV and GeoJSON exports carry the latest check and import back uncha
   assert.equal(gback.sites.length, 2);
   assert.equal(gback.sites[1].polygon.length, 3); assert.equal(gback.sites[1].mode, 'radar'); assert.equal(gback.sites[0].threshold, 8);
 });
+
+test('a dismissed alert does not fire again until change grows by another threshold', () => {
+  assert.equal(an.nextAlertPct(5, null), 5);
+  assert.equal(an.nextAlertPct(5, 12), 17);
+  assert.equal(an.nextAlertPct(5, 0.5), 5.5);
+  const stats = (changedPct) => ({ validPct: 90, changedPct });
+  assert.equal(an.shouldAlert(stats(12), 5), true);
+  assert.equal(an.shouldAlert(stats(14), 5, 40, 12), false);
+  assert.equal(an.shouldAlert(stats(17.5), 5, 40, 12), true);
+  const st = new SiteStore(new MemStorage());
+  const s = st.addSite({ name: 'Farm', type: 'solar', bbox: [120, 23, 120.02, 23.02], threshold: 5 });
+  assert.equal(st.getSite(s.id).ackPct, null);
+  st.addCheck(s.id, { changedPct: 12, alert: true });
+  st.acknowledge(s.id);
+  assert.equal(st.getSite(s.id).ackPct, 12);
+  assert.equal(new SiteStore(st.storage).getSite(s.id).ackPct, 12, 'kept after reload');
+  st.updateSite(s.id, { name: 'Renamed' });
+  assert.equal(st.getSite(s.id).ackPct, 12, 'renaming keeps it');
+  st.updateSite(s.id, { threshold: 8 });
+  assert.equal(st.getSite(s.id).ackPct, null, 'a new threshold starts fresh');
+  assert.equal(normalizeSite({ name: 'x', bbox: [120, 23, 120.02, 23.02], ackPct: '' }).ackPct, null);
+});

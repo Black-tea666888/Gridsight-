@@ -3,7 +3,7 @@ import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, rin
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
+import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
 import { SiteStore, SITE_TYPES, encodeShare, decodeShare } from './core/store.js';
@@ -751,7 +751,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       thumb: r === state.result ? thumbFrom($('cChange')) : null,
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
       changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
-      built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold),
+      built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold, 40, site.ackPct),
     };
   }
 
@@ -1167,7 +1167,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       kpiTile(t('changed'), last ? `${esc(fmt(last.changedPct, 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
       kpiTile(t('kpiInfra'), last ? `${esc(fmt(last.infraHa ?? last.changedHa, 1))}<i> ha</i>` : '—'),
       kpiTile(t('kpiMw'), last?.newPvHa ? `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>` : '—'),
-      kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`),
+      kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`, site.ackPct != null ? t('nextAlertAt', { pct: fmt(nextAlertPct(site.threshold, site.ackPct), 1) }) : ''),
       kpiTile(t('lastCheck'), esc(site.lastCheckedAt ? site.lastCheckedAt.slice(0, 10) : t('never'))),
     ].join('');
     $('dsChart').innerHTML = site.history.length ? historySvg(site.history, site.threshold, 720, 220) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
