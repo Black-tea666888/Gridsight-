@@ -203,8 +203,16 @@ function stretch(v, lo, hi) {
 }
 
 /** Alert decision for a monitored site. */
-export function shouldAlert(stats, thresholdPct, minValidPct = 40) {
-  return stats.validPct >= minValidPct && stats.changedPct >= thresholdPct;
+export function shouldAlert(stats, thresholdPct, minValidPct = 40, ackPct = null) {
+  return stats.validPct >= minValidPct && stats.changedPct >= nextAlertPct(thresholdPct, ackPct);
+}
+
+/**
+ * Change level (%) that raises the next alert. After an alert is dismissed at `ackPct`,
+ * the same change does not alert again: it has to grow by another `thresholdPct`.
+ */
+export function nextAlertPct(thresholdPct, ackPct = null) {
+  return Number.isFinite(ackPct) ? Math.max(thresholdPct, ackPct + thresholdPct) : thresholdPct;
 }
 
 /**

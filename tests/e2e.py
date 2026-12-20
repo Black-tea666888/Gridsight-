@@ -307,6 +307,13 @@ def main():
         page.select_option("#langSel", "zh")
         page.click('.site button[data-act="ack"]')
         assert page.is_hidden("#alertBadge")
+        # the same change does not alert again after it was dismissed
+        n_hist = page.evaluate("window.__gridsight.store.sites[0].history.length")
+        page.click('.site button[data-act="check"]')
+        page.wait_for_function(f"window.__gridsight.store.sites[0].history.length > {n_hist}", timeout=30000)
+        assert page.evaluate("window.__gridsight.store.sites[0].alert") is False
+        assert page.is_hidden("#alertBadge")
+        print("re-check after dismiss: no repeat alert, ackPct", page.evaluate("window.__gridsight.store.sites[0].ackPct"))
 
         page.click('a[data-view="trends"]')
         page.fill("#sFrom", "2024-01")

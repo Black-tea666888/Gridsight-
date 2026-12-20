@@ -94,7 +94,11 @@ export class SiteStore {
   updateSite(id, patch) {
     const i = this.state.sites.findIndex((s) => s.id === id);
     if (i < 0) return null;
-    const next = normalizeSite({ ...this.state.sites[i], ...patch, id });
+    const prev = this.state.sites[i];
+    const next = normalizeSite({ ...prev, ...patch, id });
+    // A new threshold, baseline or area measures change differently, so a dismissed level no longer applies.
+    if (next && (next.threshold !== prev.threshold || next.baselineDate !== prev.baselineDate || next.mode !== prev.mode
+      || next.bbox.join() !== prev.bbox.join() || JSON.stringify(next.polygon) !== JSON.stringify(prev.polygon))) next.ackPct = null;
     if (!next) throw new Error('Invalid site');
     this.state.sites[i] = next;
     this.save();
@@ -122,9 +126,14 @@ export class SiteStore {
     return s;
   }
 
+  /** Dismiss the alert and remember the change level, so the same change does not alert again. */
   acknowledge(id) {
     const s = this.getSite(id);
-    if (s) { s.alert = false; this.save(); }
+    if (!s) return;
+    s.alert = false;
+    const pct = Number(s.history.at(-1)?.changedPct);
+    if (Number.isFinite(pct)) s.ackPct = pct;
+    this.save();
   }
 
   exportJson() {
@@ -173,6 +182,7 @@ export function normalizeSite(s) {
     createdAt: s.createdAt || new Date().toISOString(),
     lastCheckedAt: s.lastCheckedAt || null,
     alert: !!s.alert,
+    ackPct: Number.isFinite(Number(s.ackPct)) && s.ackPct !== null && s.ackPct !== '' ? Number(s.ackPct) : null,
     history: Array.isArray(s.history) ? s.history.slice(-MAX_HISTORY) : [],
   };
 }
