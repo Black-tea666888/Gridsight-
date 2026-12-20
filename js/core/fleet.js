@@ -1,6 +1,7 @@
 // Fleet (portfolio) metrics for monitored energy sites. Pure functions.
 
 import { dueSites } from './store.js';
+import { bboxToPolygon } from './geo.js';
 
 /** Utility-scale ground-mount PV packs roughly 0.4–0.7 MW per hectare of array footprint. */
 export const MW_PER_HA = { lo: 0.4, mid: 0.55, hi: 0.7 };
@@ -85,4 +86,42 @@ export async function runChecks(list, check, { signal, maxFails = 3, onProgress 
   }
   r.left = r.total - r.done - r.failed;
   return r;
+}
+
+const r6 = (v) => Math.round(Number(v) * 1e6) / 1e6;
+const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? '' : Math.round(Number(v) * 100) / 100);
+
+/**
+ * One row per site for spreadsheets: location (centre and bounds), status and the latest check.
+ * Column names match what the importer reads, so the file can be imported again.
+ */
+export function fleetRows(sites, kpis) {
+  return sites.map((s) => {
+    const c = lastCheck(s), b = s.bbox;
+    const pv = Number(c?.newPvHa ?? 0) || 0, mw = capacityMw(pv);
+    return {
+      name: s.name, type: s.type, status: kpis?.statuses?.[s.id] || siteStatus(s, false), mode: s.mode,
+      latitude: r6((b[1] + b[3]) / 2), longitude: r6((b[0] + b[2]) / 2),
+      west: r6(b[0]), south: r6(b[1]), east: r6(b[2]), north: r6(b[3]),
+      threshold: s.threshold, baseline_date: s.baselineDate || '',
+      last_check: s.lastCheckedAt ? String(s.lastCheckedAt).slice(0, 10) : '',
+      before_date: c?.before || '', after_date: c?.after || '',
+      changed_pct: r2(c?.changedPct), changed_ha: r2(c?.changedHa), infrastructure_ha: r2(c?.infraHa ?? c?.changedHa),
+      new_pv_ha: c ? r2(pv) : '', est_new_mw_low: c ? r2(mw.lo) : '', est_new_mw_high: c ? r2(mw.hi) : '',
+      checks: s.history.length, notes: s.notes || '',
+    };
+  });
+}
+
+/** The fleet as GeoJSON: each site's outline (drawn polygon, else its box) with the same properties as fleetRows. */
+export function fleetGeoJson(sites, kpis) {
+  const rows = fleetRows(sites, kpis);
+  return {
+    type: 'FeatureCollection',
+    features: sites.map((s, i) => {
+      const ring = s.polygon ? [...s.polygon.map((p) => [r6(p[0]), r6(p[1])]), [r6(s.polygon[0][0]), r6(s.polygon[0][1])]] : bboxToPolygon(s.bbox.map(r6))[0];
+      const { latitude, longitude, west, south, east, north, ...props } = rows[i];
+      return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ...props, bbox: [west, south, east, north] } };
+    }),
+  };
 }

@@ -696,3 +696,34 @@ test('runChecks counts results, stops on repeated failures and on abort', async 
   const lastFails = await runChecks(['x', 'y', 'z'], async () => ({ ok: false }), { maxFails: 3 });
   assert.equal(lastFails.stopped, null); assert.equal(lastFails.failed, 3);
 });
+
+test('fleet CSV and GeoJSON exports carry the latest check and import back unchanged', async () => {
+  const fl = await import('../js/core/fleet.js');
+  const { parseSitesFile } = await import('../js/core/importer.js');
+  const a = normalizeSite({ id: 'a', name: 'Bhadla, Phase 2', type: 'solar', bbox: [71.9, 27.5, 71.92, 27.52], threshold: 8, notes: 'tender "B"',
+    history: [{ before: '2025-01-05', after: '2026-12-01', changedPct: 4.567, changedHa: 12.345, infraHa: 10, newPvHa: 20, checkedAt: '2026-12-02T00:00:00Z' }], lastCheckedAt: '2026-12-02T00:00:00Z' });
+  const b = normalizeSite({ id: 'b', name: 'Hornsea', type: 'wind', mode: 'radar', bbox: [1.7, 53.9, 1.72, 53.92], polygon: [[1.7, 53.9], [1.72, 53.9], [1.71, 53.92]] });
+  const kpis = fl.fleetKpis([a, b], Date.parse('2026-12-05T00:00:00Z'));
+  const rows = fl.fleetRows([a, b], kpis);
+  assert.equal(rows[0].status, 'ok'); assert.equal(rows[1].status, 'new');
+  assert.equal(rows[0].changed_pct, 4.57); assert.equal(rows[0].new_pv_ha, 20); assert.equal(rows[0].est_new_mw_low, 8); assert.equal(rows[0].est_new_mw_high, 14);
+  assert.equal(rows[0].last_check, '2026-12-02'); assert.equal(rows[1].est_new_mw_low, ''); assert.equal(rows[1].checks, 0);
+  const csv = ex.toCsv(rows);
+  const back = parseSitesFile('\ufeff' + csv, 'fleet.csv');
+  assert.equal(back.sites.length, 2); assert.equal(back.skipped, 0);
+  assert.equal(back.sites[0].name, 'Bhadla, Phase 2'); assert.deepEqual(back.sites[0].bbox, a.bbox);
+  assert.equal(back.sites[0].threshold, 8); assert.equal(back.sites[0].notes, 'tender "B"');
+  assert.equal(back.sites[1].type, 'wind'); assert.equal(back.sites[1].mode, 'radar');
+  // re-importing the export into the same fleet adds nothing
+  const mem = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = v; } };
+  const st = new SiteStore(mem); st.addSites([a, b]);
+  assert.deepEqual(st.addSites(back.sites), { added: 0, duplicates: 2 });
+  const gj = fl.fleetGeoJson([a, b], kpis);
+  assert.equal(gj.features.length, 2);
+  assert.equal(gj.features[0].geometry.coordinates[0].length, 5);
+  assert.deepEqual(gj.features[1].geometry.coordinates[0].at(-1), gj.features[1].geometry.coordinates[0][0]);
+  assert.equal(gj.features[1].properties.mode, 'radar');
+  const gback = parseSitesFile(JSON.stringify(gj), 'fleet.geojson');
+  assert.equal(gback.sites.length, 2);
+  assert.equal(gback.sites[1].polygon.length, 3); assert.equal(gback.sites[1].mode, 'radar'); assert.equal(gback.sites[0].threshold, 8);
+});
