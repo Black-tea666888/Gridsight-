@@ -5,10 +5,12 @@ import { validBbox, validRing } from './geo.js';
 export const STORE_KEY = 'gridsight.v1';
 export const SITE_TYPES = ['solar', 'wind', 'hydro', 'thermal', 'nuclear', 'substation', 'storage', 'construction', 'other'];
 const MAX_HISTORY = 60;
+/** How often a monitored site falls due for a new check (days). */
+export const DUE_CHOICES = [7, 14, 30];
 const MAX_RECENT = 10;
 
 export function emptyState() {
-  return { version: 1, sites: [], recent: [], settings: { lang: null, maxCloud: 30, windowDays: 20 } };
+  return { version: 1, sites: [], recent: [], settings: { lang: null, maxCloud: 30, windowDays: 20, dueDays: 7 } };
 }
 
 export class SiteStore {
@@ -161,7 +163,9 @@ export function migrate(data) {
   if (!data || typeof data !== 'object') return base;
   const sites = Array.isArray(data.sites) ? data.sites.map(normalizeSite).filter(Boolean) : [];
   const recent = Array.isArray(data.recent) ? data.recent.filter((r) => r && validBbox(r.bbox) && /^\d{4}-\d{2}-\d{2}$/.test(r.before || '') && /^\d{4}-\d{2}-\d{2}$/.test(r.after || '')).slice(0, MAX_RECENT) : [];
-  return { version: 1, sites, recent, settings: { ...base.settings, ...(data.settings || {}) } };
+  const settings = { ...base.settings, ...(data.settings || {}) };
+  settings.dueDays = DUE_CHOICES.includes(Number(settings.dueDays)) ? Number(settings.dueDays) : 7;
+  return { version: 1, sites, recent, settings };
 }
 
 export function normalizeSite(s) {
