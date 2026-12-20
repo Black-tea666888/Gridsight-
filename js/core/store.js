@@ -15,6 +15,8 @@ export class SiteStore {
   constructor(storage) {
     this.storage = storage;
     this.state = this.load();
+    /** Called with 'trimmed' (old check details dropped to fit) or 'failed' (nothing could be saved). */
+    this.onSaveIssue = null;
   }
 
   load() {
@@ -29,6 +31,18 @@ export class SiteStore {
 
   save() {
     if (!this.storage) return false;
+    if (this.write()) return true;
+    // Storage is full (about 5 MB per website in most browsers). Shed the least useful data step by step:
+    // older check history first, then thumbnails, keeping every site and its newest checks.
+    for (const [keep, thumbs] of [[24, false], [12, false], [12, true], [4, true], [1, true]]) {
+      compactSites(this.state.sites, keep, thumbs);
+      if (this.write()) { this.onSaveIssue?.('trimmed'); return true; }
+    }
+    this.onSaveIssue?.('failed');
+    return false;
+  }
+
+  write() {
     try { this.storage.setItem(STORE_KEY, JSON.stringify(this.state)); return true; } catch { return false; }
   }
 
@@ -55,6 +69,26 @@ export class SiteStore {
     this.state.sites.push(site);
     this.save();
     return site;
+  }
+
+  /**
+   * Add many sites with one save. Sites already in the list (same name and area) are skipped,
+   * so importing the same file or link twice does not create copies. Returns { added, duplicates }.
+   */
+  addSites(list) {
+    const seen = new Set(this.state.sites.map(siteKey));
+    let added = 0, duplicates = 0;
+    for (const input of list) {
+      const site = normalizeSite({ ...input, id: input.id || newId(), createdAt: input.createdAt || new Date().toISOString(), history: input.history || [] });
+      if (!site) continue;
+      const k = siteKey(site);
+      if (seen.has(k)) { duplicates++; continue; }
+      seen.add(k);
+      this.state.sites.push(site);
+      added++;
+    }
+    if (added) this.save();
+    return { added, duplicates };
   }
 
   updateSite(id, patch) {
@@ -141,6 +175,20 @@ export function normalizeSite(s) {
     alert: !!s.alert,
     history: Array.isArray(s.history) ? s.history.slice(-MAX_HISTORY) : [],
   };
+}
+
+/** Identity of a site for duplicate detection: name (case-insensitive), area to about 10 m, and data source. */
+export function siteKey(s) {
+  return `${String(s.name || '').trim().toLowerCase()}|${s.bbox.map((v) => Number(v).toFixed(4)).join(',')}|${s.mode === 'radar' ? 'r' : 'o'}`;
+}
+
+/** Keep only the newest `keep` checks per site; with `dropThumbs`, also remove change thumbnails. */
+export function compactSites(sites, keep, dropThumbs = false) {
+  for (const s of sites) {
+    if (!Array.isArray(s.history)) continue;
+    if (s.history.length > keep) s.history = s.history.slice(-keep);
+    if (dropThumbs) for (const h of s.history) delete h.thumb;
+  }
 }
 
 /** Sites due for a check (never checked, or older than `days`). */

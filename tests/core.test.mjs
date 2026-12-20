@@ -605,3 +605,69 @@ test('importer reads GeoJSON points and polygons and recognises backups', async 
   assert.ok(normalizeSite(r.sites[1]).polygon);
   assert.equal(parseSitesFile('{"version":1,"sites":[]}', 'b.json').kind, 'backup');
 });
+
+test('importer reads decimal commas and guesses types from whole words', async () => {
+  const { parseSitesFile, guessType, num } = await import('../js/core/importer.js');
+  const r = parseSitesFile('Name;Type;Latitude;Longitude;Threshold\nZonnepark;PV;52,37;4,89;7,5\n', 'eu.csv');
+  assert.equal(r.sites.length, 1); assert.equal(r.skipped, 0);
+  const [w, s, e, n] = r.sites[0].bbox;
+  assert.ok(Math.abs((s + n) / 2 - 52.37) < 1e-6 && Math.abs((w + e) / 2 - 4.89) < 1e-6);
+  assert.equal(r.sites[0].threshold, 7.5); assert.equal(r.sites[0].type, 'solar');
+  assert.equal(num('-12,5'), -12.5); assert.equal(num('3.25'), 3.25); assert.ok(Number.isNaN(num('1,2,3')));
+  assert.equal(guessType('Amsterdam substation'), 'substation');
+  assert.equal(guessType('Las Vegas BESS'), 'storage');
+  assert.equal(guessType('Windsor yard'), 'other');
+  assert.equal(guessType('Hoover Dam'), 'hydro');
+  assert.equal(guessType('Combined-cycle gas'), 'thermal');
+  assert.equal(guessType('Soil depot'), 'other');
+  assert.equal(guessType('Hornsea wind farm'), 'wind');
+  assert.equal(guessType('PV-12'), 'solar');
+});
+
+test('importer skips malformed GeoJSON features instead of failing', async () => {
+  const { parseSitesFile } = await import('../js/core/importer.js');
+  const gj = { type: 'FeatureCollection', features: [
+    null,
+    { type: 'Feature', properties: { name: 'No coords' }, geometry: { type: 'Point' } },
+    { type: 'Feature', properties: { name: 'Bad ring' }, geometry: { type: 'Polygon', coordinates: [[1, 2, 3]] } },
+    { type: 'Feature', properties: { name: 'Good' }, geometry: { type: 'Point', coordinates: [120.5, 23.5] } },
+  ] };
+  const r = parseSitesFile(JSON.stringify(gj), 'x.geojson');
+  assert.equal(r.sites.length, 1); assert.equal(r.skipped, 3); assert.equal(r.sites[0].name, 'Good');
+  assert.equal(parseSitesFile('{"type":"FeatureCollection","features":{}}', 'y.geojson').sites.length, 0);
+});
+
+test('store.addSites skips sites already in the list and saves once', () => {
+  let writes = 0;
+  const mem = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { writes++; this.data[k] = v; } };
+  const st = new SiteStore(mem);
+  const a = { name: 'Alpha', type: 'solar', bbox: [120, 23, 120.02, 23.02] };
+  const b = { name: 'Bravo', type: 'wind', bbox: [121, 23, 121.02, 23.02] };
+  assert.deepEqual(st.addSites([a, b, { ...a }]), { added: 2, duplicates: 1 });
+  assert.equal(writes, 1);
+  assert.deepEqual(st.addSites([{ ...a, name: ' alpha ' }, { ...b, mode: 'radar' }]), { added: 1, duplicates: 1 });
+  assert.equal(st.sites.length, 3);
+  assert.deepEqual(st.addSites([a]), { added: 0, duplicates: 1 });
+  assert.equal(writes, 2);
+});
+
+test('store trims old history when browser storage is full, and reports it', () => {
+  const LIMIT = 40000;
+  const mem = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { if (v.length > LIMIT) throw new Error('QuotaExceededError'); this.data[k] = v; } };
+  const st = new SiteStore(mem);
+  const issues = [];
+  st.onSaveIssue = (k) => issues.push(k);
+  const site = st.addSite({ name: 'Big', type: 'solar', bbox: [120, 23, 120.02, 23.02] });
+  const s = st.getSite(site.id);
+  for (let i = 0; i < 60; i++) s.history.push({ changedPct: i, note: 'x'.repeat(900), thumb: i === 59 ? 'data:image/jpeg;base64,' + 'A'.repeat(200) : undefined });
+  assert.equal(st.save(), true);
+  assert.deepEqual(issues, ['trimmed']);
+  const saved = JSON.parse(mem.data[STORE_KEY]).sites[0].history;
+  assert.ok(saved.length < 60 && saved.length >= 1);
+  assert.equal(saved.at(-1).changedPct, 59, 'newest check is kept');
+  const tiny = { getItem: () => null, setItem() { throw new Error('QuotaExceededError'); } };
+  const st2 = new SiteStore(tiny); const iss2 = [];
+  st2.onSaveIssue = (k) => iss2.push(k);
+  st2.state.sites.push(normalizeSite({ name: 'X', bbox: [120, 23, 120.02, 23.02] }));
+  assert.equal(st2.save(), false); assert.deepEqual(iss2, ['failed']);
+});

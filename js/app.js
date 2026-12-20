@@ -962,9 +962,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('shareDlg').showModal();
     $('shareDlg').addEventListener('close', () => {
       if ($('shareDlg').returnValue !== 'yes') return;
-      for (const s of sites) store.addSite(s);
+      const { added, duplicates } = store.addSites(sites);
       renderSites();
-      $('sitesMsg').textContent = t('imported', { n: sites.length });
+      $('sitesMsg').textContent = t('imported', { n: added }) + (duplicates ? ' · ' + t('importDupes', { n: duplicates }) : '');
     }, { once: true });
   }
   $('exportSites').addEventListener('click', () => download(`gridsight-sites-${ymd(new Date())}.json`, store.exportJson(), 'application/json'));
@@ -973,11 +973,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (!f) return;
     try {
       const r = parseSitesFile(await f.text(), f.name);
-      let n = 0;
+      let n = 0, dupes = 0;
       if (r.kind === 'backup') n = store.importJson(r.text);
-      else for (const s of r.sites) { store.addSite(s); n++; }
+      else ({ added: n, duplicates: dupes } = store.addSites(r.sites));
       renderSites();
-      const msg = t('imported', { n }) + (r.skipped ? ' · ' + t('importSkipped', { n: r.skipped }) : '');
+      const msg = t('imported', { n }) + (dupes ? ' · ' + t('importDupes', { n: dupes }) : '') + (r.skipped ? ' · ' + t('importSkipped', { n: r.skipped }) : '');
       $('sitesMsg').textContent = msg; toast(msg);
     }
     catch (err) { $('sitesMsg').textContent = t('errors.generic', { msg: err.message }); }
@@ -1428,6 +1428,15 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   window.addEventListener('hashchange', checkShareHash);
   const dueAlerts = store.sites.filter((s) => s.alert).length;
   if (dueAlerts) toast(`${t('alertOn')}: ${dueAlerts}`);
+  // Tell the user once per visit when saving runs into trouble, with a one-tap backup.
+  const saveWarned = new Set();
+  const backupAction = () => ({ label: t('exportBtn'), run: () => $('exportSites').click() });
+  store.onSaveIssue = (kind) => {
+    if (saveWarned.has(kind)) return;
+    saveWarned.add(kind);
+    toast(t(kind === 'failed' ? 'storageFailed' : 'storageTrimmed'), backupAction());
+  };
+  if (!store.storage && !navigator.webdriver) setTimeout(() => toast(t('storageOff')), 2500);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

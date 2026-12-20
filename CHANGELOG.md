@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-20
+- Upgrade 28: safer imports and storage. Importing the same file or shared link twice no longer creates copies (sites with the same name and area are counted as "already in your list"). CSVs from European spreadsheets with decimal commas (52,37) now import instead of being skipped. Asset types are read from whole words, so "Amsterdam substation" is no longer hydro and "Las Vegas BESS" no longer thermal. Broken GeoJSON features are skipped instead of failing the whole file. When browser storage fills up, GridSight trims older check history (newest checks and every site are kept) and offers a one-tap backup instead of silently losing changes; a private window that keeps no data is flagged once.
+
 ## 2026-12-16
 - Upgrade 27: import a whole portfolio at once — GeoJSON (points or plant outlines), CSV with lat/lon or west/south/east/north columns (comma, semicolon or tab; quoted fields; common column names such as Latitude, Primary_Fuel), or a GridSight backup. Asset types are recognised from text (PV, BESS, coal, substation…); rows without a valid location are skipped and counted.
 - Upgrade 26: whole-fleet report — a summary page (KPIs and a table of every site with status, latest change, infrastructure hectares and estimated MW) followed by one page per site, ready to print or save as PDF; site reports now include the latest change map even when opened later.
