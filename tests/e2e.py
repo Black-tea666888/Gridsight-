@@ -437,6 +437,10 @@ def main():
         p3.wait_for_selector("#view-sites:not([hidden])")
         p3.check("#autoCheck")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True
+        assert p3.locator("#dueDays option").count() == 3
+        p3.select_option("#dueDays", "30")
+        assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.dueDays") == 30
+        assert p3.input_value("#dueDays") == "30"
         p3.screenshot(path="tests/out_fleet.png", full_page=True)
         c3.close()
 

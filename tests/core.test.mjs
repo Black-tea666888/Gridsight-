@@ -749,3 +749,18 @@ test('a dismissed alert does not fire again until change grows by another thresh
   assert.equal(st.getSite(s.id).ackPct, null, 'a new threshold starts fresh');
   assert.equal(normalizeSite({ name: 'x', bbox: [120, 23, 120.02, 23.02], ackPct: '' }).ackPct, null);
 });
+
+test('check interval setting: 7, 14 or 30 days, used for due sites', async () => {
+  const fl = await import('../js/core/fleet.js');
+  const { DUE_CHOICES } = await import('../js/core/store.js');
+  assert.deepEqual(DUE_CHOICES, [7, 14, 30]);
+  assert.equal(new SiteStore(new MemStorage()).settings.dueDays, 7);
+  assert.equal(migrate({ settings: { dueDays: 30 } }).settings.dueDays, 30);
+  assert.equal(migrate({ settings: { dueDays: 3 } }).settings.dueDays, 7);
+  assert.equal(migrate({ settings: { dueDays: '14' } }).settings.dueDays, 14);
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const s = normalizeSite({ id: 'x', name: 'x', bbox: [120, 23, 120.02, 23.02], lastCheckedAt: '2026-12-10T00:00:00Z', history: [{ changedPct: 1 }] });
+  assert.equal(fl.fleetKpis([s], now, 7).due, 1);
+  assert.equal(fl.fleetKpis([s], now, 14).due, 0);
+  assert.equal(fl.checkQueue([s], { now, days: 14 }).length, 0);
+});

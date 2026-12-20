@@ -6,7 +6,7 @@ import { Pipeline, CancelledError } from './core/pipeline.js';
 import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
-import { SiteStore, SITE_TYPES, encodeShare, decodeShare } from './core/store.js';
+import { SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
@@ -57,6 +57,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const pipeline = new Pipeline({ stac, reader, compareFn: (...a) => runJob('optical', a), radarFn: (...a) => runJob('radar', a) });
   const imgOf = (r, bands) => (r.mode === 'radar' ? radarImage(bands, r.width, r.height) : trueColor(bands, r.width, r.height));
 
+  const dueDays = () => (DUE_CHOICES.includes(store.settings.dueDays) ? store.settings.dueDays : 7);
   const state = { polygon: null, bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
 
   // ---------- map ----------
@@ -770,7 +771,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
   function renderSites() {
     const all = store.sites;
-    const k = fleetKpis(all);
+    const k = fleetKpis(all, Date.now(), dueDays());
     $('sitesEmpty').hidden = all.length > 0;
     $('siteFilterField').hidden = all.length < 4;
     $('kpis').hidden = all.length === 0;
@@ -819,6 +820,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('alertBadge').textContent = String(k.alerts);
     $('autoCheckRow').hidden = all.length === 0;
     $('autoCheck').checked = !!store.settings.autoCheck;
+    $('dueRow').hidden = all.length === 0;
+    $('dueDays').innerHTML = DUE_CHOICES.map((d) => `<option value="${d}"${d === dueDays() ? ' selected' : ''}>${esc(t('nDays', { n: d }))}</option>`).join('');
     const feed = activityFeed(all, 8);
     $('feedCard').hidden = feed.length === 0;
     $('feed').innerHTML = feed.map(({ site: s2, check: c }) => `<li><a href="#site?id=${encodeURIComponent(s2.id)}">
@@ -853,7 +856,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
   $('fleetReport').addEventListener('click', () => {
     if (!store.sites.length) { toast(t('shareEmpty')); return; }
-    const k = fleetKpis(store.sites);
+    const k = fleetKpis(store.sites, Date.now(), dueDays());
     openHtml(fleetReportHtml(fleetOrder(store.sites, k), k, t), `gridsight-fleet-${ymd(new Date())}.html`);
   });
   $('starterFleet').addEventListener('click', () => {
@@ -941,7 +944,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const AUTO_LIMIT = 10;
   async function checkBatch({ auto = false } = {}) {
     if (state.batch) return null;
-    const all = checkQueue(store.sites);
+    const all = checkQueue(store.sites, { days: dueDays() });
     const list = auto ? all.slice(0, AUTO_LIMIT) : all;
     if (!list.length) { if (!auto) $('sitesMsg').textContent = '✓'; return null; }
     state.batch = new AbortController();
@@ -963,7 +966,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       btn.textContent = t('checkAll'); btn.classList.add('primary');
       renderSites();
     }
-    const stillDue = checkQueue(store.sites).length;
+    const stillDue = checkQueue(store.sites, { days: dueDays() }).length;
     let msg = t('batchDone', { n: r.done + r.failed, a: r.alerts, f: r.failed });
     if (r.stopped === 'failures') msg = t('batchFailStop', { n: r.failed }) + ' ' + msg;
     else if (r.stopped === 'user') msg = t('batchStopped', { n: stillDue }) + ' ' + msg;
@@ -1004,7 +1007,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function exportFleet(kind) {
     closeExportMenu();
     if (!store.sites.length) { toast(t('exportEmpty')); return; }
-    const kpis = fleetKpis(store.sites);
+    const kpis = fleetKpis(store.sites, Date.now(), dueDays());
     const sites = fleetOrder(store.sites, kpis);
     const day = ymd(new Date());
     if (kind === 'csv') download(`gridsight-fleet-${day}.csv`, '\ufeff' + toCsv(fleetRows(sites, kpis)), 'text/csv;charset=utf-8');
@@ -1156,7 +1159,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function renderDossier() {
     const site = store.getSite(dossierId());
     if (!site) { location.hash = '#sites'; return; }
-    const k = fleetKpis(store.sites);
+    const k = fleetKpis(store.sites, Date.now(), dueDays());
     const st = k.statuses[site.id];
     const last = lastCheck(site);
     const size = bboxSizeKm(site.bbox);
@@ -1187,6 +1190,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   });
 
   // ---------- auto-check on open ----------
+  $('dueDays').addEventListener('change', () => { store.setSetting('dueDays', Number($('dueDays').value)); renderSites(); });
   $('autoCheck').addEventListener('change', async () => {
     const on = $('autoCheck').checked;
     store.setSetting('autoCheck', on);
