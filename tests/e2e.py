@@ -406,6 +406,11 @@ def main():
         p3.wait_for_function(f"document.querySelectorAll('#sitesList .site').length === {before_n + 1}")
         assert "1" in p3.text_content("#sitesMsg"), p3.text_content("#sitesMsg")
         print("csv import:", p3.text_content("#sitesMsg"))
+        # importing the same file again adds no copies
+        p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,27.5,71.9\n"}])
+        p3.wait_for_function("document.querySelector('#sitesMsg').textContent.includes('already in your list')")
+        assert p3.locator("#sitesList .site").count() == before_n + 1
+        print("csv re-import:", p3.text_content("#sitesMsg"))
         p3.wait_for_selector("#view-sites:not([hidden])")
         p3.check("#autoCheck")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True

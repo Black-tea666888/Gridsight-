@@ -9,15 +9,22 @@ const DEFAULT_KM = 2;
 /** Map free-text asset type to a GridSight site type. */
 export function guessType(v) {
   const s = String(v || '').toLowerCase();
-  if (/solar|pv|photovolt|太陽|光電|ソーラー/.test(s)) return 'solar';
-  if (/wind|風/.test(s)) return 'wind';
-  if (/hydro|dam|水力/.test(s)) return 'hydro';
+  // Short words must stand alone, so "Amsterdam" is not a dam, "Las Vegas" not gas and "Windsor" not wind.
+  const w = (re) => new RegExp(`(^|[^a-z])(${re})([^a-z]|$)`).test(s);
+  if (/solar|photovolt|太陽|光電|ソーラー/.test(s) || w('pv')) return 'solar';
+  if (/turbine|風/.test(s) || w('wind(farm|park|power|s)?')) return 'wind';
+  if (/hydro|水力|ダム/.test(s) || w('dams?')) return 'hydro';
   if (/nuclear|核|原子/.test(s)) return 'nuclear';
-  if (/batter|storage|bess|儲能|蓄電/.test(s)) return 'storage';
-  if (/substation|grid|transmission|變電|変電|電網/.test(s)) return 'substation';
-  if (/coal|gas|thermal|oil|lng|火力|燃/.test(s)) return 'thermal';
-  if (/construct|build|工地|建設/.test(s)) return 'construction';
+  if (/batter|storage|儲能|蓄電/.test(s) || w('bess')) return 'storage';
+  if (/substation|transmission|變電|変電|電網/.test(s) || w('grid')) return 'substation';
+  if (/coal|thermal|火力|燃/.test(s) || w('gas|oil|lng|ccgt|diesel')) return 'thermal';
+  if (/construct|工地|建設/.test(s) || w('build|building')) return 'construction';
   return 'other';
+}
+
+/** Number from a CSV cell; accepts a decimal comma ("52,37"), as European spreadsheets export. */
+export function num(v) {
+  return Number(String(v ?? '').trim().replace(/^(-?\d+),(\d+)$/, '$1.$2'));
 }
 
 /** Minimal RFC 4180 CSV parser (quotes, escaped quotes, CRLF). Detects ; or tab delimiters. */
@@ -57,7 +64,7 @@ function colIndex(header) {
 }
 
 function sizeKm(v) {
-  const n = Number(v);
+  const n = num(v);
   return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_SIDE_KM) : DEFAULT_KM;
 }
 
@@ -72,20 +79,22 @@ function fromCsv(text) {
   const sites = []; let skipped = 0;
   rows.slice(1).forEach((r, i) => {
     let bbox = null;
-    if (hasB) bbox = ['west', 'south', 'east', 'north'].map((k) => Number(get(r, k)));
+    if (hasB) bbox = ['west', 'south', 'east', 'north'].map((k) => num(get(r, k)));
     if ((!bbox || !validBbox(bbox)) && hasPt) {
-      const lat = Number(get(r, 'lat')), lon = Number(get(r, 'lon'));
+      const lat = num(get(r, 'lat')), lon = num(get(r, 'lon'));
       if (get(r, 'lat') !== '' && get(r, 'lon') !== '' && Math.abs(lat) <= 84 && Math.abs(lon) <= 180) bbox = bboxFromCenter(lat, lon, sizeKm(get(r, 'size')));
     }
     if (!bbox || !validBbox(bbox)) { skipped++; return; }
-    sites.push({ name: get(r, 'name') || `Site ${i + 1}`, type: guessType(get(r, 'type')), bbox, threshold: get(r, 'threshold') || undefined, notes: get(r, 'notes') });
+    sites.push({ name: get(r, 'name') || `Site ${i + 1}`, type: guessType(get(r, 'type')), bbox, threshold: get(r, 'threshold') ? num(get(r, 'threshold')) : undefined, notes: get(r, 'notes') });
   });
   return { sites, skipped };
 }
 
 function outerRing(geom) {
+  if (!geom || typeof geom !== 'object') return null;
   const c = geom.type === 'Polygon' ? geom.coordinates?.[0] : geom.type === 'MultiPolygon' ? geom.coordinates?.[0]?.[0] : null;
   if (!Array.isArray(c)) return null;
+  if (!c.every(Array.isArray)) return null;
   let ring = c.map((p) => [Number(p[0]), Number(p[1])]);
   if (ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
   if (ring.length > 200) { const step = ring.length / 200; ring = Array.from({ length: 200 }, (_, k) => ring[Math.floor(k * step)]); }
@@ -95,7 +104,7 @@ function outerRing(geom) {
 function fromGeoJson(data) {
   const feats = data.type === 'FeatureCollection' ? data.features : data.type === 'Feature' ? [data] : [];
   const sites = []; let skipped = 0;
-  (feats || []).forEach((f, i) => {
+  (Array.isArray(feats) ? feats : []).forEach((f, i) => {
     const g = f?.geometry, p = f?.properties || {};
     const lower = Object.fromEntries(Object.entries(p).map(([k, v]) => [k.toLowerCase(), v]));
     const pick = (names) => { for (const n of names) if (lower[n] != null && lower[n] !== '') return String(lower[n]); return ''; };
@@ -103,7 +112,7 @@ function fromGeoJson(data) {
     const type = guessType(pick(COLS.type) || name);
     let site = null;
     if (g?.type === 'Point') {
-      const [lon, lat] = g.coordinates.map(Number);
+      const [lon, lat] = Array.isArray(g.coordinates) ? g.coordinates.map(Number) : [NaN, NaN];
       if (Math.abs(lat) <= 84 && Math.abs(lon) <= 180) site = { bbox: bboxFromCenter(lat, lon, sizeKm(pick(COLS.size))) };
     } else if (g) {
       const ring = outerRing(g);
