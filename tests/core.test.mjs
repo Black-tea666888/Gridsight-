@@ -764,3 +764,25 @@ test('check interval setting: 7, 14 or 30 days, used for due sites', async () =>
   assert.equal(fl.fleetKpis([s], now, 14).due, 0);
   assert.equal(fl.checkQueue([s], { now, days: 14 }).length, 0);
 });
+
+test('fleet filters by status, type and text, and counts statuses', async () => {
+  const fl = await import('../js/core/fleet.js');
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const mk = (id, o) => normalizeSite({ id, name: id, bbox: [120, 23, 120.02, 23.02], ...o });
+  const sites = [
+    mk('Alpha PV', { type: 'solar', alert: true, lastCheckedAt: '2026-12-19T00:00:00Z', history: [{ changedPct: 9 }] }),
+    mk('Bravo wind', { type: 'wind', lastCheckedAt: '2026-11-01T00:00:00Z', history: [{ changedPct: 1 }] }),
+    mk('Charlie', { type: 'solar', notes: 'tender B', lastCheckedAt: '2026-12-18T00:00:00Z', history: [{ changedPct: 1 }] }),
+    mk('Delta', { type: 'storage' }),
+  ];
+  const k = fl.fleetKpis(sites, now, 7);
+  assert.deepEqual(fl.statusCounts(sites, k), { all: 4, alert: 1, due: 1, new: 1, ok: 1 });
+  const ids = (o) => fl.filterSites(sites, k, o).map((s) => s.id);
+  assert.deepEqual(ids({}), ['Alpha PV', 'Bravo wind', 'Charlie', 'Delta']);
+  assert.deepEqual(ids({ status: 'alert' }), ['Alpha PV']);
+  assert.deepEqual(ids({ status: 'new' }), ['Delta']);
+  assert.deepEqual(ids({ type: 'solar' }), ['Alpha PV', 'Charlie']);
+  assert.deepEqual(ids({ type: 'solar', status: 'ok' }), ['Charlie']);
+  assert.deepEqual(ids({ q: ' TENDER ' }), ['Charlie']);
+  assert.deepEqual(ids({ q: 'battery', typeLabel: (t) => ({ storage: 'Battery storage' }[t] || t) }), ['Delta']);
+});

@@ -241,7 +241,14 @@
           <a class="btn" href="#analyze" data-i18n="navAnalyze">Inspect</a>
         </div>
       </div>
-      <div class="field" id="siteFilterField" hidden><label for="siteFilter" class="sr" data-i18n="filterSites">Filter sites</label><input id="siteFilter" type="search" data-i18n-ph="filterSites" placeholder="Filter sites"></div>
+      <div class="fleetfilter" id="siteFilterField" hidden>
+        <div class="chips" id="statusChips" role="group" data-i18n-aria="filterStatus" aria-label="Show sites by status"></div>
+        <div class="filterrow">
+          <label for="siteFilter" class="sr" data-i18n="filterSites">Filter sites</label><input id="siteFilter" type="search" data-i18n-ph="filterSites" placeholder="Filter sites">
+          <label for="typeFilter" class="sr" data-i18n="siteType">Type</label><select id="typeFilter"></select>
+        </div>
+        <p class="muted" id="filterCount" role="status"></p>
+      </div>
       <ul class="sites" id="sitesList"></ul>
     </div>
 

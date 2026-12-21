@@ -10,7 +10,7 @@ import { SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
-import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson } from './core/fleet.js';
+import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
 
@@ -58,7 +58,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const imgOf = (r, bands) => (r.mode === 'radar' ? radarImage(bands, r.width, r.height) : trueColor(bands, r.width, r.height));
 
   const dueDays = () => (DUE_CHOICES.includes(store.settings.dueDays) ? store.settings.dueDays : 7);
-  const state = { polygon: null, bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null };
+  const state = { polygon: null, bbox: null, result: null, series: null, abort: null, sAbort: null, activeSiteId: null, chart: null, fleetStatus: 'all', fleetType: '' };
 
   // ---------- map ----------
   const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([23.7, 120.9], 7);
@@ -782,9 +782,18 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       kpiTile(t('kpiInfra'), `${esc(fmt(k.infraHa, 0))}<i> ha</i>`),
       kpiTile(t('kpiMw'), `≈ ${esc(fmt(k.mw.mid, 0))}<i> MW</i>`, `${fmt(k.mw.lo, 0)}–${fmt(k.mw.hi, 0)} MW · ${t('mwNote')}`),
     ].join('');
-    const q = $('siteFilter').value.trim().toLowerCase();
-    const sites = fleetOrder(all, k).filter((s) => !q || `${s.name} ${s.notes} ${t('types.' + s.type)}`.toLowerCase().includes(q));
     const stLabel = { alert: 'stAlert', due: 'stDue', new: 'stNew', ok: 'stOk' };
+    const counts = statusCounts(all, k);
+    if (state.fleetStatus !== 'all' && !counts[state.fleetStatus]) state.fleetStatus = 'all';
+    $('statusChips').innerHTML = ['all', ...STATUS_FILTERS].filter((st) => st === 'all' || counts[st]).map((st) =>
+      `<button type="button" class="chip" data-st="${st}" aria-pressed="${state.fleetStatus === st}">${esc(t(st === 'all' ? 'filterAll' : stLabel[st]))}<b>${esc(fmt(counts[st], 0))}</b></button>`).join('');
+    const types = [...new Set(all.map((s) => s.type))];
+    if (state.fleetType && !types.includes(state.fleetType)) state.fleetType = '';
+    $('typeFilter').innerHTML = `<option value="">${esc(t('filterAllTypes'))}</option>` +
+      SITE_TYPES.filter((ty) => types.includes(ty)).map((ty) => `<option value="${ty}"${ty === state.fleetType ? ' selected' : ''}>${esc(t('types.' + ty))}</option>`).join('');
+    $('typeFilter').hidden = types.length < 2;
+    const sites = filterSites(fleetOrder(all, k), k, { q: $('siteFilter').value, status: state.fleetStatus, type: state.fleetType, typeLabel: (ty) => t('types.' + ty) });
+    $('filterCount').textContent = sites.length < all.length ? t('filterShowing', { n: sites.length, total: all.length }) : '';
     $('sitesList').innerHTML = sites.map((s) => {
       const last = lastCheck(s);
       const st = k.statuses[s.id];
@@ -869,6 +878,13 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   });
 
   $('siteFilter').addEventListener('input', () => renderSites());
+  $('statusChips').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-st]');
+    if (!b) return;
+    state.fleetStatus = b.dataset.st === state.fleetStatus ? 'all' : b.dataset.st;
+    renderSites();
+  });
+  $('typeFilter').addEventListener('change', () => { state.fleetType = $('typeFilter').value; renderSites(); });
   document.addEventListener('click', (e) => { document.querySelectorAll('details.more[open]').forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); }); });
   $('sitesList').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-act]');
