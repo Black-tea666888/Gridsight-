@@ -125,3 +125,24 @@ export function fleetGeoJson(sites, kpis) {
     }),
   };
 }
+
+/** Statuses offered as fleet filters, in display order. */
+export const STATUS_FILTERS = ['alert', 'due', 'new', 'ok'];
+
+/** How many sites have each status, plus 'all'. */
+export function statusCounts(sites, kpis) {
+  const out = { all: sites.length, alert: 0, due: 0, new: 0, ok: 0 };
+  for (const s of sites) out[kpis.statuses[s.id]]++;
+  return out;
+}
+
+/**
+ * Fleet list filter: by status ('all' or one of STATUS_FILTERS), by site type ('' = any) and by text
+ * (name, notes or the type label from `typeLabel`), all combined.
+ */
+export function filterSites(sites, kpis, { q = '', status = 'all', type = '', typeLabel = (k) => k } = {}) {
+  const needle = String(q).trim().toLowerCase();
+  return sites.filter((s) => (status === 'all' || kpis.statuses[s.id] === status)
+    && (!type || s.type === type)
+    && (!needle || `${s.name} ${s.notes} ${typeLabel(s.type)}`.toLowerCase().includes(needle)));
+}

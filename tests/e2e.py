@@ -434,6 +434,15 @@ def main():
         p3.wait_for_function("document.querySelector('#sitesMsg').textContent.includes('already in your list')")
         assert p3.locator("#sitesList .site").count() == before_n + 1
         print("csv re-import:", p3.text_content("#sitesMsg"))
+        # status filter chips: show only never-checked sites, then all again
+        p3.wait_for_selector("#statusChips button[data-st='all'][aria-pressed='true']")
+        n_new = int(p3.text_content("#statusChips button[data-st='new'] b"))
+        p3.click("#statusChips button[data-st='new']")
+        assert p3.locator("#sitesList .site").count() == n_new, (n_new, p3.locator("#sitesList .site").count())
+        assert "Showing" in p3.text_content("#filterCount")
+        p3.click("#statusChips button[data-st='new']")
+        assert p3.locator("#sitesList .site").count() == before_n + 1
+        print("status filter: new =", n_new)
         p3.wait_for_selector("#view-sites:not([hidden])")
         p3.check("#autoCheck")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True

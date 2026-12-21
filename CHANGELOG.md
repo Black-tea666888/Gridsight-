@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-21
+- Upgrade 33: filter a large fleet by status and type. Above the site list there are now chips with counts — All, Alert, Due, Never checked, OK — and a type menu (solar, wind, storage…), combined with the text filter; the list says "Showing 3 of 120 sites" while a filter is on. Tap a chip again to show all.
+
 ## 2026-12-20
 - Upgrade 32: choose how often monitored sites fall due for a new check — every 7, 14 or 30 days — on the Fleet page. KPIs, the "due" status, Check all due, the automatic check on open and the exports all follow it (default stays 7 days), so a large fleet that only needs a monthly look no longer shows everything as due every week.
 - Upgrade 31: alerts no longer repeat for the same change. Every check compares with the site's baseline, so once a site passed its threshold it used to alert again on every check, even after you dismissed it. Now dismissing remembers the change level, and the next alert comes only when change grows by another threshold (dismissed at 12% with a 5% threshold → next alert at 17%); the site page shows that level. Changing the threshold, baseline, area or data source starts fresh. Radar wind-turbine counting was tried against real Sentinel-1 data and left out because the counts were not stable enough (see ROADMAP).

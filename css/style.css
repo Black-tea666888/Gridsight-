@@ -143,6 +143,12 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px }
 .chip { font: 600 13px "IBM Plex Sans", sans-serif; padding: 0 12px; min-height: 34px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); cursor: pointer }
 .chip:hover { border-color: var(--cobalt); color: var(--cobalt) }
+.chips .chip[aria-pressed=true] { background: var(--cobalt); border-color: var(--cobalt); color: #fff }
+.chips .chip b { font-weight: 700; margin-left: 4px }
+.fleetfilter { margin: 10px 0 }
+.filterrow { display: flex; gap: 8px; margin-top: 8px }
+.filterrow input { flex: 1; min-width: 0 }
+.fleetfilter .muted { margin: 6px 0 0; min-height: 1em }
 .summary { font: 500 clamp(17px, 2.2vw, 21px)/1.4 "Schibsted Grotesk", sans-serif; margin: 0 0 16px; max-width: 70ch; text-wrap: balance }
 #resultEmpty .btn { margin-top: 4px }
 .toast { display: flex; align-items: center; gap: 12px }
