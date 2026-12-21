@@ -839,7 +839,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       <b>${esc(fmt(c.infraHa ?? c.changedHa, 1))} ha · ${esc(fmt(c.changedPct, 1))}%</b></a></li>`).join('');
     // fleet map: one marker per site, coloured by status
     fleetLayer.clearLayers();
-    for (const s of all) {
+    state.fleetShown = sites;
+    for (const s of sites) {
       const c = bboxCenter(s.bbox);
       L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 2.5, fillColor: STATUS_COLOR[k.statuses[s.id]], fillOpacity: 1 })
         .bindTooltip(s.name, { direction: 'top', offset: [0, -8] })
@@ -849,11 +850,13 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         })
         .addTo(fleetLayer);
     }
-    if (!$('view-sites').hidden) showFleetMap();
+    if (!$('view-sites').hidden) showFleetMap(state.fitFleet);
+    state.fitFleet = false;
   }
+  // Map markers follow the list filters; changing the status or type filter zooms to the sites shown.
   function showFleetMap(fit = false) {
     if (!map.hasLayer(fleetLayer)) fleetLayer.addTo(map);
-    const pts = store.sites.map((s) => { const c = bboxCenter(s.bbox); return [c.lat, c.lon]; });
+    const pts = (state.fleetShown || store.sites).map((s) => { const c = bboxCenter(s.bbox); return [c.lat, c.lon]; });
     if (fit && pts.length) map.fitBounds(pts, { padding: [60, 60], maxZoom: 11 });
   }
   function openHtml(html, name) {
@@ -882,9 +885,10 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const b = e.target.closest('button[data-st]');
     if (!b) return;
     state.fleetStatus = b.dataset.st === state.fleetStatus ? 'all' : b.dataset.st;
+    state.fitFleet = true;
     renderSites();
   });
-  $('typeFilter').addEventListener('change', () => { state.fleetType = $('typeFilter').value; renderSites(); });
+  $('typeFilter').addEventListener('change', () => { state.fleetType = $('typeFilter').value; state.fitFleet = true; renderSites(); });
   document.addEventListener('click', (e) => { document.querySelectorAll('details.more[open]').forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); }); });
   $('sitesList').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-act]');

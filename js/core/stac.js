@@ -89,6 +89,8 @@ export function buildSearchBody(provider, bbox, datetime, maxCloud, limit = 50) 
 export function coverage(item, bbox) {
   const ib = item.bbox;
   if (!ib) return 1;
+  // A scene bbox that crosses the antimeridian (west > east) is two pieces: west…180 and −180…east.
+  if (ib[0] > ib[2]) return Math.min(1, coverage({ bbox: [ib[0], ib[1], 180, ib[3]] }, bbox) + coverage({ bbox: [-180, ib[1], ib[2], ib[3]] }, bbox));
   const w = Math.max(0, Math.min(ib[2], bbox[2]) - Math.max(ib[0], bbox[0]));
   const h = Math.max(0, Math.min(ib[3], bbox[3]) - Math.max(ib[1], bbox[1]));
   return (w * h) / ((bbox[2] - bbox[0]) * (bbox[3] - bbox[1]));
