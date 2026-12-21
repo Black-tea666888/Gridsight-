@@ -786,3 +786,11 @@ test('fleet filters by status, type and text, and counts statuses', async () => 
   assert.deepEqual(ids({ q: ' TENDER ' }), ['Charlie']);
   assert.deepEqual(ids({ q: 'battery', typeLabel: (t) => ({ storage: 'Battery storage' }[t] || t) }), ['Delta']);
 });
+
+test('scene coverage handles scenes that cross the antimeridian', () => {
+  const aoi = [179.9, -16.6, 179.98, -16.5];
+  assert.equal(stac.coverage({ bbox: [179.5, -17.5, -179.5, -16] }, aoi), 1);
+  assert.equal(stac.coverage({ bbox: [179.5, -17.5, -179.5, -16] }, [-179.99, -16.6, -179.9, -16.5]), 1);
+  assert.ok(Math.abs(stac.coverage({ bbox: [179.95, -17.5, -179.5, -16] }, aoi) - 0.375) < 1e-9);
+  assert.equal(stac.coverage({ bbox: [170, -17.5, 175, -16] }, aoi), 0);
+});

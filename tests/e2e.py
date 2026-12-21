@@ -440,6 +440,7 @@ def main():
         p3.click("#statusChips button[data-st='new']")
         assert p3.locator("#sitesList .site").count() == n_new, (n_new, p3.locator("#sitesList .site").count())
         assert "Showing" in p3.text_content("#filterCount")
+        assert p3.locator("path.leaflet-interactive").count() == n_new, "map markers follow the filter"
         p3.click("#statusChips button[data-st='new']")
         assert p3.locator("#sitesList .site").count() == before_n + 1
         print("status filter: new =", n_new)

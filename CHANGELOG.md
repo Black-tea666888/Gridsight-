@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-21
+- Upgrade 34: the fleet map follows the list filters — only the sites shown are marked, and picking a status or type zooms the map to them. Areas next to the 180° meridian (Fiji, Chukotka, the Aleutians) no longer lose scenes whose footprint crosses it.
 - Upgrade 33: filter a large fleet by status and type. Above the site list there are now chips with counts — All, Alert, Due, Never checked, OK — and a type menu (solar, wind, storage…), combined with the text filter; the list says "Showing 3 of 120 sites" while a filter is on. Tap a chip again to show all.
 
 ## 2026-12-20
