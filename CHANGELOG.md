@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-21
+- Upgrade 35: only one analysis runs at a time. Starting a site check, "Check all due" or Run while another check was running used to start a second one in parallel: they fought over the result panel, and Cancel / Stop could only stop one of them. Now GridSight says another check is still running. Also: switching language during "Check all due" no longer turns the Stop button back into "Check all due".
 - Upgrade 34: the fleet map follows the list filters — only the sites shown are marked, and picking a status or type zooms the map to them. Areas next to the 180° meridian (Fiji, Chukotka, the Aleutians) no longer lose scenes whose footprint crosses it.
 - Upgrade 33: filter a large fleet by status and type. Above the site list there are now chips with counts — All, Alert, Due, Never checked, OK — and a type menu (solar, wind, storage…), combined with the text filter; the list says "Showing 3 of 120 sites" while a filter is on. Tap a chip again to show all.
 

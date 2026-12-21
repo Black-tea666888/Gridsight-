@@ -307,6 +307,14 @@ def main():
         page.select_option("#langSel", "zh")
         page.click('.site button[data-act="ack"]')
         assert page.is_hidden("#alertBadge")
+        # only one analysis at a time: a second check while one runs is refused with a message
+        page.evaluate("window.__gridsight.state.abort = new AbortController()")
+        n0 = page.evaluate("window.__gridsight.store.sites[0].history.length")
+        page.click('.site button[data-act="check"]')
+        page.wait_for_selector("#toast:not([hidden])")
+        assert "還在進行" in page.text_content("#toastMsg"), page.text_content("#toastMsg")
+        page.evaluate("window.__gridsight.state.abort = null")
+        assert page.evaluate("window.__gridsight.store.sites[0].history.length") == n0
         # the same change does not alert again after it was dismissed
         n_hist = page.evaluate("window.__gridsight.store.sites[0].history.length")
         page.click('.site button[data-act="check"]')

@@ -422,26 +422,34 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   async function runAnalysis({ bbox, polygon = null, beforeDate, afterDate, windowDays, maxCloud, mode = 'optical' }) {
     if (!validBbox(bbox)) throw Object.assign(new Error('area'), { code: 'area' });
     if (!(afterDate > beforeDate)) throw Object.assign(new Error('dates'), { code: 'dates' });
-    state.abort = new AbortController();
+    const ctrl = new AbortController();
+    state.abort = ctrl;
     const steps = { search: 'stepSearch', read: 'stepRead', compare: 'stepCompare', done: 'stepDone' };
     try {
       await ensureGeoTIFF();
       if (mode === 'radar') {
         return await pipeline.analyzeRadar({
           bbox, polygon, beforeDate, afterDate, windowDays: Math.min(windowDays, 30),
-          thresholdDb: { low: 4, med: 3, high: 2 }[$('sens').value] || 3, signal: state.abort.signal,
+          thresholdDb: { low: 4, med: 3, high: 2 }[$('sens').value] || 3, signal: ctrl.signal,
           onProgress: (s, f) => progress('', t(steps[s]), f),
         });
       }
       return await pipeline.analyze({
-        bbox, polygon, beforeDate, afterDate, windowDays, maxCloud, thresholds: thresholds(), signal: state.abort.signal,
+        bbox, polygon, beforeDate, afterDate, windowDays, maxCloud, thresholds: thresholds(), signal: ctrl.signal,
         onProgress: (s, f) => progress('', t(steps[s]), f),
       });
-    } finally { state.abort = null; }
+    } finally { if (state.abort === ctrl) state.abort = null; }
+  }
+  // One analysis at a time: they share the progress bar, the Cancel button and the result panel.
+  function busy() {
+    if (!state.abort && !state.batch) return false;
+    toast(t('busyRunning'));
+    return true;
   }
 
   $('runBtn').addEventListener('click', async () => {
     if (!state.bbox) { toast(t('areaHelp')); return; }
+    if (busy()) return;
     $('runError').hidden = true; $('errActions').hidden = true;
     if (navigator.onLine === false) { $('runError').textContent = t('offline'); $('runError').hidden = false; return; }
     $('runBtn').disabled = true; $('cancelBtn').hidden = false;
@@ -935,6 +943,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       $('fBase').value = site.baselineDate || ''; $('fNotes').value = site.notes || '';
       $('siteDlg').showModal();
     } else if (act === 'check') {
+      if (busy()) return;
       if (btn) { btn.disabled = true; btn.textContent = t('running'); }
       await checkSite(site);
       renderSites();
@@ -964,6 +973,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const AUTO_LIMIT = 10;
   async function checkBatch({ auto = false } = {}) {
     if (state.batch) return null;
+    if (state.abort) { if (!auto) toast(t('busyRunning')); return null; }
     const all = checkQueue(store.sites, { days: dueDays() });
     const list = auto ? all.slice(0, AUTO_LIMIT) : all;
     if (!list.length) { if (!auto) $('sitesMsg').textContent = '✓'; return null; }
@@ -1449,6 +1459,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+    if (state.batch) $('checkAllBtn').textContent = t('stopChecks');
     const keep = $('preset').value;
     renderPresets(); $('preset').value = keep;
     renderTypeOptions();
