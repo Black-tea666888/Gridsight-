@@ -2,6 +2,12 @@
 
 ## 2026-12-23
 
+### Upgrade 54: clouds no longer count as buildings
+- Found on the live site: the "before" photo of Taoyuan airport was mostly cloud, and thin cloud edges were counted as new building (103 ha). The clearest of six dates is now chosen, and cloud edges are left out.
+- New building must also be new compared with a second, older photo, judged by whole patches.
+- Five-year checks on real scenes, before upgrade 53 → now: Taoyuan airport 103 → 32 ha, old Taichung 27 → 14, Ximending 27 → 15, Shibuya 27 → 15; places with real construction kept most of theirs: Qigu solar 90 → 85, TSMC Arizona 154 → 135 (upgrade 53 → now). There is no ground survey behind these figures.
+- A check takes about 1 to 2 seconds longer. Saved places ask for a fresh check because the rules changed.
+
 ### Upgrade 53: fewer false alarms in old city districts
 - Specks smaller than about 600 square metres no longer count as new building; they are listed as "not confirmed yet". The trade-off: a single new house can land there too.
 

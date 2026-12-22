@@ -634,6 +634,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         [t('scene') + ' · ' + t('after'), `${niceDate(r.after.date)} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${shortHa(s.validHa)}`],
         ...(r.confirmDate ? [[t('confirmPhoto'), niceDate(r.confirmDate)]] : []),
+      ...(r.earlierDate ? [[t('earlierPhoto'), niceDate(r.earlierDate)]] : []),
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
         [t('pvStat'), `${t('pvNew')} ${shortHa(s.newPvHa)}`],

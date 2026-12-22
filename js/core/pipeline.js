@@ -75,7 +75,7 @@ export class Pipeline {
     // The cloud mask is one small file: look at several dates first, then load the clearest (nearest date first when equally clear).
     const clearest = async (cands) => {
       const few = cands.slice(0, 6);
-      if (few.length < 2 || !this.reader.readClear) return { list: cands, best: null };
+      if (!few.length || !this.reader.readClear) return { list: cands, best: null };
       const c = await Promise.all(few.map((it) => this.reader.readClear(provider, it, grid).catch(() => null)));
       check();
       const known = c.filter((v) => v != null), rank = (i) => (c[i] == null ? 1000 : c[i] >= 97 ? 0 : 100 - c[i]);

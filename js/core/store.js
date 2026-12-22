@@ -7,7 +7,7 @@ export const STORE_KEY = 'gridsight.v1';
 export const SITE_TYPES = ['solar', 'wind', 'hydro', 'thermal', 'nuclear', 'substation', 'storage', 'construction', 'other'];
 const MAX_HISTORY = 60;
 /** Version of the optical measurement. 2 = 2026-12-22: corrected reflectance and season-aware rules. */
-export const METHOD = 2;
+export const METHOD = 3;
 /** How often a monitored site falls due for a new check (days). */
 export const DUE_CHOICES = [7, 14, 30];
 const MAX_RECENT = 10;
@@ -174,7 +174,7 @@ export function migrate(data) {
   const recent = Array.isArray(data.recent) ? data.recent.filter((r) => r && validBbox(r.bbox) && /^\d{4}-\d{2}-\d{2}$/.test(r.before || '') && /^\d{4}-\d{2}-\d{2}$/.test(r.after || '')).slice(0, MAX_RECENT) : [];
   const settings = { ...base.settings, ...(data.settings || {}) };
   settings.dueDays = DUE_CHOICES.includes(Number(settings.dueDays)) ? Number(settings.dueDays) : 7;
-  // Optical checks made before METHOD 2 are not comparable with new ones: ask for a fresh check.
+  // Optical checks made with an older METHOD are not comparable with new ones: ask for a fresh check.
   for (const s of sites) if (s.mode !== 'radar' && s.history.length && !(s.history.at(-1).v >= METHOD)) s.recheck = true;
   return { version: 1, sites, recent, settings };
 }

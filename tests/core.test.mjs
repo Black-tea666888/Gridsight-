@@ -985,3 +985,33 @@ test('cloud edges are treated as cloud, bright roofs are not', async () => {
   assert.equal(o[5 * w + 15], 9); assert.equal(o[24 * w + 15], 9); assert.equal(o[25 * w + 15], 4);
   assert.equal(o[35 * w + 34], 4, 'a roof does not spread');
 });
+
+test('the clearest date wins over the nearest, and the search widens when all are cloudy', async () => {
+  const { Pipeline } = await import('../js/core/pipeline.js');
+  const item = (id, clear) => ({ id, clear, properties: { datetime: '2024-01-01T00:00:00Z', 'proj:epsg': 32651 }, assets: {} });
+  const run = async (near, far = []) => {
+    const read = [], base = { width: 2, height: 1, raw0: new Uint8Array(2), ...Object.fromEntries(['blue', 'green', 'red', 'nir', 'swir'].map((k) => [k, Float32Array.from([0.1, 0.1])])) };
+    const provider = { id: 'earthsearch', name: 'x', bands: {}, cloudProp: 'c' };
+    const st = { signHref: async (p, h) => h, search: async (b, w, m, d) => {
+      const [f, t] = w.split('/').map((x) => Date.parse(x)), wide = (t - f) / 864e5 > 90;
+      return { provider, items: d.startsWith('2024') ? (wide ? [...near, ...far] : near) : [item('after', 100)] };
+    } };
+    const rd = { gridFor: () => ({ projBbox: [0, 0, 20, 10], width: 2, height: 1, pixelM: 10 }), readClear: async (p, it) => it.clear, readScene: async (p, it) => { read.push(it.id); return { ...base, scl: Uint8Array.from([4, 4]) }; } };
+    const r = await new Pipeline({ stac: st, reader: rd }).analyze({ confirm: false, bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
+    return r.before.id;
+  };
+  assert.equal(await run([item('hazy', 72), item('clear', 99)]), 'clear');
+  assert.equal(await run([item('near', 98), item('later', 100)]), 'near', 'equally clear: nearest date');
+  assert.equal(await run([item('a', 40), item('b', 60)], [item('far', 99)]), 'far');
+  assert.equal(await run([item('a', 40), item('b', 60)], [item('far', 62)]), 'b', 'not worth moving for');
+});
+
+test('a patch that is not new compared with the older photo is other change', () => {
+  const n = 100, mk = (v) => ({ raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(5), blue: new Float32Array(n).fill(0.1), green: new Float32Array(n).fill(v[0]), red: new Float32Array(n).fill(v[1]), nir: new Float32Array(n).fill(v[2]), swir: new Float32Array(n).fill(v[3]) });
+  const field = [0.08, 0.06, 0.35, 0.18], roof = [0.3, 0.32, 0.34, 0.4];
+  const paint = (b) => { for (let y = 2; y < 6; y++) for (let x = 2; x < 6; x++) ['green', 'red', 'nir', 'swir'].forEach((k, j) => { b[k][y * 10 + x] = roof[j]; }); return b; };
+  const T = an.DEFAULT_THRESHOLDS, go = (o) => an.compare(mk(field), paint(mk(field)), 100, T, { width: 10, ...o }).stats.byClassHa;
+  assert.equal(go({}).built, 0.16);
+  assert.equal(go({ earlier: mk(field) }).built, 0.16);
+  const gone = go({ earlier: paint(mk(field)) }); assert.equal(gone.built, 0); assert.equal(gone.other, 0.16);
+});
