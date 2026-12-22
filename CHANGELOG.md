@@ -2,6 +2,10 @@
 
 ## 2026-12-23
 
+### Upgrade 55: construction history that is clearer about what is sure
+- The last step of a place's history added area that only the newest photo shows to the "built" figure (TSMC Arizona: 383 ha shown, 225 ha confirmed). The two are now written separately.
+- "See how it was built" and monthly change use the clearest date in each period instead of the nearest, and load up to three dates at a time.
+
 ### Upgrade 54: clouds no longer count as buildings
 - Found on the live site: the "before" photo of Taoyuan airport was mostly cloud, and thin cloud edges were counted as new building (103 ha). The clearest of six dates is now chosen, and cloud edges are left out.
 - New building must also be new compared with a second, older photo, judged by whole patches.

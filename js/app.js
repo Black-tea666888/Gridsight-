@@ -1473,11 +1473,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (tint && $('bdTint').checked) g.drawImage(tint, 0, 0, c.width, c.height);
     if (bd.layer) { dossierLayer.removeLayer(bd.layer); bd.layer = null; }
     if (tint && $('bdTint').checked) bd.layer = L.imageOverlay(tint.toDataURL(), [[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]], { opacity: 0.8, className: 'pixelated' }).addTo(dossierLayer);
-    const ha = b.ha[k - 1] + (k === n ? b.pendingHa : 0);
+    const ha = b.ha[k - 1], wait = k === n && b.pendingHa >= 0.5 ? b.pendingHa : 0; // the newest photo alone proves nothing yet
     $('bdRange').value = String(k);
     $('bdRange').setAttribute('aria-valuetext', b.dates[k - 1]);
     $('bdDate').textContent = niceDate(b.dates[k - 1]);
-    $('bdHa').textContent = t('bdBuilt', { ha: fmt(ha, ha < 10 ? 1 : 0) });
+    $('bdHa').textContent = t('bdBuilt', { ha: fmt(ha, ha < 10 ? 1 : 0) }) + (wait ? ` · ${t('bdWait', { ha: shortHa(wait) })}` : '');
     $('bdChart').innerHTML = buildSvg(b, { W: Math.max(300, Math.round($('bdChart').clientWidth) || 560), H: 210, cursor: k, label: esc(t('bdTitle')), day: monthOf });
   }
   function stopBuildPlay() { clearInterval(bd.timer); bd.timer = null; $('bdPlay').textContent = t('bdPlay'); }

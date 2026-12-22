@@ -460,7 +460,7 @@ def main():
         p4.wait_for_function("document.getElementById('bdCanvas').width > 200")
         p4.wait_for_timeout(500)
         late = p4.text_content("#bdHa"); p4.focus("#bdRange"); p4.keyboard.press("Home")
-        assert p4.text_content("#bdHa") == "0.0 ha built" and late != "0.0 ha built", (late, p4.text_content("#bdHa"))
+        assert p4.text_content("#bdHa").startswith("0.0 ha built") and "not confirmed" not in p4.text_content("#bdHa") and late != "0.0 ha built", (late, p4.text_content("#bdHa"))
         p4.click("#bdPlay"); p4.wait_for_function("document.getElementById('bdPlay').textContent === 'Play' && document.getElementById('bdRange').value === document.getElementById('bdRange').max", timeout=20000)
         assert p4.evaluate("document.documentElement.scrollWidth") <= 390
         p4.locator("#buildCard").screenshot(path="tests/out_timeline.png")

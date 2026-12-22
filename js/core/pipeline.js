@@ -181,9 +181,11 @@ export class Pipeline {
 
   /** Scenes with the clearest first (the given order when equally clear), judged by their cloud masks alone. */
   async clearestFirst(provider, items, grid, look = 6) {
-    const few = items.slice(0, look);
-    if (!few.length || !this.reader.readClear) return { list: items, best: null };
-    const c = await Promise.all(few.map((it) => this.reader.readClear(provider, it, grid).catch(() => null)));
+    if (!items.length || !this.reader.readClear) return { list: items, best: null };
+    // The two nearest first; the others are only downloaded when neither of those is clear.
+    const read = (list) => Promise.all(list.map((it) => this.reader.readClear(provider, it, grid).catch(() => null)));
+    let few = items.slice(0, 2), c = await read(few);
+    if (!c.some((v) => v >= 97) && items.length > 2) { c = [...c, ...await read(items.slice(2, look))]; few = items.slice(0, look); }
     const known = c.filter((v) => v != null), rank = (i) => (c[i] == null ? 1000 : c[i] >= 97 ? 0 : 100 - c[i]);
     return { list: [...few.keys()].sort((x, y) => rank(x) - rank(y) || x - y).map((i) => few[i]), best: known.length ? Math.max(...known) : null };
   }
