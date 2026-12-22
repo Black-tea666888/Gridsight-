@@ -974,3 +974,14 @@ test('lone built pixels wait for confirmation; real patches stay, and rows do no
   assert.deepEqual(smallPatches(Uint8Array.from(m), 6, 1, 6).sort((a, b) => a - b), [0, 1, 5, 6, 7, 14]);
   assert.deepEqual(smallPatches(Uint8Array.from(m), 6, 1, 1), []);
 });
+
+test('cloud edges are treated as cloud, bright roofs are not', async () => {
+  const { bufferClouds } = await import('../js/core/analysis.js');
+  const w = 40, s = new Uint8Array(w * w).fill(4);
+  for (let y = 10; y < 20; y++) for (let x = 10; x < 20; x++) s[y * w + x] = 9; // 1 ha of cloud
+  s[35 * w + 35] = 8; // one bright roof
+  const o = bufferClouds(s, w, w, 10);
+  assert.equal(o[15 * w + 5], 9); assert.equal(o[15 * w + 4], 4); assert.equal(o[15 * w + 24], 9); assert.equal(o[15 * w + 25], 4);
+  assert.equal(o[5 * w + 15], 9); assert.equal(o[24 * w + 15], 9); assert.equal(o[25 * w + 15], 4);
+  assert.equal(o[35 * w + 34], 4, 'a roof does not spread');
+});

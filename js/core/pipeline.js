@@ -72,9 +72,24 @@ export class Pipeline {
     let done = 0;
     const total = 12;
     const tick = () => { done = Math.min(total - 1, done + 1); onProgress('read', 0.1 + (0.8 * done) / total); check(); };
-    const pick = async (cands, exclude) => {
-      let best = null;
-      for (const it of cands.filter((c) => c.id !== exclude).slice(0, maxTries)) {
+    // The cloud mask is one small file: look at several dates first, then load the clearest (nearest date first when equally clear).
+    const clearest = async (cands) => {
+      const few = cands.slice(0, 6);
+      if (few.length < 2 || !this.reader.readClear) return { list: cands, best: null };
+      const c = await Promise.all(few.map((it) => this.reader.readClear(provider, it, grid).catch(() => null)));
+      check();
+      const known = c.filter((v) => v != null), rank = (i) => (c[i] == null ? 1000 : c[i] >= 97 ? 0 : 100 - c[i]);
+      return { list: [...few.keys()].sort((x, y) => rank(x) - rank(y) || x - y).map((i) => few[i]), best: known.length ? Math.max(...known) : null };
+    };
+    const pick = async (first, exclude, date) => {
+      let best = null, { list: cands, best: top } = await clearest(first.filter((c) => c.id !== exclude));
+      if (top != null && top < 80 && windowDays < 45) { // nothing clear near the date: look a little further away
+        const wide = await this.stac.search(bbox, dateWindow(date, 50), maxCloud, date, [provider.id]).catch(() => null);
+        const more = (wide?.items || []).filter((it) => itemEpsg(it) === epsg && it.id !== exclude && !first.slice(0, 6).some((f) => f.id === it.id));
+        const far = more.length ? await clearest(more) : { best: null };
+        if (far.best > top + 5) cands = far.list;
+      }
+      for (const it of cands.slice(0, maxTries)) {
         const bands = await this.reader.readScene(provider, it, grid, tick);
         const clear = sceneSummary(bands).validPct;
         if (!best || clear > best.clear) best = { it, bands, clear };
@@ -86,11 +101,13 @@ export class Pipeline {
     const confirmDate = shiftDate(afterDate, -75);
     const third = opts.confirm === false || confirmDate < shiftDate(beforeDate, 60) ? Promise.resolve(null)
       : this.sceneNear({ bbox, date: confirmDate, windowDays: 30, maxCloud: Math.max(maxCloud, 40), like: { providerId: provider.id, epsg, grid }, minClear: 70, floor: 40, maxTries: 2, signal }).catch(() => null);
+    const earlier = opts.confirm === false ? Promise.resolve(null)
+      : this.sceneNear({ bbox, date: shiftDate(beforeDate, -75), windowDays: 40, maxCloud: Math.max(maxCloud, 40), like: { providerId: provider.id, epsg, grid }, minClear: 70, floor: 40, maxTries: 2, signal }).catch(() => null);
     // Both dates load together; only when they landed on the same photo is the later one chosen again.
     const afterCands = b.items.filter((it) => itemEpsg(it) === epsg);
-    let [A, B] = await Promise.all([pick(beforeCands), pick(afterCands)]);
+    let [A, B] = await Promise.all([pick(beforeCands, null, beforeDate), pick(afterCands, null, afterDate)]);
     if (!A) throw codeError('noBefore');
-    if (B?.it.id === A.it.id) B = await pick(afterCands, A.it.id);
+    if (B?.it.id === A.it.id) B = await pick(afterCands, A.it.id, afterDate);
     if (!B) throw codeError('sameScene');
     if (A.clear < 5 || B.clear < 5) throw codeError('allCloud');
     const before = A.it, after = B.it, sa = A.bands, sb = B.bands;
@@ -98,15 +115,18 @@ export class Pipeline {
     let C = await third;
     check();
     if (C && (C.id === before.id || C.id === after.id)) C = null;
+    let D = await earlier;
+    check();
+    if (D && (D.id === before.id || D.date >= String(before.properties.datetime).slice(0, 10))) D = null;
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
     const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
-    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, { width: grid.width, ...(aoiMask ? { aoiMask } : {}), ...(C ? { confirm: C.bands } : {}) });
+    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, { width: grid.width, ...(aoiMask ? { aoiMask } : {}), ...(C ? { confirm: C.bands } : {}), ...(D ? { earlier: D.bands } : {}) });
     check();
     onProgress('done', 1);
     return {
       bbox, provider: provider.name, providerId: provider.id, grid,
-      width: grid.width, height: grid.height, confirmDate: C?.date || null,
+      width: grid.width, height: grid.height, confirmDate: C?.date || null, earlierDate: D?.date || null,
       before: { ...sceneInfo(before, provider), clearPct: A.clear }, after: { ...sceneInfo(after, provider), clearPct: B.clear },
       beforeBands: sa, afterBands: sb, classes, pv, stats, rawHotspots, thresholds, polygon: aoiMask ? polygon : null,
       alternatives: { before: a.items.length, after: b.items.length },

@@ -1,6 +1,7 @@
 // Read Sentinel-2 Cloud-Optimized GeoTIFF windows straight from the browser.
 // Dependencies (GeoTIFF, proj4) are injected so the logic stays testable.
 
+import { BAD_SCL, bufferClouds } from './analysis.js';
 import { itemEpsg, utmProjString, projectBbox, pixelWindow, gridSize } from './geo.js';
 import { scaleOffset } from './stac.js';
 
@@ -76,6 +77,15 @@ export class RasterReader {
     return { data, asset };
   }
 
+  /** Share of the area that is clear, from the cloud mask alone: one small file, so many dates can be tried. Null when unknown. */
+  async readClear(provider, item, grid) {
+    if (!item.assets[provider.bands.scl]) return null;
+    const { data } = await this.readAsset(provider, item, 'scl', grid, 'nearest');
+    const scl = bufferClouds(Uint8Array.from(data), grid.width, grid.height, grid.pixelM);
+    let ok = 0; for (const v of scl) if (!BAD_SCL.has(v)) ok++;
+    return (ok / scl.length) * 100;
+  }
+
   /** Read Sentinel-1 RTC VV/VH backscatter (linear power, float32) on the grid. */
   async readRadar(provider, item, grid, onBand) {
     const out = { width: grid.width, height: grid.height };
@@ -98,7 +108,7 @@ export class RasterReader {
     // All bands at once. A cloud mask that exists but cannot be read is an error, never "no cloud":
     // carrying on without it would quietly change the answer.
     const sclRead = item.assets[provider.bands.scl]
-      ? this.readAsset(provider, item, 'scl', grid, 'nearest').then(({ data }) => { out.scl = Uint8Array.from(data); }) : (out.scl = null, Promise.resolve());
+      ? this.readAsset(provider, item, 'scl', grid, 'nearest').then(({ data }) => { out.scl = bufferClouds(Uint8Array.from(data), grid.width, grid.height, grid.pixelM); }) : (out.scl = null, Promise.resolve());
     await Promise.all([sclRead, ...BAND_KEYS.map(async (key) => {
       const { data, asset } = await this.readAsset(provider, item, key, grid, 'bilinear');
       const { scale, offset } = scaleOffset(item, asset);

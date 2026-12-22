@@ -28,7 +28,7 @@ export const CLASS_COLORS = {
 export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2 };
 
 // SCL classes treated as invalid: 0 no data, 1 saturated, 3 cloud shadow, 8/9 cloud, 10 cirrus, 11 snow.
-const BAD_SCL = new Set([0, 1, 3, 8, 9, 10, 11]);
+export const BAD_SCL = new Set([0, 1, 3, 8, 9, 10, 11]);
 
 export function nd(a, b) {
   const s = a + b;
@@ -138,6 +138,9 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
   // A second photo from about two months earlier: ground that is really built looks built in both.
   const third = opts.confirm || null;
   const ic = third && indices(third), vc = third && validMask(third.scl, third), ctx2 = third && sceneShift(before, third, va, vc);
+  // And one from about two months before the first: ground that already looked like this then is not new.
+  const early = opts.earlier || null;
+  const ie = early && indices(early), ve = early && validMask(early.scl, early), ctx0 = early && sceneShift(early, after, ve, vb);
   const cls = new Uint8Array(n);
   const counts = { 8: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
   let sumA = 0, sumB = 0, sumBa = 0, sumBb = 0, valid = 0;
@@ -147,6 +150,7 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     if (!va[i] || !vb[i]) { cls[i] = CLASSES.INVALID; counts[255]++; continue; }
     const a = px(before, ia, i), b = px(after, ib, i);
     let c = classifyPixel(a, b, t, ctx);
+    if (c === CLASSES.BUILT && early && ve[i] && classifyPixel(px(early, ie, i), b, t, ctx0) !== CLASSES.BUILT) c = CLASSES.OTHER;
     if (c === CLASSES.BUILT && third && vc[i] && classifyPixel(a, px(third, ic, i), t, ctx2) !== CLASSES.BUILT) c = CLASSES.MAYBE;
     if (c === CLASSES.BUILT && isPanel(a, b, ctx)) { pv[i] = 2; newPvN++; }
     cls[i] = c;
@@ -155,10 +159,10 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     sumA += ia.ndvi[i]; sumB += ib.ndvi[i];
     sumBa += ia.ndbi[i]; sumBb += ib.ndbi[i];
   }
-  // A few lone pixels are as likely roof glare or a shadow as a new building: they wait for confirmation.
+  // A few lone pixels are as likely roof glare or a shadow as a new building: they count as other change.
   if (opts.width) {
     for (const i of smallPatches(cls, opts.width, CLASSES.BUILT, Math.round(MIN_BUILT_M2 / pixelAreaM2))) {
-      cls[i] = CLASSES.MAYBE; counts[1]--; counts[8]++;
+      cls[i] = CLASSES.OTHER; counts[1]--; counts[CLASSES.OTHER]++;
       if (pv[i]) { pv[i] = 0; newPvN--; }
     }
   }
@@ -487,5 +491,28 @@ export function smallPatches(cls, width, c, min) {
     }
     if (patch.length < min) for (const i of patch) out.push(i);
   }
+  return out;
+}
+
+/** Cloud masks miss the thin edge: treat everything within ~50 m of a real cloud (at least 0.5 ha) as cloud too.
+ *  Small "clouds" are mostly bright roofs and are left alone. */
+export function bufferClouds(scl, width, height, pixelM = 10) {
+  const cloud = new Uint8Array(scl.length); let any = false;
+  for (let i = 0; i < scl.length; i++) if (scl[i] === 8 || scl[i] === 9 || scl[i] === 10) { cloud[i] = 1; any = true; }
+  if (!any) return scl;
+  for (const i of smallPatches(cloud, width, 1, Math.ceil(5000 / (pixelM * pixelM)))) cloud[i] = 0;
+  const r = Math.max(1, Math.round(50 / pixelM));
+  const spread = (src, step, len, lines, lineStep) => { // running count along one axis
+    const out = new Uint8Array(src.length);
+    for (let l = 0; l < lines; l++) for (let k = 0, near = -1e9; k < len + r; k++) {
+      if (k < len && src[l * lineStep + k * step]) near = k;
+      const c = k - r; // everything from near-r to near+r
+      if (k < len && k - near <= r) out[l * lineStep + k * step] = 1;
+      if (c >= 0 && near >= c) out[l * lineStep + c * step] = 1;
+    }
+    return out;
+  };
+  const wide = spread(spread(cloud, 1, width, height, width), width, height, width, 1), out = Uint8Array.from(scl);
+  for (let i = 0; i < out.length; i++) if (wide[i] && !BAD_SCL.has(out[i])) out[i] = 9;
   return out;
 }
