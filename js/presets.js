@@ -9,6 +9,7 @@ export const PRESETS = [
   { name: 'Changhua Coastal Industrial Park, Taiwan', zh: '彰化濱海工業區', type: 'solar', lat: 24.12, lon: 120.42, side: 5, before: '2018-10-01', after: '2023-10-01' },
   { name: 'Micron megafab site, Clay NY, USA', zh: '美光紐約晶圓廠工地', type: 'construction', lat: 43.19, lon: -76.17, side: 3, before: '2024-09-01', after: '2026-09-15' },
   { name: 'TSMC Arizona fab site, USA', zh: '台積電亞利桑那廠', type: 'construction', lat: 33.775, lon: -112.158, side: 3, before: '2020-12-01', after: '2024-12-01' },
+  { name: 'JASM (TSMC Kumamoto), Japan', zh: '台積電熊本廠（JASM）', type: 'construction', lat: 32.885, lon: 130.845, side: 3, before: '2021-10-20', after: '2025-10-20' },
 ];
 
 /** Example name in the visitor's language. */

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-22
+- Upgrade 43: new example, the JASM (TSMC Kumamoto) plant in Japan. The live check now follows a phone visitor from a shared link to a named, saved place; on real services a result took 8 to 9 seconds.
 - Upgrade 42: fewer steps, better sharing.
   - Share makes a picture card with the place, both photos and the figure, plus a link. The link opens straight on the result.
   - Picking an example starts the comparison right away.
