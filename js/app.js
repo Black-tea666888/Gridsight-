@@ -306,6 +306,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const monthOf = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString({ zh: 'zh-TW', ja: 'ja-JP', es: 'es-ES' }[lang] || 'en-GB', { year: 'numeric', month: 'short', timeZone: 'UTC' });
   /** Hectares with an everyday comparison: a football pitch is about 0.7 ha. */
   const plainHa = (ha) => { const n = ha / 0.714; return `${fmt(ha, ha < 10 ? 1 : 0)} ha`.replace(' ha', ` ${t('haWord')}`) + (n >= 1.5 ? t('pitches', { n: fmt(n < 20 ? Math.round(n) : Math.round(n / 10) * 10, 0) }) : ''); };
+  /** Hectares on their own, without the comparison: one decimal only below 10. */
+  const shortHa = (ha) => `${fmt(ha, ha > 0 && ha < 10 ? 1 : 0)} ${t('haWord')}`;
   let lineKey = '';
   function renderDateLine() {
     const a = $('dBefore').value, b = $('dAfter').value;
@@ -606,7 +608,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const max = Math.max(0.0001, ...rows.map((x) => x[2]));
     $('rBars').innerHTML = rows.filter((x) => x[2] >= 0.05).map(([k, c, v]) => {
       const col = `rgb(${CLASS_COLORS[c].join(',')})`;
-      return `<div class="barrow"><span class="sw" style="background:${col}"></span><span>${esc(t(k))}</span><b>${fmt(v, 1)} ha</b><span class="track"><i style="width:${(v / max) * 100}%;background:${col}"></i></span></div>`;
+      return `<div class="barrow"><span class="sw" style="background:${col}"></span><span>${esc(t(k))}</span><b>${esc(shortHa(v))}</b><span class="track"><i style="width:${(v / max) * 100}%;background:${col}"></i></span></div>`;
     }).join('') + `<div class="barrow"><span class="sw" style="background:#787878"></span><span>${esc(t('invalid'))}</span><b>${fmt(100 - s.validPct, 0)}%</b></div>`.repeat(s.validPct < 98 ? 1 : 0);
     const kv = [
       ...(r.mode === 'radar' ? [
@@ -676,7 +678,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const keys = { 1: 'built', 2: 'vegLoss', 3: 'vegGain', 4: 'water', 5: 'other', 6: 'radarUp', 7: 'radarDown' };
     $('rHotEmpty').hidden = r.hotspots.length > 0;
     $('rHot').innerHTML = r.hotspots.map((h, i) => `<li><button type="button" data-i="${i}" title="${esc(t('hotspotZoom'))}">
-      <span class="rk" style="background:rgb(${CLASS_COLORS[h.cls].join(',')})">${i + 1}</span><span>${esc(t(keys[h.cls]))}</span><b>${esc(fmt(h.areaHa, 2))} ha</b></button></li>`).join('');
+      <span class="rk" style="background:rgb(${CLASS_COLORS[h.cls].join(',')})">${i + 1}</span><span>${esc(t(keys[h.cls]))}</span><b>${esc(shortHa(h.areaHa))}</b></button></li>`).join('');
   }
   let hotRect = null;
   $('rHot').addEventListener('click', (e) => {
@@ -1455,7 +1457,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('bdRange').setAttribute('aria-valuetext', b.dates[k - 1]);
     $('bdDate').textContent = niceDate(b.dates[k - 1]);
     $('bdHa').textContent = t('bdBuilt', { ha: fmt(ha, ha < 10 ? 1 : 0) });
-    $('bdChart').innerHTML = buildSvg(b, { W: Math.max(300, Math.round($('bdChart').clientWidth) || 560), H: 210, cursor: k, label: esc(t('bdTitle')) });
+    $('bdChart').innerHTML = buildSvg(b, { W: Math.max(300, Math.round($('bdChart').clientWidth) || 560), H: 210, cursor: k, label: esc(t('bdTitle')), day: monthOf });
   }
   function stopBuildPlay() { clearInterval(bd.timer); bd.timer = null; $('bdPlay').textContent = t('bdPlay'); }
   $('bdPlay').addEventListener('click', () => {

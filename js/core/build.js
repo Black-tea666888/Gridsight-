@@ -184,12 +184,12 @@ export function normalizeBuild(b) {
 }
 
 /** Step chart of cumulative built hectares over real time; `cursor` (1-based) marks the selected date. */
-export function buildSvg(b, { W = 640, H = 210, cursor = 0, label = 'Hectares built over time' } = {}) {
+export function buildSvg(b, { W = 640, H = 210, cursor = 0, label = 'Hectares built over time', day = (d) => d } = {}) {
   const n = b.dates.length, pad = { l: 52, r: 14, t: 14, b: 28 };
   const t0 = ms(b.baseline), t1 = ms(b.dates[n - 1]);
   const top = Math.max(1, b.ha[n - 1] + b.pendingHa) * 1.08;
   const x = (d) => pad.l + ((ms(d) - t0) / (t1 - t0)) * (W - pad.l - pad.r), y = (v) => H - pad.b - (v / top) * (H - pad.t - pad.b);
-  const f = (v) => v.toFixed(1), num = (v) => (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1));
+  const f = (v) => v.toFixed(1), num = (v) => (v >= 10 || v === 0 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1));
   const at = [b.baseline, ...b.dates.slice(0, -1)], v = [0, ...b.ha.slice(0, -1)];
   const line = at.map((d, i) => `${f(x(d))},${f(y(v[i]))}`).join(' ');
   const last = b.dates[n - 1], end = b.ha[n - 1];
@@ -202,7 +202,7 @@ export function buildSvg(b, { W = 640, H = 210, cursor = 0, label = 'Hectares bu
 <polygon points="${f(x(b.baseline))},${f(y(0))} ${line} ${f(x(at[at.length - 1]))},${f(y(0))}" fill="#1f3cff" fill-opacity=".1"/>
 <polyline points="${line}" fill="none" stroke="var(--cobalt,#1f3cff)" stroke-width="2.5" stroke-linejoin="round"/>
 <line x1="${f(x(at[at.length - 1]))}" y1="${f(y(v[v.length - 1]))}" x2="${f(x(last))}" y2="${f(y(end + b.pendingHa))}" stroke="var(--cobalt,#1f3cff)" stroke-width="2" stroke-dasharray="5 4"/>${cur}${dots}
-<text x="${pad.l}" y="${H - 8}" font-size="11" fill="${muted}">${b.baseline}</text><text x="${W - pad.r}" y="${H - 8}" text-anchor="end" font-size="11" fill="${muted}">${last}</text></svg>`;
+<text x="${pad.l}" y="${H - 8}" font-size="11" fill="${muted}">${day(b.baseline)}</text><text x="${W - pad.r}" y="${H - 8}" text-anchor="end" font-size="11" fill="${muted}">${day(last)}</text></svg>`;
 }
 
 /** Plain-language reading; `t` translates, `fmt(v, digits)` formats numbers. */

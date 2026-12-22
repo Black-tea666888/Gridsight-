@@ -2,6 +2,10 @@
 
 ## 2026-12-22
 
+### Upgrade 46: plainer numbers
+- Result bars and the list of changed spots use the same everyday unit word as the summary, with a decimal only below 10.
+- The construction chart shows months in the visitor's language instead of 2019-11-01, and whole numbers on its axis.
+
 ### Upgrade 45: feels like an app
 - New mark, home-screen icon and share preview in the same style as the site; plain wording in link previews.
 - "Add to home screen" in the More menu (a prompt on Android and desktop, a hint on iPhone and iPad).
