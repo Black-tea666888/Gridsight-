@@ -3,9 +3,9 @@ from playwright.sync_api import sync_playwright
 os.makedirs('shots', exist_ok=True); L = []; U = 'https://black-tea666888.github.io/Gridsight-/index.html'
 with sync_playwright() as p:
     b = p.chromium.launch()
-    for i, q in enumerate(['台積電 台南', '台中車站', '桃園機場']):
+    for i, q in enumerate(['台中車站', '高雄港', 'Shibuya']):
         g = b.new_context(viewport={'width': 390, 'height': 844}, locale='zh-TW', has_touch=True, is_mobile=True).new_page(); g.on('pageerror', lambda e: L.append('PAGEERROR ' + str(e)))
-        g.goto(U + '#analyze'); g.fill('#place', q); g.click('#searchForm button')
+        g.goto(U + '#analyze'); g.click('#place'); g.fill('#place', q); g.wait_for_timeout(3000); g.screenshot(path=f'shots/s{i}.jpg', type='jpeg', quality=75); L.append('suggest: ' + g.inner_text('#suggest').replace(chr(10), ' / ')); g.click('#searchForm button')
         try: g.wait_for_selector('#found:not([hidden])', timeout=12000); L.append(q + ' => ' + g.inner_text('#found').replace('\n', ' | '))
         except Exception: L.append(q + ' => none; toast: ' + (g.text_content('#toastMsg') or ''))
         g.wait_for_timeout(2500); g.screenshot(path=f'shots/f{i}.jpg', type='jpeg', quality=75)
