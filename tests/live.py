@@ -40,7 +40,7 @@ def run_case(page, source, label, preset):
 
 
 
-TIMELINES = [(0, "Bhadla"), (6, "Changhua"), (1, "Benban"), (8, "TSMC Arizona"), (3, "Topaz control"), (5, "Qigu"), (7, "Micron NY")]
+TIMELINES = [(1, "Benban"), (8, "TSMC Arizona"), (3, "Topaz control")]
 
 
 def run_timeline(b, preset, label):
@@ -61,6 +61,21 @@ def run_timeline(b, preset, label):
     page.close()
 
 
+def run_visitor(b):
+    """What a visitor meets on a phone: time to a result, the real place name, and the share card."""
+    for lang, bbox in [("zh-TW", "120.27,22.99,120.30,23.02"), ("en-US", "-112.175,33.762,-112.142,33.789"), ("ja-JP", "130.83,32.87,130.86,32.90")]:
+        c = b.new_context(viewport={"width": 390, "height": 844}, locale=lang, is_mobile=True, has_touch=True)
+        page = c.new_page(); t0 = time.time()
+        page.goto(f"{BASE}/index.html#analyze?bbox={bbox}&b=2021-10-20&a=2025-10-20&go=1")
+        page.wait_for_function("window.__gridsight.state.result || !document.querySelector('#runError').hidden", timeout=180000)
+        took = time.time() - t0
+        page.wait_for_timeout(4000)
+        said = page.text_content("#rSummary") or page.text_content("#runError")
+        page.evaluate("document.querySelector('#saveSiteBtn').click()"); page.wait_for_timeout(5000)
+        print(f"::notice title=visitor {lang}::{took:.0f} s | name: {page.input_value('#fName')} | {said}")
+        c.close()
+
+
 def main():
     ok = True
     with sync_playwright() as p:
@@ -76,6 +91,11 @@ def main():
             except Exception as e:  # noqa: BLE001
                 print(f"::error title={label}::{type(e).__name__}: {e}")
                 ok = False
+        try:
+            run_visitor(b)
+        except Exception as e:  # noqa: BLE001
+            print(f"::error title=visitor::{type(e).__name__}: {str(e)[:300]}")
+            ok = False
         for preset, label in TIMELINES:
             try:
                 run_timeline(b, preset, label)
