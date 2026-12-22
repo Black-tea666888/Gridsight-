@@ -1,6 +1,11 @@
 # Changelog
 
 ## 2026-12-22
+- Upgrade 41: the orbital look. Same few controls, more depth.
+  - Night theme by default, with glass panels over the satellite map; a light look is one tap away under More.
+  - While photos are being read, a beam sweeps the area on the map.
+  - Results open with one large number that counts up, and one large photo that flows from before to after to what changed. Tap to hold any of them.
+  - First visit shows a satellite passing over the Earth. All motion stops when the device asks for reduced motion.
 - Upgrade 40: a much simpler interface.
   - One main action per page. Finding a place needs a search box, a choice of 1, 2 or 5 years ago, and one button; the other fields are under "More options".
   - Results start with a sentence ("About 97 hectares was newly built, about 140 football pitches") and the photos. Figures, exports and hotspots are under "More numbers".

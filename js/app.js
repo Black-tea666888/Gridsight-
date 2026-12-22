@@ -77,7 +77,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     else if (!e.matches && map.hasLayer(osmDark)) { map.removeLayer(osmDark); osm.addTo(map); }
   });
   map.on('baselayerchange', (e) => { if (e.layer === osm && darkMq?.matches) { map.removeLayer(osm); osmDark.addTo(map); } });
-  const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff5a1f', weight: 3, fill: false, dashArray: '6 4' });
+  const aoi = L.rectangle([[0, 0], [0, 0]], { color: '#ff7a45', weight: 2, fill: false });
   const overlays = { change: null, before: null, after: null, pv: null };
   const aoiPoly = L.polygon([], { color: '#ff5a1f', weight: 3, fillOpacity: 0.06 });
 
@@ -303,6 +303,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   });
   /** A date the way people say it: "12 Dec 2025", 2025年12月12日. */
   const niceDate = (d) => { const x = new Date(`${d}T00:00:00Z`); return isNaN(x) ? '—' : x.toLocaleDateString({ zh: 'zh-TW', ja: 'ja-JP', es: 'es-ES' }[lang] || 'en-GB', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }); };
+  const monthOf = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString({ zh: 'zh-TW', ja: 'ja-JP', es: 'es-ES' }[lang] || 'en-GB', { year: 'numeric', month: 'short', timeZone: 'UTC' });
   /** Hectares with an everyday comparison: a football pitch is about 0.7 ha. */
   const plainHa = (ha) => { const n = ha / 0.714; return `${fmt(ha, ha < 10 ? 1 : 0)} ha`.replace(' ha', ` ${t('haWord')}`) + (n >= 1.5 ? t('pitches', { n: fmt(n < 20 ? Math.round(n) : Math.round(n / 10) * 10, 0) }) : ''); };
   let lineKey = '';
@@ -443,6 +444,19 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $(txt).textContent = step;
   }
 
+  // A beam sweeps the area on the map while photos are being read: the wait shows where the work is.
+  const scan = { layer: null };
+  function startScan(bbox) {
+    stopScan();
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    el.setAttribute('viewBox', '0 0 100 100'); el.setAttribute('preserveAspectRatio', 'none');
+    el.innerHTML = `<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ea0ff" stop-opacity="0"/><stop offset="1" stop-color="#b8c4ff" stop-opacity=".55"/></linearGradient></defs>
+      <g class="beamline"><rect x="0" y="-36" width="100" height="36" fill="url(#sg)"/><path d="M0 0H100" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></g>
+      <path d="M0 12V0H12M88 0H100V12M100 88V100H88M12 100H0V88" fill="none" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
+    scan.layer = L.svgOverlay(el, [[bbox[1], bbox[0]], [bbox[3], bbox[2]]], { className: 'scan', interactive: false }).addTo(map);
+  }
+  function stopScan() { if (scan.layer) map.removeLayer(scan.layer); scan.layer = null; }
+
   async function runAnalysis({ bbox, polygon = null, beforeDate, afterDate, windowDays, maxCloud, mode = 'optical' }) {
     if (!validBbox(bbox)) throw Object.assign(new Error('area'), { code: 'area' });
     if (!(afterDate > beforeDate)) throw Object.assign(new Error('dates'), { code: 'dates' });
@@ -477,6 +491,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('runError').hidden = true; $('errActions').hidden = true;
     if (navigator.onLine === false) { $('runError').textContent = t('offline'); $('runError').hidden = false; return; }
     $('runBtn').disabled = true; $('cancelBtn').hidden = false;
+    startScan(state.bbox);
     try {
       const r = await runAnalysis({
         bbox: state.bbox, polygon: state.polygon, beforeDate: $('dBefore').value, afterDate: $('dAfter').value,
@@ -497,6 +512,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         $('radarBtn').hidden = !($('source').value === 'optical' && ['noBefore', 'noAfter', 'allCloud'].includes(e?.code));
       }
     } finally {
+      stopScan();
       $('runBtn').disabled = false; $('cancelBtn').hidden = true; $('progress').hidden = true;
     }
   });
@@ -504,6 +520,33 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('retryBtn').addEventListener('click', () => $('runBtn').click());
   $('radarBtn').addEventListener('click', () => { $('source').value = 'radar'; $('runBtn').click(); });
   window.addEventListener('offline', () => toast(t('offline')));
+
+  // ---------- photo stage: one large picture that flows before → after → what changed ----------
+  const stage = { timer: null, left: 0 };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function showStage(i) {
+    $('stage').dataset.s = String(i);
+    $('stageNav').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === String(i))));
+  }
+  function playStage() {
+    clearInterval(stage.timer);
+    showStage(calm() ? 2 : 0);
+    if (calm()) return;
+    stage.left = 8; // about three rounds, then rest on what changed
+    stage.timer = setInterval(() => {
+      if (document.hidden) return;
+      showStage((Number($('stage').dataset.s) + 1) % 3);
+      if (--stage.left <= 0) { clearInterval(stage.timer); showStage(2); }
+    }, 1500);
+  }
+  $('stageNav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { clearInterval(stage.timer); showStage(b.dataset.s); } });
+  $('stage').addEventListener('click', () => { clearInterval(stage.timer); showStage((Number($('stage').dataset.s) + 1) % 3); });
+  /** Count a figure up to its value once. */
+  function countUp(el, v, digits) {
+    if (calm() || !(v > 0)) { el.textContent = fmt(v, digits); return; }
+    const t0 = performance.now(), step = (now) => { const k = Math.min(1, (now - t0) / 1100); el.textContent = fmt(v * (1 - (1 - k) ** 4), digits); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
 
   function drawRgba(canvas, rgba, w, h) {
     canvas.width = w; canvas.height = h;
@@ -565,10 +608,19 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     drawRgba($('cBefore'), imgOf(r, r.beforeBands), r.width, r.height);
     drawRgba($('cAfter'), imgOf(r, r.afterBands), r.width, r.height);
     drawRgba($('cChange'), changeOnAfter(r), r.width, r.height);
-    $('capBefore').innerHTML = `${esc(t('before'))}<b>${esc(niceDate(r.before.date))}</b>`;
-    $('capAfter').innerHTML = `${esc(t('after'))}<b>${esc(niceDate(r.after.date))}</b>`;
+    $('capBefore').innerHTML = `${esc(t('before'))}<b>${esc(monthOf(r.before.date))}</b>`;
+    $('capChange').innerHTML = `<b>${esc(t('layerChange'))}</b>`;
+    $('capAfter').innerHTML = `${esc(t('after'))}<b>${esc(monthOf(r.after.date))}</b>`;
     renderHotspots();
     $('rSummary').hidden = false;
+    const v = r.mode === 'radar' ? s.changedHa : s.infraHa, big = r.mode === 'radar' ? s.changedPct >= 1 : s.infraPct >= 0.5;
+    $('rHero').hidden = !big;
+    if (big) {
+      const vs = v / 0.714 >= 1.5 ? plainHa(v).replace(/^.*?[（(]/, '').replace(/[）)]\s*$/, '') : '';
+      $('rHero').innerHTML = `<b></b><span>${esc(t('haWord'))} · ${esc(t(r.mode === 'radar' ? 'changed' : 'builtShare'))}<small>${esc(vs)}</small></span>`;
+      if (state.heroFor === r) $('rHero').firstChild.textContent = fmt(v, v < 10 ? 1 : 0); else countUp($('rHero').firstChild, v, v < 10 ? 1 : 0);
+    }
+    if (state.heroFor !== r) { state.heroFor = r; playStage(); }
     const when = { b: niceDate(r.before.date), a: niceDate(r.after.date) };
     const rest = rows.filter(([k]) => k !== 'built').sort((x, y) => y[2] - x[2])[0];
     $('rSummary').textContent = r.mode === 'radar'
@@ -821,6 +873,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const old = all.filter((x) => x.recheck).length;
     $('recheckNote').hidden = !old; $('recheckNote').textContent = t('recheckNote', { n: old });
     $('sitesEmpty').hidden = all.length > 0;
+    document.body.classList.toggle('no-places', !all.length);
     $('siteFilterField').hidden = all.length < 4;
     $('fleetFold').hidden = $('fleetSay').hidden = all.length === 0;
     $('checkAllBtn').hidden = all.length === 0;
@@ -1363,6 +1416,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (!dates.length) { fail(t('bdRecent')); return; }
     if (navigator.onLine === false) { fail(t('offline')); return; }
     const ctrl = new AbortController();
+    startScan(site.bbox);
     bd.run = { id: site.id, ctrl }; state.batch = ctrl; // counts as the one running analysis
     renderBuild(site);
     const got = []; let base = null, lastErr = null;
@@ -1414,6 +1468,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       await putFrames(site.id, { dates: b.dates, urls: got.slice(1).map((x) => x.url) });
       if (store.getSite(site.id)) store.updateSite(site.id, { build: { ...b, madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
     } finally {
+      stopScan();
       bd.run = null; state.batch = null; $('progress').hidden = true;
       if (dossierId() === site.id && document.body.dataset.view === 'site') renderDossier();
     }
@@ -1644,6 +1699,13 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('advFold').querySelector('summary').addEventListener('click', () => { if (isPhone() && !$('advFold').open) { setSheet('full'); setTimeout(() => $('advFold').scrollIntoView({ block: 'start', behavior: 'smooth' }), 320); } });
   $('dsFold').addEventListener('toggle', () => { if ($('dsFold').open && document.body.dataset.view === 'site') renderDossier(); });
   $('importBtn').addEventListener('click', () => $('importFile').click());
+  function applyTheme() {
+    const th = store.settings.theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = th;
+    document.querySelector('meta[name=theme-color]').content = th === 'light' ? '#ffffff' : '#070a16';
+    $('themeBtn').textContent = t(th === 'light' ? 'themeDark' : 'themeLight');
+  }
+  $('themeBtn').addEventListener('click', () => { store.setSetting('theme', store.settings.theme === 'light' ? 'dark' : 'light'); applyTheme(); });
   $('tourBtn').addEventListener('click', () => startTour());
   $('navMore').addEventListener('click', (e) => { if (e.target.closest('.menu a, .menu button')) $('navMore').removeAttribute('open'); });
 
@@ -1675,6 +1737,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     renderTypeOptions();
     renderRecent();
     renderChips();
+    applyTheme();
     if (!drawing) $('drawBtn').textContent = t('drawArea');
     updatePolyBtn();
     renderSites();

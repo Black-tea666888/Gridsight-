@@ -121,6 +121,11 @@ def main():
         summ = page.text_content("#rSummary")
         print("summary:", summ)
         assert "newly built" in summ and "football pitches" in summ and "5 Oct 2023" in summ, summ
+        assert page.locator("#stage canvas").count() == 3 and page.locator("#stageNav [aria-pressed=true]").count() == 1
+        first = page.get_attribute("#stage", "data-s"); page.wait_for_function(f"document.getElementById('stage').dataset.s !== '{first}'", timeout=5000)
+        page.click("#capBefore"); page.wait_for_timeout(1800)
+        assert page.get_attribute("#stage", "data-s") == "0", "picking a photo stops the loop"
+        assert page.locator(".scan").count() == 0, "scan beam is removed afterwards"
         ha = float(changed.replace(" ha", "").replace(",", ""))
         assert 85 <= ha <= 115, f"expected ~100 ha changed, got {ha}"
         assert "New buildings or panels" in bars
@@ -134,6 +139,7 @@ def main():
         print("strip dots:", n_dots)
         assert n_dots >= 30
         before_after = page.input_value("#dAfter")
+        page.locator("#stripBox").scroll_into_view_if_needed(); page.wait_for_timeout(200)
         bb = page.locator("#stripBox").bounding_box()
         page.mouse.move(bb["x"] + bb["width"] - 9, bb["y"] + 50)
         page.mouse.down()
@@ -535,6 +541,11 @@ def main():
         mp.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
         mp.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         mp.goto(BASE + "/index.html")
+        # the tab bar stays at the bottom on every page
+        for v in ("sites", "analyze", "trends"):
+            mp.evaluate(f"location.hash = '#{v}'"); mp.wait_for_timeout(200)
+            assert abs(mp.evaluate("innerHeight - document.querySelector('.tabs').getBoundingClientRect().bottom")) < 2, v
+        mp.evaluate("location.hash = '#analyze'"); mp.wait_for_timeout(200)
         # bottom sheet: map fills the screen, sheet snaps peek/half/full
         h_half = mp.evaluate("document.getElementById('panel').offsetHeight")
         g = mp.locator("#sheetGrab").bounding_box()
