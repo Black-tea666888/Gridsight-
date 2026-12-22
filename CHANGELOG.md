@@ -2,6 +2,11 @@
 
 ## 2026-12-22
 
+### Upgrade 50: same question, same answer, sooner
+- Found by comparing two live runs of one place: the "not confirmed yet" figure was 13 ha once and 35 ha once. A photo's cloud mask that failed to download was silently treated as "no cloud".
+- Dropped downloads are now tried again twice; a cloud mask that still cannot be read switches to the other catalogue instead of being ignored.
+- Both dates and all colour bands load at the same time instead of one after another.
+
 ### Upgrade 49: checked against photographs of the live site
 - Fixed: the site's own typeface did not load since upgrade 45 (a quoting mistake); a test now covers it.
 - Fixed: on computers a four-digit result pushed its label into a one-letter column.

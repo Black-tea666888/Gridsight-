@@ -7,12 +7,13 @@ import { scaleOffset } from './stac.js';
 const BAND_KEYS = ['blue', 'green', 'red', 'nir', 'swir'];
 
 export class RasterReader {
-  constructor({ GeoTIFF, proj4, signHref, maxSide = 800, pixelM = 10 }) {
+  constructor({ GeoTIFF, proj4, signHref, maxSide = 800, pixelM = 10, retryMs = 500 }) {
     this.GeoTIFF = GeoTIFF;
     this.proj4 = proj4;
     this.signHref = signHref || ((p, h) => h);
     this.maxSide = maxSide;
     this.pixelM = pixelM;
+    this.retryMs = retryMs;
     this.cache = new Map();
   }
 
@@ -47,13 +48,27 @@ export class RasterReader {
     return { image: chosen, origin: base.getOrigin(), res: [chosenRes, -chosenRes] };
   }
 
+  /** Read one band; a dropped connection is tried again twice before giving up. */
   async readAsset(provider, item, key, grid, resample) {
     const asset = item.assets[provider.bands[key]];
     if (!asset) throw new Error(`Scene is missing band ${key}`);
-    const href = await this.signHref(provider, asset.href);
+    for (let i = 0; ; i++) {
+      let href = null;
+      try {
+        href = await this.signHref(provider, asset.href);
+        return await this.readWindow(href, asset, grid, resample);
+      } catch (e) {
+        this.cache.delete(href); // a half-read file must not be reused
+        if (e.final || i >= 2) throw e;
+        await new Promise((r) => setTimeout(r, this.retryMs * (i + 1)));
+      }
+    }
+  }
+
+  async readWindow(href, asset, grid, resample) {
     const { image, origin, res } = await this.openImage(href, grid.pixelM);
     const win = pixelWindow(grid.projBbox, origin, res, image.getWidth(), image.getHeight());
-    if (!win) throw new Error('Area is outside the scene footprint');
+    if (!win) throw Object.assign(new Error('Area is outside the scene footprint'), { final: true });
     const [data] = await image.readRasters({
       window: win, width: grid.width, height: grid.height,
       resampleMethod: resample, interleave: false, fillValue: 0,
@@ -64,11 +79,11 @@ export class RasterReader {
   /** Read Sentinel-1 RTC VV/VH backscatter (linear power, float32) on the grid. */
   async readRadar(provider, item, grid, onBand) {
     const out = { width: grid.width, height: grid.height };
-    for (const key of ['vv', 'vh']) {
+    await Promise.all(['vv', 'vh'].map(async (key) => {
       const { data } = await this.readAsset(provider, item, key, grid, 'bilinear');
       out[key] = Float32Array.from(data, (v) => (Number.isFinite(v) && v > 0 ? v : 0));
       onBand?.(key);
-    }
+    }));
     return out;
   }
 
@@ -80,7 +95,11 @@ export class RasterReader {
     const out = { width: grid.width, height: grid.height };
     const n = grid.width * grid.height;
     out.raw0 = new Uint8Array(n);
-    for (const key of BAND_KEYS) {
+    // All bands at once. A cloud mask that exists but cannot be read is an error, never "no cloud":
+    // carrying on without it would quietly change the answer.
+    const sclRead = item.assets[provider.bands.scl]
+      ? this.readAsset(provider, item, 'scl', grid, 'nearest').then(({ data }) => { out.scl = Uint8Array.from(data); }) : (out.scl = null, Promise.resolve());
+    await Promise.all([sclRead, ...BAND_KEYS.map(async (key) => {
       const { data, asset } = await this.readAsset(provider, item, key, grid, 'bilinear');
       const { scale, offset } = scaleOffset(item, asset);
       const f = new Float32Array(n);
@@ -90,13 +109,7 @@ export class RasterReader {
       }
       out[key] = f;
       onBand?.(key);
-    }
-    try {
-      const { data } = await this.readAsset(provider, item, 'scl', grid, 'nearest');
-      out.scl = Uint8Array.from(data);
-    } catch {
-      out.scl = null; // SCL optional: fall back to no cloud mask
-    }
+    })]);
     onBand?.('scl');
     return out;
   }

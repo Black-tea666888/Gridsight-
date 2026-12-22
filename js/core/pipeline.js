@@ -86,9 +86,11 @@ export class Pipeline {
     const confirmDate = shiftDate(afterDate, -75);
     const third = opts.confirm === false || confirmDate < shiftDate(beforeDate, 60) ? Promise.resolve(null)
       : this.sceneNear({ bbox, date: confirmDate, windowDays: 30, maxCloud: Math.max(maxCloud, 40), like: { providerId: provider.id, epsg, grid }, minClear: 70, floor: 40, maxTries: 2, signal }).catch(() => null);
-    const A = await pick(beforeCands);
+    // Both dates load together; only when they landed on the same photo is the later one chosen again.
+    const afterCands = b.items.filter((it) => itemEpsg(it) === epsg);
+    let [A, B] = await Promise.all([pick(beforeCands), pick(afterCands)]);
     if (!A) throw codeError('noBefore');
-    const B = await pick(b.items.filter((it) => itemEpsg(it) === epsg), A.it.id);
+    if (B?.it.id === A.it.id) B = await pick(afterCands, A.it.id);
     if (!B) throw codeError('sameScene');
     if (A.clear < 5 || B.clear < 5) throw codeError('allCloud');
     const before = A.it, after = B.it, sa = A.bands, sb = B.bands;
@@ -143,14 +145,12 @@ export class Pipeline {
     let done = 0;
     const tick = () => { done++; onProgress('read', 0.1 + (0.8 * done) / (4 * n)); check(); };
     const readAll = async (items) => {
-      const got = [], errs = [];
-      for (const it of items) {
-        try { got.push(await this.reader.readRadar(provider, it, grid, tick)); } catch (e) { check(); errs.push(e); } // one unreadable pass is not fatal
-      }
+      const errs = [];
+      const got = (await Promise.all(items.map((it) => this.reader.readRadar(provider, it, grid, tick).catch((e) => { check(); errs.push(e); return null; })))).filter(Boolean); // one unreadable pass is not fatal
       if (!got.length) throw errs[0];
       return got;
     };
-    const pa = await readAll(as), pb = await readAll(bs), ra = meanRadar(pa), rb = meanRadar(pb);
+    const [pa, pb] = await Promise.all([readAll(as), readAll(bs)]), ra = meanRadar(pa), rb = meanRadar(pb);
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
     const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;

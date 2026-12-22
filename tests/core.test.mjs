@@ -221,7 +221,7 @@ test('Pipeline retries the next catalogue when imagery reads fail', async () => 
   };
   const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ confirm: false, bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
   assert.equal(r.providerId, 'planetary');
-  assert.deepEqual(used, ['earthsearch', 'planetary', 'planetary']);
+  assert.deepEqual(used, ['earthsearch', 'earthsearch', 'planetary', 'planetary']); // both dates load together
   assert.equal(r.stats.changedPct, 0);
 });
 
@@ -432,7 +432,7 @@ test('optical pipeline skips scenes that are cloudy over the area', async () => 
     async readScene(p, item) { read.push(item.id); return bands(item.id.includes('cloudy')); },
   };
   const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ confirm: false, bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
-  assert.deepEqual(read, ['b-cloudy', 'b-clear', 'a-clear']);
+  assert.deepEqual([...read].sort(), ['a-clear', 'b-clear', 'b-cloudy']);
   assert.equal(r.before.id, 'b-clear');
   assert.equal(r.before.clearPct, 100);
   const allCloud = { ...readerFake, async readScene() { return bands(true); } };
@@ -923,4 +923,23 @@ test('focused overlay keeps new building solid and quiets the rest', async () =>
   assert.deepEqual(a([C.BUILT, C.VEG_LOSS ?? 2, 0], true), [200, 64, 0]);
   assert.deepEqual(a([C.VEG_LOSS ?? 2, 0], true), [200, 0], 'nothing built: full strength');
   assert.deepEqual(a([C.BUILT, 2], false), [200, 200]);
+});
+
+test('a dropped connection is retried, and an unreadable cloud mask is never treated as clear sky', async () => {
+  const { RasterReader } = await import('../js/core/raster.js');
+  const provider = { id: 'x', bands: { blue: 'blue', green: 'green', red: 'red', nir: 'nir', swir: 'swir', scl: 'scl' } };
+  const grid = { width: 2, height: 1, projBbox: [0, 0, 20, 10], pixelM: 10 };
+  const item = { properties: {}, assets: Object.fromEntries(Object.keys(provider.bands).map((k) => [k, { href: k }])) };
+  const make = (failures) => {
+    const left = { ...failures }, tries = {};
+    const image = (k) => ({ getOrigin: () => [0, 10], getResolution: () => [10, -10], getWidth: () => 2, getHeight: () => 1,
+      readRasters: async () => { tries[k] = (tries[k] || 0) + 1; if (left[k]-- > 0) throw new TypeError('Failed to fetch'); return [k === 'scl' ? [9, 4] : [1000, 1000]]; } });
+    const r = new RasterReader({ retryMs: 1, GeoTIFF: { fromUrl: async (k) => ({ getImage: async () => image(k), getImageCount: async () => 1 }) } });
+    return { r, tries };
+  };
+  const ok = make({ scl: 2, red: 1 }), s = await ok.r.readScene(provider, item, grid);
+  assert.deepEqual([...s.scl], [9, 4]); assert.equal(ok.tries.scl, 3); assert.equal(ok.tries.red, 2);
+  await assert.rejects(make({ scl: 9 }).r.readScene(provider, item, grid), /Failed to fetch/);
+  const { scl, ...rest } = item.assets;
+  assert.equal((await make({}).r.readScene(provider, { ...item, assets: rest }, grid)).scl, null, 'a scene without a mask still works');
 });
