@@ -1,6 +1,16 @@
 # Changelog
 
 ## 2026-12-22
+
+### Upgrade 45: feels like an app
+- New mark, home-screen icon and share preview in the same style as the site; plain wording in link previews.
+- "Add to home screen" in the More menu (a prompt on Android and desktop, a hint on iPhone and iPad).
+- Dark start screen. On a slow connection the saved copy opens after 2.5 seconds, and the late answer still updates it.
+
+### Upgrade 44: new building is checked twice
+- A third photo, about 75 days before the newest one, must also show the building. If it does not, the area is listed as "not confirmed yet" instead of "new building".
+- Real-data check: false new building at Topaz (no construction in the period) fell from 748 ha to 32 ha.
+- Trade-off: some real building is held back too. At Bhadla 1,747 ha is confirmed and 518 ha is waiting, compared with about 2,265 ha before.
 - Upgrade 43: new example, the JASM (TSMC Kumamoto) plant in Japan. The live check now follows a phone visitor from a shared link to a named, saved place; on real services a result took 8 to 9 seconds.
 - Upgrade 42: fewer steps, better sharing.
   - Share makes a picture card with the place, both photos and the figure, plus a link. The link opens straight on the result.

@@ -1,14 +1,40 @@
 {
-  "name": "GridSight — satellite change monitoring",
+  "name": "GridSight",
   "short_name": "GridSight",
-  "description": "Compare Sentinel-2 satellite images of energy sites and track what changed.",
+  "description": "See what got built, from space.",
   "start_url": "./index.html",
+  "id": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1f3cff",
+  "orientation": "any",
+  "background_color": "#070a16",
+  "theme_color": "#070a16",
+  "categories": [
+    "utilities",
+    "education"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "See changes",
+      "url": "./index.html#analyze"
+    },
+    {
+      "name": "My places",
+      "url": "./index.html#sites"
+    }
   ]
 }

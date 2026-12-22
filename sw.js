@@ -1,6 +1,6 @@
 // GridSight service worker: caches the app shell so it opens offline and installs as an app.
 // Satellite data, map tiles and catalogue searches always go to the network.
-const VERSION = 'gridsight-v46';
+const VERSION = 'gridsight-v47';
 const SHELL = [
   './', './index.html', './methods.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/presets.js', './js/worker.js',
@@ -18,14 +18,16 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Same-origin GETs: network first (so updates show at once), cache as fallback.
+// Same-origin GETs: the network first, so updates show at once; the saved copy when the network fails or
+// takes more than 2.5 seconds. A late answer still refreshes the saved copy.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(e.request).then((res) => {
-      if (res.ok && res.status === 200) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
-      return res;
-    }).catch(() => caches.match(e.request).then((m) => m || caches.match('./index.html'))),
-  );
+  let copy = null;
+  const net = fetch(e.request).then((res) => { if (res.ok && res.status === 200) copy = res.clone(); return res; });
+  // Registered now, not later: a worker may not extend an event that has already been answered.
+  e.waitUntil(net.then(() => copy && caches.open(VERSION).then((c) => c.put(e.request, copy))).catch(() => {}));
+  const saved = () => caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' });
+  const slow = new Promise((resolve) => setTimeout(async () => { const m = await saved(); if (m) resolve(m); }, 2500));
+  e.respondWith(Promise.race([net, slow]).catch(async () => (await saved()) || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
 });

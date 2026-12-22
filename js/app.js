@@ -1777,6 +1777,17 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
   $('themeBtn').addEventListener('click', () => { store.setSetting('theme', store.settings.theme === 'light' ? 'dark' : 'light'); applyTheme(); });
   $('tourBtn').addEventListener('click', () => startTour());
+  // Home screen: Android and desktop offer a prompt; on iPhone and iPad the visitor uses the Share menu.
+  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const apple = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let installEvent = null;
+  if (apple && !installed) $('installBtn').hidden = false;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; $('installBtn').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
+  $('installBtn').addEventListener('click', async () => {
+    if (!installEvent) { toast(t('installApple')); return; }
+    installEvent.prompt(); await installEvent.userChoice; installEvent = null; $('installBtn').hidden = true;
+  });
   $('navMore').addEventListener('click', (e) => { if (e.target.closest('.menu a, .menu button')) $('navMore').removeAttribute('open'); });
 
   // keyboard shortcuts (ignored while typing)
