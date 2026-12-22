@@ -4,7 +4,7 @@ import { readFileSync, statSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
 const root = normalize(new URL('..', import.meta.url).pathname);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.tif': 'image/tiff', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.tif': 'image/tiff', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.jpg': 'image/jpeg' };
 const port = Number(process.argv[2] || 8765);
 
 createServer((req, res) => {

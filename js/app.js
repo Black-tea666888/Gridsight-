@@ -9,6 +9,7 @@ import { parseSitesFile } from './core/importer.js';
 import { METHOD, SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS, presetName } from './presets.js';
+import { STORIES } from './stories.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck, levelOf, levelName, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
 import { timelineDates, startDates, detectBuilt, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
@@ -86,7 +87,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
 
   const onFleet = () => ['sites', 'site'].includes(document.body.dataset.view);
   function setBbox(b, fit = true, keepPolygon = false) {
-    $('found').hidden = true;
+    $('found').hidden = true; hideStories();
     if (!validBbox(b)) { toast(t('errors.area')); return false; }
     state.bbox = b;
     if (!keepPolygon) { state.polygon = null; map.removeLayer(aoiPoly); }
@@ -97,6 +98,25 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (fit && !onFleet()) map.fitBounds(aoi.getBounds(), { padding: [40, 40], maxZoom: 15 });
     return true;
   }
+
+  // ---------- stories: real places filling up, shown until a place is chosen ----------
+  let storyEye = null;
+  function hideStories() { if ($('stories').hidden) return; $('stories').hidden = true; storyEye?.disconnect(); $('storyRail').querySelectorAll('video').forEach((v) => v.pause()); }
+  function renderStories() {
+    $('storyRail').innerHTML = STORIES.map((s, i) => `<button type="button" class="story" data-i="${i}"><video muted loop playsinline preload="none" poster="stories/${s.id}.jpg" src="stories/${s.id}.mp4" tabindex="-1" aria-hidden="true"></video><span><b>${esc(s[lang] || s.name)}</b>${s.from.slice(0, 4)} → ${s.to.slice(0, 4)}</span></button>`).join('');
+    storyEye?.disconnect();
+    const still = calm() || navigator.connection?.saveData;
+    storyEye = new IntersectionObserver((es) => es.forEach((e) => { const v = e.target; if (e.isIntersecting && !still) v.play().catch(() => {}); else v.pause(); }), { threshold: 0.6 });
+    $('storyRail').querySelectorAll('video').forEach((v) => storyEye.observe(v));
+  }
+  $('storiesClose').addEventListener('click', hideStories);
+  $('storyRail').addEventListener('click', (e) => {
+    const s = STORIES[e.target.closest('.story')?.dataset.i];
+    if (!s || state.abort || state.batch) return;
+    $('source').value = 'optical';
+    setBbox(s.bbox); $('dBefore').value = s.from; $('dAfter').value = s.to; nameArea(s[lang] || s.name);
+    $('runBtn').click();
+  });
 
   // ---------- draw area ----------
   let drawing = false, drawStart = null, drawRect = null;
@@ -1751,6 +1771,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   history.scrollRestoration = 'manual';
   let lastHash = location.hash; const scrolls = {};
   window.addEventListener('scroll', () => { scrolls[lastHash.split('?')[0]] = window.scrollY; }, { passive: true });
+  if (!state.bbox) { renderStories(); $('stories').hidden = false; }
   window.addEventListener('hashchange', () => {
     const back = lastHash.startsWith('#site?') && location.hash === '#sites' ? scrolls['#sites'] || 0 : 0;
     lastHash = location.hash; route(); window.scrollTo(0, back);
@@ -1807,7 +1828,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   setHeaderVar();
   setSheet('half');
   /** On phones in Inspect, reveal the map by lowering the sheet; elsewhere scroll the map into view. */
-  function revealMap() {
+  function revealMap() { hideStories();
     if (isPhone() && !$('view-analyze').hidden) setSheet('peek');
     else document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -1985,6 +2006,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (state.batch) $('checkAllBtn').textContent = t('stopChecks');
     const keep = $('preset').value;
     renderPresets(); $('preset').value = keep;
+    if (!$('stories').hidden) renderStories();
     renderTypeOptions();
     renderRecent();
     renderChips();

@@ -40,6 +40,7 @@
 <link rel="modulepreload" href="js/core/store.js">
 <link rel="modulepreload" href="js/frames.js">
 <link rel="modulepreload" href="js/presets.js">
+<link rel="modulepreload" href="js/stories.js">
 </head>
 <body>
 <a class="skip" href="#view-analyze" data-i18n="skip">Skip to controls</a>
@@ -68,6 +69,10 @@
   <section class="mapwrap" aria-label="Map">
     <div id="map" role="application" aria-label="Map" data-i18n-aria="mapLabel"></div>
     <div class="mapstat" id="mapStat" hidden></div>
+    <section class="stories" id="stories" aria-labelledby="storiesTitle" hidden>
+      <div class="sthead"><h2 id="storiesTitle" data-i18n="storiesTitle">Built before your eyes</h2><button class="btn" id="storiesClose" type="button" data-i18n-aria="close" aria-label="Close">✕</button></div>
+      <div class="strail" id="storyRail"></div>
+    </section>
     <div class="polybar" id="polyBar" hidden><button class="btn primary" id="polyDone" type="button">Finish</button><button class="btn" id="polyStop" type="button" data-i18n="cancel">Cancel</button></div>
     <button class="btn tooltoggle" id="toolToggle" type="button" aria-expanded="false" aria-controls="mapTools" data-i18n="layers">Layers</button>
     <div class="maptools" id="mapTools">

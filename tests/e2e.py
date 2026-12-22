@@ -91,6 +91,9 @@ def main():
         page.goto(BASE + "/index.html")
         page.wait_for_selector("#preset option:nth-child(2)", state="attached")
         page.wait_for_function("document.querySelector('link[rel=stylesheet][href*=\"fonts.googleapis\"]').media === 'all'", timeout=8000)
+        assert page.locator(".story").count() == 5 and page.is_visible("#stories")
+        page.wait_for_function("[...document.querySelectorAll('.story video')].some(v => !v.paused)", timeout=8000)
+        page.click("#storiesClose"); assert page.is_hidden("#stories") and page.evaluate("[...document.querySelectorAll('.story video')].every(v => v.paused)")
         assert page.is_visible("#runBtn") and page.is_hidden("#win") and page.is_hidden("#bbox"), "expert fields start folded"
         unfold(page)
         assert page.evaluate("typeof window.Chart") == "undefined", "Chart.js should load lazily"
@@ -615,6 +618,7 @@ def main():
         assert mp.is_hidden("#mapTools")
         assert mp.is_hidden("#toolToggle"), "nothing to show before a result"
         mp.evaluate("document.body.classList.add('has-result')")
+        mp.click("#storiesClose", timeout=3000) if mp.is_visible("#storiesClose") else mp.evaluate("document.getElementById('storiesClose').click()")
         mp.click("#toolToggle")
         assert mp.is_visible("#mapTools") and mp.is_visible("#layerChange")
         width = mp.evaluate("document.documentElement.scrollWidth")

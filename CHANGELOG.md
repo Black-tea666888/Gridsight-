@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Upgrade 61: the first thing you see is a place being built
+- Five real stories play over the map until a place is chosen: TSMC Arizona, Taoyuan Airport's third terminal, JASM Kumamoto, Benban and Qigu. Pressing one checks that place. The clips were made with GridSight's own video button; each loads only when it is on screen, and they stay still with reduced motion or data saving on.
+
 ### Upgrade 60: stories that end on a clear day
 - The last photo of a history is chosen from a wider period so it is not lost in cloud (seen at JASM, Kumamoto), and the video leaves cloudy pictures out.
 - When the history and the two-date check give different areas, the page says why.
