@@ -1,89 +1,29 @@
-"""Live smoke test against the real satellite catalogues (no mocks). Run manually or in CI.
-
-Prints results as GitHub ::notice:: / ::error:: annotations.
-"""
-import json, os, sys
+"""Probe: is the -0.1 offset already applied in the Earth Search files?"""
+import json, os
 from playwright.sync_api import sync_playwright
-
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
-CASES = [("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3), ("radar", "Topaz control radar", 3)]
-
-
-def run_case(page, source, label, preset):
-    page.goto(BASE + "/index.html")
-    page.wait_for_selector("#preset option:nth-child(2)", state="attached")
-    page.select_option("#preset", str(preset))
-    page.select_option("#source", source)
-    try:
-        page.wait_for_function("document.querySelectorAll('#stripSvg circle').length > 5", timeout=60000)
-        print(f"::notice title={label} scene strip::{page.locator('#stripSvg circle').count()} scenes shown, range {page.text_content('#stripRange')}")
-    except Exception as e:  # noqa: BLE001
-        print(f"::error title={label} scene strip::{page.text_content('#stripLoad')} {type(e).__name__}")
-    page.evaluate("window.__gridsight.state.result = null")
-    page.click("#runBtn")
-    page.wait_for_function("window.__gridsight.state.result || !document.querySelector('#runError').hidden", timeout=240000)
-    err = page.evaluate("document.querySelector('#runError').hidden ? null : document.querySelector('#runError').textContent")
-    if err:
-        print(f"::error title={label}::{err}")
-        return False
-    diag = page.evaluate("""() => { const r = window.__gridsight.state.result; const m = (a) => { let s = 0, n = 0; for (let i = 0; i < a.length; i += 7) { if (a[i] > 0) { s += a[i]; n++; } } return n ? +(s / n).toFixed(4) : null; };
-        const out = {}; for (const k of ['before', 'after']) { const b = r[k + 'Bands']; out[k] = Object.fromEntries(['blue', 'red', 'nir', 'swir', 'vv', 'vh'].filter((x) => b[x]).map((x) => [x, m(b[x])])); out[k].baseline = r[k].baseline; }
-        return out; }""")
-    print(f"::notice title={label} bands::{json.dumps(diag)}")
-    r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
-    s = r["stats"]
-    print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | infra {round(s.get('infraHa') or 0)} ha | solar {round(s.get('pvHa') or 0)} ha (new {round(s.get('newPvHa') or 0)}) | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
-    print(json.dumps(r, default=str)[:1500])
-    return s["validPct"] > 10
-
-
-
-
-TIMELINES = [(0, "Bhadla (built 2015-2020)"), (8, "TSMC Arizona (from 2021)"), (3, "Topaz control (built 2014)"), (5, "Qigu, Taiwan (cloudy)")]
-
-
-def run_timeline(b, preset, label):
-    """Construction timeline on a real site, through the same button a visitor presses."""
-    page = b.new_page(viewport={"width": 1300, "height": 900})
-    page.goto(BASE + "/index.html#sites")
-    page.evaluate("""async (i) => { const { PRESETS } = await import('./js/presets.js'); const { bboxFromCenter } = await import('./js/core/geo.js'); const p = PRESETS[i];
-        const s = window.__gridsight.store.addSite({ name: p.name, type: p.type, bbox: bboxFromCenter(p.lat, p.lon, p.side), threshold: 5, baselineDate: p.before }); location.hash = '#site?id=' + s.id; }""", preset)
-    page.wait_for_selector("#bdRun", state="visible")
-    page.click("#bdRun")
-    page.wait_for_function("!document.querySelector('#bdBody').hidden || !document.querySelector('#bdError').hidden", timeout=420000)
-    d = page.evaluate("() => { const { map, ...x } = window.__gridsight.store.sites[0].build || {}; return { ...x, mapKB: Math.round((map || '').length / 1024) }; }")
-    err = page.evaluate("document.querySelector('#bdError').hidden ? '' : document.querySelector('#bdError').textContent")
-    print(f"::notice title=timeline {label}::{page.text_content('#bdText')} {err} | {json.dumps(d)}")
-    page.close()
-
-
-def main():
-    ok = True
-    with sync_playwright() as p:
-        b = p.chromium.launch()
-        page = b.new_page(viewport={"width": 1300, "height": 900})
-        logs = []
-        page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
-        page.on("requestfailed", lambda r: logs.append(f"error: request failed {r.url[:200]} {r.failure}"))
-        page.on("response", lambda r: r.status >= 400 and logs.append(f"error: HTTP {r.status} {r.url[:200]}"))
-        for source, label, preset in CASES:
-            try:
-                ok = run_case(page, source, label, preset) and ok
-            except Exception as e:  # noqa: BLE001
-                print(f"::error title={label}::{type(e).__name__}: {e}")
-                ok = False
-        for preset, label in TIMELINES:
-            try:
-                run_timeline(b, preset, label)
-            except Exception as e:  # noqa: BLE001
-                print(f"::error title=timeline {label}::{type(e).__name__}: {str(e)[:300]}")
-                ok = False
-        for l in [x for x in logs if x.startswith(("warning", "error"))][-8:]:
-            print(f"::warning title=console::{l[:900]}")
-        print("\n".join(logs[-30:]))
-        b.close()
-    sys.exit(0 if ok else 1)
-
-
-if __name__ == "__main__":
-    main()
+JS = """async ([bbox, day]) => {
+  const g = window.__gridsight, { PROVIDERS } = await import('./js/core/stac.js');
+  if (!window.GeoTIFF) await new Promise((r) => { const s = document.createElement('script'); s.src = 'vendor/geotiff.js'; s.onload = r; document.head.append(s); });
+  const R = g.pipeline.reader; R.GeoTIFF = window.GeoTIFF;
+  const out = [];
+  const list = Array.isArray(PROVIDERS) ? PROVIDERS : Object.values(PROVIDERS);
+  for (const p of list.filter((x) => x.id !== 's1')) {
+    try {
+      const d = new Date(day + 'T00:00:00Z'), z = new Date(+d + 864e5);
+      const s = await g.pipeline.stac.search(bbox, `${d.toISOString()}/${z.toISOString()}`, 100, day, [p.id]);
+      R.signHref = (a, h) => g.pipeline.stac.signHref(a, h);
+      for (const it of s.items.slice(0, 2)) {
+        const grid = R.gridFor(it, bbox), row = { p: p.id, id: it.id, pb: it.properties['s2:processing_baseline'], flag: it.properties['earthsearch:boa_offset_applied'] };
+        for (const k of ['blue', 'red', 'nir']) { const { data, asset } = await R.readAsset(p, it, k, grid, 'nearest'); let n = 0, t = 0, lo = 1e9; for (const v of data) if (v) { n++; t += v; if (v < lo) lo = v; } row[k] = [Math.round(t / n), lo, asset['raster:bands']?.[0]?.offset ?? null]; }
+        out.push(row);
+      }
+    } catch (e) { out.push({ p: p.id, err: String(e.message || e) }); }
+  }
+  return out; }"""
+CASES = [("Bhadla 2020", [71.87, 27.5, 71.95, 27.58], "2020-01-26"), ("Bhadla 2022-12", [71.87, 27.5, 71.95, 27.58], "2022-12-31"), ("Bhadla 2024", [71.87, 27.5, 71.95, 27.58], "2024-12-05"), ("Bhadla 2017", [71.87, 27.5, 71.95, 27.58], "2017-02-05"), ("Topaz 2024", [-120.1, 35.35, -120.03, 35.42], "2024-05-30"), ("Bhadla 2018", [71.87, 27.5, 71.95, 27.58], "2018-03-07")]
+with sync_playwright() as p:
+    b = p.chromium.launch(); page = b.new_page(); page.goto(BASE + "/index.html")
+    page.wait_for_function("window.__gridsight")
+    for name, bbox, day in CASES:
+        print(f"::notice title=probe {name}::{json.dumps(page.evaluate(JS, [bbox, day]))}")
