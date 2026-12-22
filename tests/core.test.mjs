@@ -1031,3 +1031,12 @@ test('the video story: pictures in order, a fade between them, a pause at the en
   assert.equal(clipMoment(3, 3).done, false); assert.equal(clipMoment(4.3, 3).done, true); assert.equal(clipMoment(4.3, 3).k, 2); assert.equal(clipMoment(4, 3).past, 1); assert.equal(clipMoment(0.1, 3).past, 0);
   assert.equal(clipType(undefined), '');
 });
+
+test('stories: files exist, dates are in the same season, names in every language used', async () => {
+  const { STORIES } = await import('../js/stories.js'), fs = await import('node:fs');
+  for (const s of STORIES) {
+    for (const x of ['mp4', 'jpg']) assert.ok(fs.statSync(new URL(`../stories/${s.id}.${x}`, import.meta.url)).size > 5000);
+    const day = (d) => (Date.parse(d) - Date.parse(`${d.slice(0, 4)}-01-01`)) / 864e5, gap = Math.abs(day(s.from) - day(s.to));
+    assert.ok(Math.min(gap, 365 - gap) <= 30, s.id); assert.ok(s.name && s.zh && s.ja && s.from < s.to);
+  }
+});

@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Upgrade 62: stories compare the same season
+- Story cards compared June with November, so summer greenery fading showed up as hundreds of hectares of lost vegetation. Both dates are now from the same time of year; a test keeps it that way.
+
 ### Upgrade 61: the first thing you see is a place being built
 - Five real stories play over the map until a place is chosen: TSMC Arizona, Taoyuan Airport's third terminal, JASM Kumamoto, Benban and Qigu. Pressing one checks that place. The clips were made with GridSight's own video button; each loads only when it is on screen, and they stay still with reduced motion or data saving on.
 

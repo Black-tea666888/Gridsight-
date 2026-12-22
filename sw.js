@@ -1,6 +1,6 @@
 // GridSight service worker: caches the app shell so it opens offline and installs as an app.
 // Satellite data, map tiles and catalogue searches always go to the network.
-const VERSION = 'gridsight-v63';
+const VERSION = 'gridsight-v64';
 const SHELL = [
   './', './index.html', './methods.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/presets.js', './js/stories.js', './js/worker.js',
