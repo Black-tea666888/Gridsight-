@@ -214,6 +214,8 @@ def main():
         print("new solar ha:", newpv)
         assert 85 <= newpv <= 115, newpv
         n_layers = page.locator(".leaflet-image-layer").count()
+        assert page.is_hidden("#layerPv"), "no panel figures for a place not marked as solar"
+        page.evaluate("document.getElementById('layerPv').closest('label').hidden = false")
         page.check("#layerPv")
         assert page.locator(".leaflet-image-layer").count() == n_layers + 1
         page.uncheck("#layerPv")

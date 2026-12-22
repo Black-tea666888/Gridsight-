@@ -96,7 +96,7 @@ export function fleetReportHtml(sites, kpis, t, now = new Date()) {
   const k = kpis;
   const rows = sites.map((s) => {
     const last = s.history[s.history.length - 1];
-    return `<tr><td>${esc(s.name)}</td><td>${esc(t('types.' + s.type))}</td><td>${esc(t(st[k.statuses[s.id]]))}</td><td>${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : '—')}</td><td>${last ? num(levelOf(last), 1) + '%' : '—'}</td><td>${last ? num(last.infraHa ?? last.changedHa, 1) : '—'}</td><td>${last?.newPvHa ? '≈ ' + num(last.newPvHa * 0.55, 0) : '—'}</td></tr>`;
+    return `<tr><td>${esc(s.name)}</td><td>${esc(t('types.' + s.type))}</td><td>${esc(t(st[k.statuses[s.id]]))}</td><td>${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : '—')}</td><td>${last ? num(levelOf(last), 1) + '%' : '—'}</td><td>${last ? num(last.infraHa ?? last.changedHa, 1) : '—'}</td><td>${s.type === 'solar' && last?.newPvHa ? '≈ ' + num(last.newPvHa * 0.55, 0) : '—'}</td></tr>`;
   }).join('');
   const kp = [[t('kpiSites'), num(k.count, 0)], [t('kpiAlerts'), num(k.alerts, 0)], [t('kpiDue'), num(k.due, 0)], [t('kpiInfra'), num(k.infraHa, 0) + ' ha'], [t('kpiMw'), '≈ ' + num(k.mw.mid, 0) + ' MW']]
     .map(([a, b]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');

@@ -34,7 +34,7 @@ export function fleetKpis(sites, now = Date.now(), dueDays = 7) {
     if (!c) continue;
     checked++;
     infraHa += Number(c.infraHa ?? c.changedHa ?? 0) || 0;
-    newPvHa += Number(c.newPvHa ?? 0) || 0;
+    if (s.type === 'solar') newPvHa += Number(c.newPvHa ?? 0) || 0; // elsewhere dark roofs pass for panels
   }
   return {
     count: sites.length,
@@ -102,7 +102,7 @@ const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? '' : Math.round(Nu
 export function fleetRows(sites, kpis) {
   return sites.map((s) => {
     const c = lastCheck(s), b = s.bbox;
-    const pv = Number(c?.newPvHa ?? 0) || 0, mw = capacityMw(pv);
+    const pv = s.type === 'solar' ? Number(c?.newPvHa ?? 0) || 0 : 0, mw = capacityMw(pv);
     return {
       name: s.name, type: s.type, status: kpis?.statuses?.[s.id] || siteStatus(s, false), mode: s.mode,
       latitude: r6((b[1] + b[3]) / 2), longitude: r6((b[0] + b[2]) / 2),

@@ -611,9 +611,13 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     return base;
   }
 
+  /** Dark roofs and tarmac look like panels from space, so panel figures appear only where the place is known to be solar. */
+  const solarHere = (b) => store.sites.some((x) => x.type === 'solar' && areaKey(x.bbox) === areaKey(b)) || PRESETS.some((p) => p.type === 'solar' && [p.name, p.zh].includes(areaName(b)));
   function renderResult() {
     const r = state.result;
     if (!r) return;
+    $('layerPv').closest('label').hidden = !solarHere(r.bbox);
+    if (!solarHere(r.bbox)) $('layerPv').checked = false;
     const s = r.stats;
     $('resultEmpty').hidden = true; $('resultBody').hidden = false;
     $('rChanged').textContent = shortHa(s.changedHa);
@@ -642,11 +646,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         [t('scene') + ' · ' + t('after'), `${niceDate(r.after.date)} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${shortHa(s.validHa)}`],
         ...(r.confirmDate ? [[t('confirmPhoto'), niceDate(r.confirmDate)]] : []),
-      ...(r.earlierDate ? [[t('earlierPhoto'), niceDate(r.earlierDate)]] : []),
+        ...(r.earlierDate ? [[t('earlierPhoto'), niceDate(r.earlierDate)]] : []),
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
-        [t('pvStat'), `${t('pvNew')} ${shortHa(s.newPvHa)}`],
-        ...(s.newPvHa >= 1 ? [[t('estCapacity'), `≈ ${fmt(capacityMw(s.newPvHa).mid, 0)} MW (${fmt(capacityMw(s.newPvHa).lo, 0)}–${fmt(capacityMw(s.newPvHa).hi, 0)})`]] : []),
+        ...(solarHere(r.bbox) ? [[t('pvStat'), `${t('pvNew')} ${shortHa(s.newPvHa)}`]] : []),
+        ...(solarHere(r.bbox) && s.newPvHa >= 1 ? [[t('estCapacity'), `≈ ${fmt(capacityMw(s.newPvHa).mid, 0)} MW (${fmt(capacityMw(s.newPvHa).lo, 0)}–${fmt(capacityMw(s.newPvHa).hi, 0)})`]] : []),
       ]),
       ...(r.polygon ? [[t('drawPolygon'), shortHa(ringAreaHa(r.polygon))]] : []),
       [t('catalogue'), r.provider],
@@ -695,7 +699,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     r.spots ||= r.mode === 'radar' ? [] : patches(r.classes, w, 1).filter((p) => p.length * cellHa >= 0.15).sort((a, b) => b.length - a.length).slice(0, 3).map((p) => {
       let x0 = w, x1 = 0, y0 = h, y1 = 0;
       for (const i of p) { const x = i % w, y = (i - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      const side = Math.min(w, h, Math.max(28, Math.round(1.5 * Math.max(x1 - x0, y1 - y0) + 8))), at = (a, b, max) => Math.max(0, Math.min(max - side, Math.round((a + b) / 2 - side / 2)));
+      const side = Math.min(w, h, Math.max(48, Math.round(1.5 * Math.max(x1 - x0, y1 - y0) + 8))), at = (a, b, max) => Math.max(0, Math.min(max - side, Math.round((a + b) / 2 - side / 2)));
       const [lon, lat] = linearLonLat(r.bbox)((x0 + x1) / 2, (y0 + y1) / 2, w, h);
       return { x: at(x0, x1, w), y: at(y0, y1, h), side, ha: p.length * cellHa, lat, lon };
     });
@@ -955,7 +959,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
   function checkRecord(r, site) {
     return {
-      infraHa: round(r.stats.infraHa ?? r.stats.changedHa, 2), newPvHa: round(r.stats.newPvHa ?? 0, 2),
+      infraHa: round(r.stats.infraHa ?? r.stats.changedHa, 2), newPvHa: site?.type === 'solar' ? round(r.stats.newPvHa ?? 0, 2) : 0,
       thumb: r === state.result ? thumbFrom($('cChange')) : null,
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
       ...(r.stats.infraPct != null ? { builtPct: round(r.stats.infraPct, 3) } : {}), v: METHOD,
@@ -1445,7 +1449,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('dsKpis').innerHTML = [
       kpiTile(t(last && levelName(last) !== 'builtShare' ? levelName(last) : 'shareOfArea'), last ? `${esc(fmt(levelOf(last), 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
       kpiTile(t('kpiInfra'), last ? `${esc(fmt(last.infraHa ?? last.changedHa, (last.infraHa ?? last.changedHa) < 10 ? 1 : 0))}<i> ${esc(t('haWord'))}</i>` : '—'),
-      ...(last?.newPvHa ? [kpiTile(t('kpiMw'), `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>`)] : []),
+      ...(site.type === 'solar' && last?.newPvHa ? [kpiTile(t('kpiMw'), `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>`)] : []),
       kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`, site.ackPct != null ? t('nextAlertAt', { pct: fmt(nextAlertPct(site.threshold, site.ackPct), 1) }) : ''),
       kpiTile(t('sideKm'), `${esc(fmt(size.w, 1))} × ${esc(fmt(size.h, 1))}<i> km</i>`, `${t('baseline')} ${site.baselineDate ? niceDate(site.baselineDate) : '—'}`),
     ].join('');

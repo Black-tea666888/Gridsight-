@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Upgrade 57: no more solar panels at the airport
+- Dark roofs and tarmac pass for panels: Taoyuan airport was given 21 ha and 11 MW of new solar. Panel area and power now appear only for places marked as solar.
+
 ### Upgrade 56: see what is new, up close
 - The three largest new patches get their own before/after close-up, with a button that opens the same spot in Google Maps' finer imagery (its photo date may differ).
 - When a year brought nothing new, one button looks back five years instead.

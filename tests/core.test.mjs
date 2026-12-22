@@ -514,10 +514,10 @@ test('fleet KPIs, statuses, ordering and capacity estimate', async () => {
   const fl = await import('../js/core/fleet.js');
   const now = Date.parse('2026-12-14T00:00:00Z');
   const mk = (id, name, extra) => normalizeSite({ id, name, bbox: [120, 23, 120.02, 23.02], ...extra });
-  const a = mk('a', 'Alpha', { history: [{ changedPct: 9, infraHa: 30, newPvHa: 20 }], lastCheckedAt: '2026-12-13T00:00:00Z', alert: true });
+  const a = mk('a', 'Alpha', { type: 'solar', history: [{ changedPct: 9, infraHa: 30, newPvHa: 20 }], lastCheckedAt: '2026-12-13T00:00:00Z', alert: true });
   const b = mk('b', 'Bravo', { history: [{ changedPct: 1, changedHa: 4 }], lastCheckedAt: '2026-11-01T00:00:00Z' });
   const c = mk('c', 'Charlie', {});
-  const d = mk('d', 'Delta', { history: [{ changedPct: 2, infraHa: 1, newPvHa: 0 }], lastCheckedAt: '2026-12-12T00:00:00Z' });
+  const d = mk('d', 'Delta', { type: 'grid', history: [{ changedPct: 2, infraHa: 1, newPvHa: 7 }], lastCheckedAt: '2026-12-12T00:00:00Z' });
   const k = fl.fleetKpis([a, b, c, d], now);
   assert.equal(k.count, 4);
   assert.equal(k.checked, 3);
