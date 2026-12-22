@@ -314,6 +314,7 @@
       <section class="card buildcard" id="buildCard" aria-labelledby="bdTitle">
         <div class="bdhead"><h3 id="bdTitle" data-i18n="bdTitle">Construction timeline</h3><button class="btn" id="bdRun" type="button" data-i18n="bdBuild">Build timeline</button></div>
         <p class="bdtext" id="bdText"></p>
+        <p class="muted" id="bdWhy" data-i18n="bdWhy" hidden></p>
         <p class="error" id="bdError" role="alert" hidden></p>
         <div class="progress" id="bProgress" hidden><div class="bar"><i id="bProgBar"></i></div><span id="bProgText"></span></div>
         <div class="bdgrid" id="bdBody" hidden>
@@ -326,7 +327,7 @@
             <button class="btn" id="bdVideo" type="button" data-i18n="bdVideo" hidden>Make a video</button>
             <div class="clip" id="bdClip" hidden><video id="bdClipV" controls playsinline loop muted></video>
               <div class="actions wrap"><button class="btn primary" id="bdClipShare" type="button" data-i18n="copyLink">Share</button><button class="btn" id="bdClipSave" type="button" data-i18n="clipSave">Save</button></div></div>
-            <label class="autocheck"><input type="checkbox" id="bdTint" checked> <span data-i18n="bdTint">Show build dates</span></label>
+            <label class="autocheck"><input type="checkbox" id="bdTint"> <span data-i18n="bdTint">Show build dates</span></label>
           </div>
         </div>
       </section>

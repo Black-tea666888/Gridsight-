@@ -195,7 +195,7 @@ export class Pipeline {
    * `like` is the first scene returned for the same area: later scenes stay in its projection and catalogue.
    * Returns null when nothing near the date is clear enough.
    */
-  async sceneNear({ bbox, date, windowDays = 30, maxCloud = 50, like = null, minClear = 80, floor = 35, maxTries = 3, maxSide = 480, signal, onBand = () => {} }) {
+  async sceneNear({ bbox, date, windowDays = 30, maxCloud = 50, like = null, minClear = 80, floor = 35, maxTries = 3, maxSide = 480, look = 5, signal, onBand = () => {} }) {
     const check = () => { if (signal?.aborted) throw new CancelledError(); };
     const r = await this.stac.search(bbox, dateWindow(date, windowDays), maxCloud, date, like ? [like.providerId] : undefined);
     check();
@@ -205,7 +205,7 @@ export class Pipeline {
     const same = r.items.filter((x) => itemEpsg(x) === epsg);
     if (!same.length) return null;
     const grid = like?.grid || this.reader.gridFor(same[0], bbox, epsg, maxSide);
-    const { list } = await this.clearestFirst(r.provider, same, grid, 5);
+    const { list } = await this.clearestFirst(r.provider, same, grid, look);
     check();
     for (const it of list.slice(0, maxTries)) {
       const bands = await this.reader.readScene(r.provider, it, grid, () => { check(); onBand(); });

@@ -2,6 +2,11 @@
 
 ## 2026-12-23
 
+### Upgrade 60: stories that end on a clear day
+- The last photo of a history is chosen from a wider period so it is not lost in cloud (seen at JASM, Kumamoto), and the video leaves cloudy pictures out.
+- When the history and the two-date check give different areas, the page says why.
+- History pictures open without the colour layer; it is one tick away.
+
 ### Upgrade 59: from an answer to its story in one press
 - "Watch how it was built" on a result keeps the place, opens it and starts its construction history (at least five years back).
 - In the video, newly finished ground glows orange once and then gives way to the photograph, instead of staying covered in colours. Area seen only in the newest photo does not glow.

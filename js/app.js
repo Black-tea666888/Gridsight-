@@ -1503,6 +1503,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('bdRun').classList.toggle('primary', !b && !running);
     $('bdText').textContent = b ? buildText(b, t, fmt, site.type === 'solar', /zh|ja/.test(lang) ? '' : ' ', niceDate) : t('bdHelp');
     $('bdText').classList.toggle('muted', !b);
+    const one = site.history.at(-1)?.infraHa, many = b?.ha.at(-1);
+    $('bdWhy').hidden = !(b && one > 1 && Math.abs(one - many) > 0.15 * Math.max(one, many));
     $('bdBody').hidden = !b;
     if (!b) return;
     if (bd.made !== b) {
@@ -1511,7 +1513,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       getFrames(site.id).then(async (f) => {
         if (bd.made !== b || !f || f.dates?.join() !== b.dates.join()) return;
         const imgs = await Promise.all(f.urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; })));
-        if (bd.made === b) { bd.frames = imgs; $('bdVideo').hidden = !clipType(); drawBuild(); }
+        if (bd.made === b) { bd.frames = imgs; bd.clear = f.clear || []; $('bdVideo').hidden = !clipType(); drawBuild(); }
       });
     }
     $('bdRange').max = String(b.dates.length);
@@ -1547,17 +1549,21 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function clipPainter(site, b, frames) {
     const W = 1080, H = 1350, P = 56, S = W - P * 2, n = b.dates.length, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
     const head = (px, w = 800) => { g.font = `${w} ${px}px "Schibsted Grotesk", system-ui, sans-serif`; }, text = (px, w = 400) => { g.font = `${w} ${px}px "IBM Plex Sans", system-ui, sans-serif`; };
-    const steps = frames.map((img, i) => { // everything heavy is prepared once
+    // Cloudy pictures are left out of the film (their figures still count), unless that would leave too few.
+    let use = frames.map((_, i) => i).filter((i) => frames[i] && (bd.clear?.[i] ?? 100) >= 80);
+    if (use.length < 4) use = frames.map((_, i) => i).filter((i) => frames[i]);
+    const N = use.length, ha = use.map((i) => b.ha[i]);
+    const steps = use.map((i) => { const img = frames[i]; // everything heavy is prepared once
       const f = Object.assign(document.createElement('canvas'), { width: S, height: S }), q = f.getContext('2d'), k = Math.min(img.width, img.height);
       q.imageSmoothingQuality = 'high'; q.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, S, S);
       return f;
     });
     // What was finished since the picture before glows once, then the photograph speaks for itself. The newest
     // photo's additions are not confirmed yet, so they do not glow.
-    const glow = frames.map((_, i) => {
-      if (i + 1 >= n) return null;
+    const glow = use.map((i, u) => {
+      const from = u ? use[u - 1] + 2 : 1, to = Math.min(i + 1, n - 1); // finished since the picture shown before
       const px = new Uint8ClampedArray(b.w * b.h * 4), m = Math.min(b.w, b.h); let any = false;
-      for (let j = 0; j < bd.map.length; j++) if (bd.map[j] === i + 1) { px.set([255, 122, 60, 215], j * 4); any = true; }
+      for (let j = 0; j < bd.map.length; j++) if (bd.map[j] >= from && bd.map[j] <= to) { px.set([255, 122, 60, 215], j * 4); any = true; }
       if (!any) return null;
       const f = Object.assign(document.createElement('canvas'), { width: S, height: S }), q = f.getContext('2d');
       q.drawImage(canvasFrom(px, b.w, b.h), (b.w - m) / 2, (b.h - m) / 2, m, m, 0, 0, S, S);
@@ -1565,7 +1571,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     });
     const max = Math.max(1, b.ha[n - 1]);
     const draw = (s) => {
-      const m = clipMoment(s, n), from = m.k ? b.ha[m.k - 1] : 0, ha = from + (b.ha[m.k] - from) * m.fade;
+      const m = clipMoment(s, N), from = m.k ? ha[m.k - 1] : 0, now = from + (ha[m.k] - from) * m.fade;
       g.globalAlpha = 1; g.fillStyle = '#070a16'; g.fillRect(0, 0, W, H);
       g.fillStyle = '#93a4ff'; head(30); g.textAlign = 'right'; g.fillText('GridSight', W - P, 80); g.textAlign = 'left';
       g.fillStyle = '#f1f3ff'; let px = 46; head(px); while (g.measureText(site.name).width > S - 210 && px > 24) head(--px); g.fillText(site.name, P, 84, S - 200);
@@ -1575,13 +1581,13 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       if (glow[m.k]) { g.globalAlpha = m.fade * (1 - m.past); g.drawImage(glow[m.k], P, 122); }
       g.restore();
       const y = 122 + S;
-      g.fillStyle = '#f1f3ff'; head(54); g.fillText(monthOf(b.dates[m.k]), P, y + 80);
-      g.fillStyle = '#ff8a5c'; head(54); g.textAlign = 'right'; g.fillText(t('bdBuilt', { ha: fmt(ha, max < 10 ? 1 : 0) }), W - P, y + 80); g.textAlign = 'left';
+      g.fillStyle = '#f1f3ff'; head(54); g.fillText(monthOf(b.dates[use[m.k]]), P, y + 80);
+      g.fillStyle = '#ff8a5c'; head(54); g.textAlign = 'right'; g.fillText(t('bdBuilt', { ha: fmt(now, max < 10 ? 1 : 0) }), W - P, y + 80); g.textAlign = 'left';
       g.fillStyle = '#1e2542'; g.fillRect(P, y + 112, S, 10); g.fillStyle = '#ff8a5c'; g.fillRect(P, y + 112, S * m.at, 10);
       g.fillStyle = '#8f98bd'; text(22); g.fillText(t('footer'), P, y + 166, S);
       return m.done;
     };
-    return { canvas: c, draw, total: clipMoment(0, n).total };
+    return { canvas: c, draw, total: clipMoment(0, N).total };
   }
   $('bdVideo').addEventListener('click', async () => {
     if (clip.ctrl) { clip.ctrl.abort(); return; }
@@ -1640,11 +1646,12 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       const all = [baseline, ...dates], win = Math.max(15, Math.min(30, Math.floor(gap / 2)));
       const show = (i, d, f = 0) => { if (dossierId() === site.id) progress('b', t('bdStep', { i: i + 1, n: all.length, d }), 0.9 * (i + f) / all.length); };
       const read = async (d, windowDays, onBand) => {
-        const x = await pipeline.sceneNear({ bbox: site.bbox, date: d, windowDays, like: base, signal: ctrl.signal, onBand });
+        const last = d === dates.at(-1); // the story ends on this one, so look further back for a clear day
+        const x = await pipeline.sceneNear({ bbox: site.bbox, date: d, windowDays: last ? Math.max(windowDays, Math.min(75, Math.floor(gap * 0.8))) : windowDays, look: last ? 10 : 5, like: base, signal: ctrl.signal, onBand });
         if (!x || got.some((g) => g.date === x.date)) return x;
         const small = downsampleRgba(trueColor(x.bands, x.grid.width, x.grid.height), x.grid.width, x.grid.height, 480);
         const { green, red, nir, swir } = x.bands;
-        got.push({ date: x.date, green, red, nir, swir, valid: x.valid, url: canvasFrom(small.rgba, small.width, small.height).toDataURL('image/jpeg', 0.8) });
+        got.push({ date: x.date, clear: Math.round(x.clear), green, red, nir, swir, valid: x.valid, url: canvasFrom(small.rgba, small.width, small.height).toDataURL('image/jpeg', 0.8) });
         base ||= { ...x, bands: null, valid: null };
         return x;
       };
@@ -1681,7 +1688,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       for (let i = got.length - 1; i > 0; i--) if (got[i].date <= first && got[i] !== got[0]) got.splice(i, 1);
       if (extra.length) b = work();
       const s = shrinkMap(onset, w, h, 320);
-      await putFrames(site.id, { dates: b.dates, urls: got.slice(1).map((x) => x.url) });
+      await putFrames(site.id, { dates: b.dates, urls: got.slice(1).map((x) => x.url), clear: got.slice(1).map((x) => x.clear) });
       if (store.getSite(site.id)) store.updateSite(site.id, { build: { ...b, madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
     } finally {
       stopScan();
