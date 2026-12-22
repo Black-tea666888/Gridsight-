@@ -53,6 +53,7 @@ const COLS = {
   size: ['size_km', 'side_km', 'size', 'km'],
   west: ['west', 'minlon', 'min_lon', 'xmin'], south: ['south', 'minlat', 'min_lat', 'ymin'],
   east: ['east', 'maxlon', 'max_lon', 'xmax'], north: ['north', 'maxlat', 'max_lat', 'ymax'],
+  baseline: ['baseline', 'baseline_date', 'start_date'],
   threshold: ['threshold', 'alert_pct'], mode: ['mode', 'source'], notes: ['notes', 'note', 'description', 'comment', '備註'],
 };
 
@@ -88,7 +89,7 @@ function fromCsv(text) {
       if (get(r, 'lat') !== '' && get(r, 'lon') !== '' && Math.abs(lat) <= 84 && Math.abs(lon) <= 180) bbox = bboxFromCenter(lat, lon, sizeKm(get(r, 'size')));
     }
     if (!bbox || !validBbox(bbox)) { skipped++; return; }
-    sites.push({ name: get(r, 'name') || `Site ${i + 1}`, type: guessType(get(r, 'type')), bbox, mode: readMode(get(r, 'mode')), threshold: get(r, 'threshold') ? num(get(r, 'threshold')) : undefined, notes: get(r, 'notes') });
+    sites.push({ name: get(r, 'name') || `Site ${i + 1}`, type: guessType(get(r, 'type')), bbox, mode: readMode(get(r, 'mode')), baselineDate: get(r, 'baseline') || null, threshold: get(r, 'threshold') ? num(get(r, 'threshold')) : undefined, notes: get(r, 'notes') });
   });
   return { sites, skipped };
 }
@@ -123,7 +124,7 @@ function fromGeoJson(data) {
     }
     if (!site || !validBbox(site.bbox)) { skipped++; return; }
     const th = num(pick(COLS.threshold));
-    sites.push({ ...site, name, type, mode: readMode(pick(COLS.mode)), threshold: Number.isFinite(th) && th > 0 ? th : undefined, notes: pick(COLS.notes) });
+    sites.push({ ...site, name, type, mode: readMode(pick(COLS.mode)), baselineDate: pick(COLS.baseline) || null, threshold: Number.isFinite(th) && th > 0 ? th : undefined, notes: pick(COLS.notes) });
   });
   return { sites, skipped };
 }

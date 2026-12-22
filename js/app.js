@@ -11,6 +11,7 @@ import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
+import { defaultBaseline, baselineFor, sortSites, clusterPoints, worstStatus } from './core/portfolio.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
 
@@ -777,6 +778,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function kpiTile(label, value, sub = '', tone = '') {
     return `<div class="kpi ${tone}"><span>${esc(label)}</span><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   }
+  const PAGE = 24;
+  state.listLimit = PAGE;
   function renderSites() {
     const all = store.sites;
     const k = fleetKpis(all, Date.now(), dueDays());
@@ -800,8 +803,12 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('typeFilter').innerHTML = `<option value="">${esc(t('filterAllTypes'))}</option>` +
       SITE_TYPES.filter((ty) => types.includes(ty)).map((ty) => `<option value="${ty}"${ty === state.fleetType ? ' selected' : ''}>${esc(t('types.' + ty))}</option>`).join('');
     $('typeFilter').hidden = types.length < 2;
-    const sites = filterSites(fleetOrder(all, k), k, { q: $('siteFilter').value, status: state.fleetStatus, type: state.fleetType, typeLabel: (ty) => t('types.' + ty) });
-    $('filterCount').textContent = sites.length < all.length ? t('filterShowing', { n: sites.length, total: all.length }) : '';
+    const matched = filterSites(sortSites(fleetOrder(all, k), $('siteSort').value), k, { q: $('siteFilter').value, status: state.fleetStatus, type: state.fleetType, typeLabel: (ty) => t('types.' + ty) });
+    const sites = matched.slice(0, state.listLimit);
+    $('filterCount').textContent = matched.length < all.length ? t('filterShowing', { n: matched.length, total: all.length }) : '';
+    const rest = matched.length - sites.length;
+    $('moreSites').hidden = rest <= 0;
+    $('moreSites').textContent = t('showMore', { n: Math.min(PAGE, rest), total: rest });
     $('sitesList').innerHTML = sites.map((s) => {
       const last = lastCheck(s);
       const st = k.statuses[s.id];
@@ -845,22 +852,39 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       <time>${esc(String(c.checkedAt).slice(0, 10))}</time>
       <span><i class="dot${c.alert ? ' alert' : ''}"></i>${esc(s2.name)}</span>
       <b>${esc(fmt(c.infraHa ?? c.changedHa, 1))} ha · ${esc(fmt(c.changedPct, 1))}%</b></a></li>`).join('');
-    // fleet map: one marker per site, coloured by status
-    fleetLayer.clearLayers();
-    state.fleetShown = sites;
-    for (const s of sites) {
-      const c = bboxCenter(s.bbox);
-      L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 2.5, fillColor: STATUS_COLOR[k.statuses[s.id]], fillOpacity: 1 })
-        .bindTooltip(s.name, { direction: 'top', offset: [0, -8] })
-        .on('click', () => {
-          const li = document.querySelector(`.site[data-id="${CSS.escape(s.id)}"]`);
-          if (li) { li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1400); }
-        })
-        .addTo(fleetLayer);
-    }
+    state.fleetShown = matched;
+    drawFleetMarkers(k);
     if (!$('view-sites').hidden) showFleetMap(state.fitFleet);
     state.fitFleet = false;
   }
+  // Fleet map: one marker per site, nearby sites grouped into a count that opens on tap.
+  function drawFleetMarkers(k = fleetKpis(store.sites, Date.now(), dueDays())) {
+    fleetLayer.clearLayers();
+    const z = map.getZoom();
+    if (z == null) return;
+    const pts = (state.fleetShown || store.sites).map((s) => { const c = bboxCenter(s.bbox), p = map.project([c.lat, c.lon], z); return { x: p.x, y: p.y, s, c }; });
+    for (const g of clusterPoints(pts, 52)) {
+      const st = worstStatus(g.items.map((i) => k.statuses[i.s.id]));
+      if (g.items.length === 1) {
+        const { s, c } = g.items[0];
+        L.circleMarker([c.lat, c.lon], { radius: 9, color: '#fff', weight: 2.5, fillColor: STATUS_COLOR[st], fillOpacity: 1 })
+          .bindTooltip(esc(s.name), { direction: 'top', offset: [0, -8] })
+          .on('click', () => {
+            const li = document.querySelector(`.site[data-id="${CSS.escape(s.id)}"]`);
+            if (!li) { location.hash = `#site?id=${encodeURIComponent(s.id)}`; return; }
+            li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1400);
+          })
+          .addTo(fleetLayer);
+      } else {
+        const lat = g.items.reduce((v, i) => v + i.c.lat, 0) / g.items.length, lon = g.items.reduce((v, i) => v + i.c.lon, 0) / g.items.length;
+        const d = 34 + Math.min(18, Math.log2(g.items.length) * 4);
+        L.marker([lat, lon], { title: t('clusterLabel', { n: g.items.length }), alt: t('clusterLabel', { n: g.items.length }), icon: L.divIcon({ className: `cluster st-${st}`, html: `<b>${g.items.length}</b>`, iconSize: [d, d] }) })
+          .on('click', () => map.fitBounds(g.items.map((i) => [i.c.lat, i.c.lon]), { padding: [60, 60], maxZoom: 14 }))
+          .addTo(fleetLayer);
+      }
+    }
+  }
+  map.on('zoomend', () => { if (map.hasLayer(fleetLayer)) drawFleetMarkers(); });
   // Map markers follow the list filters; changing the status or type filter zooms to the sites shown.
   function showFleetMap(fit = false) {
     if (!map.hasLayer(fleetLayer)) fleetLayer.addTo(map);
@@ -888,16 +912,22 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     showFleetMap(true);
   });
 
-  $('siteFilter').addEventListener('input', () => renderSites());
+  $('siteFilter').addEventListener('input', () => { state.listLimit = PAGE; renderSites(); });
   $('statusChips').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-st]');
     if (!b) return;
+    state.listLimit = PAGE;
     state.fleetStatus = b.dataset.st === state.fleetStatus ? 'all' : b.dataset.st;
     state.fitFleet = true;
     renderSites();
   });
   $('typeFilter').addEventListener('change', () => { state.fleetType = $('typeFilter').value; state.fitFleet = true; renderSites(); });
   document.addEventListener('click', (e) => { document.querySelectorAll('details.more[open]').forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); }); });
+  $('siteSort').addEventListener('change', () => { state.listLimit = PAGE; renderSites(); });
+  $('moreSites').addEventListener('click', () => {
+    const at = state.listLimit; state.listLimit += PAGE; renderSites();
+    $('sitesList').children[at]?.querySelector('h3 a')?.focus({ preventScroll: true });
+  });
   $('sitesList').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
@@ -957,7 +987,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('dsMsg').textContent = $('sitesMsg').textContent;
     try {
       const today = ymd(new Date());
-      const baseline = site.baselineDate || site.history[0]?.before;
+      const baseline = baselineFor(site, today);
+      if (!site.baselineDate) { store.updateSite(site.id, { baselineDate: baseline }); site = store.getSite(site.id); }
       const r = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: today, windowDays: 30, maxCloud: clampNum($('cloud').value, 0, 100, 30), mode: site.mode });
       state.result = r; state.activeSiteId = site.id;
       renderResult();
@@ -965,9 +996,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       $('sitesMsg').textContent = ''; $('dsMsg').textContent = '';
       return true;
     } catch (e) {
-      $('sitesMsg').textContent = `${site.name}: ${friendlyError(e)}`;
+      $('sitesMsg').textContent = $('dsMsg').textContent = e instanceof CancelledError ? '' : `${site.name}: ${friendlyError(e)}`;
       return false;
-    }
+    } finally { $('progress').hidden = true; }
   }
   // Check many sites in a row, with progress, a Stop button, and an early stop when checks keep failing.
   const AUTO_LIMIT = 10;
@@ -1052,7 +1083,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       const r = parseSitesFile(await f.text(), f.name);
       let n = 0, dupes = 0;
       if (r.kind === 'backup') n = store.importJson(r.text);
-      else ({ added: n, duplicates: dupes } = store.addSites(r.sites));
+      else ({ added: n, duplicates: dupes } = store.addSites(r.sites.map((s) => ({ ...s, baselineDate: /^\d{4}-\d{2}-\d{2}$/.test(s.baselineDate || '') ? s.baselineDate : defaultBaseline(ymd(new Date())) }))));
+      state.fleetStatus = 'all'; state.fleetType = ''; $('siteFilter').value = ''; state.listLimit = PAGE; state.fitFleet = n > 0;
       renderSites();
       const msg = t('imported', { n }) + (dupes ? ' · ' + t('importDupes', { n: dupes }) : '') + (r.skipped ? ' · ' + t('importSkipped', { n: r.skipped }) : '');
       $('sitesMsg').textContent = msg; toast(msg);

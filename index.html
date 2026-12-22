@@ -246,10 +246,12 @@
         <div class="filterrow">
           <label for="siteFilter" class="sr" data-i18n="filterSites">Filter sites</label><input id="siteFilter" type="search" data-i18n-ph="filterSites" placeholder="Filter sites">
           <label for="typeFilter" class="sr" data-i18n="siteType">Type</label><select id="typeFilter"></select>
+          <label for="siteSort" class="sr" data-i18n="sortBy">Sort by</label><select id="siteSort"><option value="priority" data-i18n="sortPriority">Most urgent first</option><option value="change" data-i18n="sortChange">Largest change %</option><option value="infra" data-i18n="sortInfra">Most new infrastructure</option><option value="name" data-i18n="sortName">Name</option><option value="area" data-i18n="sortArea">Largest area</option></select>
         </div>
         <p class="muted" id="filterCount" role="status"></p>
       </div>
       <ul class="sites" id="sitesList"></ul>
+      <button class="btn showmore" id="moreSites" type="button" hidden></button>
     </div>
 
     <!-- SITE DOSSIER -->

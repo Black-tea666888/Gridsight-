@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-22
+- Upgrade 37: imported sites can finally be checked. Sites from a CSV or GeoJSON file without a baseline date (every import since upgrade 27) always failed with "the after date must be later"; they now start from the file's baseline column or from one year ago (same season), and sites imported earlier are repaired on their next check. Also fixed: site names were inserted as HTML in map tooltips, so a crafted share link could run code — they are now plain text. For large fleets: nearby map markers group into counts that open on tap, the list loads 24 sites at a time, can be sorted five ways, and importing zooms the map to the new sites.
 - Upgrade 36: safer spreadsheet exports. Site names come from imported files and shared links, and a name starting with = + - or @ would run as a formula when a CSV export is opened in Excel or Google Sheets. Such text is now kept as text (with a leading '), and GridSight removes that mark again when the file is imported. The change-history chart on site pages and reports also shows each check's date and value when you hover or tap a point.
 
 ## 2026-12-21

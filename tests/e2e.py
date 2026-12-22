@@ -2,7 +2,7 @@
 
 Run:  node tests/fixtures.mjs && node tests/serve.mjs 8765 &  python3 tests/e2e.py
 """
-import json, os, re, sys
+import datetime, json, os, re, sys
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
@@ -34,7 +34,9 @@ def stac_handler(route):
         return
     dt = body.get("datetime", "")
     start = dt.split("/")[0][:10]
-    if start[:4] >= "2025":
+    # "One year ago" (the default baseline of imported sites) must be a before scene.
+    age = (datetime.date.today() - datetime.date.fromisoformat(start)).days
+    if start[:4] >= "2025" and not 300 <= age <= 400:
         feats = [item("after_scene", "2025-11-02")]
     else:
         feats = [item(f"before_scene_{start[:7]}", start[:8] + "05")]
@@ -433,12 +435,12 @@ def main():
         assert not p3.evaluate("document.querySelector('#exportMenu').open")
         print("fleet csv:", fleet_csv.splitlines()[1][:100])
         before_n = p3.locator("#sitesList .site").count()
-        p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,27.5,71.9\nNo loc,wind,,\n"}])
+        p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,23.133,120.087\nNo loc,wind,,\n"}])
         p3.wait_for_function(f"document.querySelectorAll('#sitesList .site').length === {before_n + 1}")
         assert "1" in p3.text_content("#sitesMsg"), p3.text_content("#sitesMsg")
         print("csv import:", p3.text_content("#sitesMsg"))
         # importing the same file again adds no copies
-        p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,27.5,71.9\n"}])
+        p3.set_input_files("#importFile", files=[{"name": "plants.csv", "mimeType": "text/csv", "buffer": b"name,type,lat,lon\nImported PV,solar,23.133,120.087\n"}])
         p3.wait_for_function("document.querySelector('#sitesMsg').textContent.includes('already in your list')")
         assert p3.locator("#sitesList .site").count() == before_n + 1
         print("csv re-import:", p3.text_content("#sitesMsg"))
@@ -448,7 +450,8 @@ def main():
         p3.click("#statusChips button[data-st='new']")
         assert p3.locator("#sitesList .site").count() == n_new, (n_new, p3.locator("#sitesList .site").count())
         assert "Showing" in p3.text_content("#filterCount")
-        assert p3.locator("path.leaflet-interactive").count() == n_new, "map markers follow the filter"
+        marked = p3.locator("path.leaflet-interactive").count() + sum(int(x) for x in p3.locator(".cluster b").all_inner_texts())
+        assert marked == n_new, ("map markers follow the filter", marked, n_new)
         p3.click("#statusChips button[data-st='new']")
         assert p3.locator("#sitesList .site").count() == before_n + 1
         print("status filter: new =", n_new)
@@ -459,6 +462,23 @@ def main():
         p3.select_option("#dueDays", "30")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.dueDays") == 30
         assert p3.input_value("#dueDays") == "30"
+        # an imported site has a baseline and can really be checked; its name is never treated as HTML
+        p3.locator(".site", has_text="Imported PV").locator('[data-act="check"]').click()
+        p3.wait_for_function("[...document.querySelectorAll('.site')].some((x) => x.textContent.includes('Imported PV') && x.querySelector('img.thumb'))", timeout=30000)
+        total = p3.evaluate("__gridsight.store.sites.length")
+        many = "name,type,lat,lon\n<img src=x onerror=window.pwned=1>,solar,10,10\n" + "".join(f"Plant {i},{['solar','wind','coal','bess'][i % 4]},{23.128 + i * .0001:.4f},{120.088 + i * .0001:.4f}\n" for i in range(60))
+        p3.set_input_files("#importFile", files=[{"name": "many.csv", "mimeType": "text/csv", "buffer": many.encode()}])
+        p3.wait_for_function(f"__gridsight.store.sites.length === {total + 61}")
+        assert p3.locator("#sitesList .site").count() == 24
+        p3.click("#moreSites")
+        assert p3.locator("#sitesList .site").count() == 48
+        assert p3.locator(".leaflet-marker-icon.cluster").count() >= 1, "clusters"
+        p3.fill("#siteFilter", "onerror"); p3.wait_for_timeout(200)
+        p3.locator("path.leaflet-interactive").first.hover(force=True); p3.wait_for_timeout(300)
+        assert p3.locator(".leaflet-tooltip").count() == 1 and p3.evaluate("window.pwned") is None, "site names are escaped"
+        p3.fill("#siteFilter", "Plant 5"); p3.select_option("#siteSort", "name")
+        assert p3.locator("#sitesList h3 a").all_inner_texts()[:2] == ["Plant 5", "Plant 50"]
+        p3.fill("#siteFilter", "")
         p3.screenshot(path="tests/out_fleet.png", full_page=True)
         c3.close()
 

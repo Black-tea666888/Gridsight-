@@ -815,3 +815,24 @@ test('history chart points carry date and value tooltips', async () => {
   assert.ok(svg.includes('<title>2026-11-01: 2.3%</title>'), svg);
   assert.ok(svg.includes('<title>2026-12-01: 7.0%</title>'));
 });
+
+test('portfolio: baseline fallback, sorting and clustering', async () => {
+  const P = await import('../js/core/portfolio.js');
+  assert.equal(P.defaultBaseline('2028-02-29'), '2027-02-28');
+  assert.equal(P.defaultBaseline('2026-12-22'), '2025-12-22');
+  assert.equal(P.baselineFor({ baselineDate: null, history: [] }, '2026-12-22'), '2025-12-22');
+  assert.equal(P.baselineFor({ baselineDate: null, history: [{ before: '2024-01-01' }] }, '2026-12-22'), '2024-01-01');
+  const bbox = [120, 23, 120.02, 23.02];
+  const s = [normalizeSite({ id: '1', name: 'Site 10', bbox }), normalizeSite({ id: '2', name: 'Site 9', bbox, history: [{ changedPct: 8, infraHa: 3 }] })];
+  assert.deepEqual(P.sortSites(s, 'name').map((x) => x.id), ['2', '1']);
+  assert.deepEqual(P.sortSites(s, 'infra').map((x) => x.id), ['2', '1']);
+  assert.deepEqual(P.sortSites(s).map((x) => x.id), ['1', '2']);
+  const c = P.clusterPoints([{ x: 0, y: 0 }, { x: 10, y: 5 }, { x: 200, y: 0 }, { x: -20, y: -20 }], 34);
+  assert.deepEqual(c.map((x) => x.items.length), [3, 1]);
+  assert.equal(P.worstStatus(['ok', 'due', 'alert']), 'alert');
+});
+
+test('importer keeps a baseline column, including our own CSV export', async () => {
+  const { parseSitesFile } = await import('../js/core/importer.js');
+  assert.equal(parseSitesFile('name,lat,lon,baseline_date\nA,23,120,2024-05-01\n', 'a.csv').sites[0].baselineDate, '2024-05-01');
+});
