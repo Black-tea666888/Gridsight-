@@ -1,10 +1,10 @@
-H='6fbe75ab21f6ddf4c80706fca319b53ca6ac6034'
+H='bbffa99bcaa207c46f853dc6a9e0d34ea4618898'
 import os, json, time, subprocess
 from playwright.sync_api import sync_playwright
 os.makedirs('shots', exist_ok=True); L = []
 subprocess.run(f'git fetch -q --unshallow origin main:refs/remotes/origin/main; git fetch -q origin up55; git worktree add -q /tmp/v0 7b87105; git worktree add -q /tmp/v1 {H}', shell=True)
 S0 = [('benban',[32.68,24.40,32.80,24.50],'2017-12-01'),('topaz',[-120.10,35.34,-120.02,35.42],'2018-06-01'),('tsmc_az',[-112.18,33.75,-112.13,33.80],'2020-06-01'),('qigu',[120.07,23.11,120.11,23.15],'2018-01-01'),('taoyuan',[121.21,25.06,121.26,25.10],'2018-01-01')]
-S=S0[2:3]
+S=S0[1:]
 with sync_playwright() as p:
     b = p.chromium.launch()
     for i in (1,):
