@@ -901,3 +901,8 @@ test('construction timeline: extra dates go inside the interval where building b
   assert.deepEqual(B.startDates({ ...b, ha: [0, 0, 0, 0, 0] }), []);
   assert.deepEqual(B.startDates({ ...b, dates: ['2024-02-01', '2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'] }), []);
 });
+
+test('radar passes are averaged in linear power, ignoring gaps', () => {
+  const m = an.meanRadar([{ width: 2, height: 1, vv: Float32Array.from([1, 0]), vh: Float32Array.from([0, 0]) }, { width: 2, height: 1, vv: Float32Array.from([3, 4]), vh: Float32Array.from([2, 0]) }]);
+  assert.deepEqual([...m.vv], [2, 4]); assert.deepEqual([...m.vh], [2, 0]);
+});

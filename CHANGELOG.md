@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2026-12-22
+- Upgrade 39: closer start dates and quieter radar.
+  - The construction timeline reads up to three more scenes inside the interval where building began. On real data the start narrowed from about eight months to two or three: TSMC Arizona to March–May 2021, Benban to August–November 2018.
+  - Radar mode averages up to three passes on each side and uses a 3.5 dB limit. In a test against optical results, averaging alone cut false change on the Topaz control from 21% to 13% while finding more of Benban (81% to 88%).
+  - Growth rates are measured over at least half a year, so a slow site is no longer called finished because of one fast month.
 - Upgrade 38: corrected measurements and a construction timeline.
   - **Fixed: most optical results before today were wrong.** Earth Search files from recent processing already have the −0.1 reflectance offset applied, but its catalogue still lists it, and GridSight subtracted it a second time. The same scene read 1,000 units lower there than on Planetary Computer. This made whole areas look changed: Bhadla showed 9,330 ha "built" (now 2,265 ha) and the Topaz control 65% changed (now 11%). Earlier entries in this file that quote those figures as checks on real data were mistaken.
   - Sites checked with the old method are marked as due, and the Fleet page says why.

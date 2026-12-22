@@ -344,7 +344,7 @@ export const toDb = (v) => 10 * Math.log10(v);
  * Radar change: log-ratio of speckle-filtered VV (and VH) between dates.
  * A pixel changes when either polarisation moves by at least thresholdDb.
  */
-export function compareRadar(before, after, width, height, pixelAreaM2, thresholdDb = 3, opts = {}) {
+export function compareRadar(before, after, width, height, pixelAreaM2, thresholdDb = 3.5, opts = {}) {
   const n = width * height;
   const aoi = opts.aoiMask || null;
   const avv = boxMean(before.vv, width, height), bvv = boxMean(after.vv, width, height);
@@ -378,6 +378,21 @@ export function compareRadar(before, after, width, height, pixelAreaM2, threshol
       vvAfterDb: valid ? sb / valid : null,
     },
   };
+}
+
+/** Mean backscatter of several passes, ignoring no-data. Averaging in linear power is what removes speckle. */
+export function meanRadar(passes) {
+  if (passes.length === 1) return passes[0];
+  const out = { ...passes[0] };
+  for (const k of ['vv', 'vh']) {
+    out[k] = new Float32Array(passes[0][k].length);
+    for (let i = 0; i < out[k].length; i++) {
+      let v = 0, n = 0;
+      for (const p of passes) if (p[k][i] > 0) { v += p[k][i]; n++; }
+      out[k][i] = n ? v / n : 0;
+    }
+  }
+  return out;
 }
 
 /** Radar comparison job with hotspots (for the worker or inline use). */

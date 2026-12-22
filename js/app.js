@@ -433,7 +433,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       if (mode === 'radar') {
         return await pipeline.analyzeRadar({
           bbox, polygon, beforeDate, afterDate, windowDays: Math.min(windowDays, 30),
-          thresholdDb: { low: 4, med: 3, high: 2 }[$('sens').value] || 3, signal: ctrl.signal,
+          thresholdDb: { low: 4.5, med: 3.5, high: 2.5 }[$('sens').value] || 3.5, signal: ctrl.signal,
           onProgress: (s, f) => progress('', t(steps[s]), f),
         });
       }
@@ -523,8 +523,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }).join('') + `<div class="barrow"><span class="sw" style="background:#787878"></span><span>${esc(t('invalid'))}</span><b>${fmt(100 - s.validPct, 0)}%</b></div>`;
     const kv = [
       ...(r.mode === 'radar' ? [
-        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${t('orbit')} ${r.before.orbit}`],
-        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${t('orbit')} ${r.after.orbit}`],
+        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${t('orbit')} ${r.before.orbit}${r.before.passes > 1 ? ' · ' + t('passes', { n: r.before.passes }) : ''}`],
+        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${t('orbit')} ${r.after.orbit}${r.after.passes > 1 ? ' · ' + t('passes', { n: r.after.passes }) : ''}`],
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
         [t('vvDb'), `${fmt(s.vvBeforeDb, 1)} → ${fmt(s.vvAfterDb, 1)} dB`],
       ] : [

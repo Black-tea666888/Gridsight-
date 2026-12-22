@@ -2,7 +2,7 @@
 
 import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER, sameOrbit } from './stac.js';
 import { itemEpsg, polygonMask, validRing } from './geo.js';
-import { validMask, analyzePair, analyzeRadarPair, sceneSummary, radarSummary, radarImage, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
+import { validMask, meanRadar, analyzePair, analyzeRadarPair, sceneSummary, radarSummary, radarImage, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
@@ -107,8 +107,9 @@ export class Pipeline {
    * opts: { bbox, polygon, beforeDate, afterDate, windowDays, thresholdDb, onProgress, signal }
    */
   async analyzeRadar(opts) {
-    const { bbox, polygon = null, beforeDate, afterDate, windowDays = 12, thresholdDb = 3, onProgress = () => {}, signal } = opts;
+    const { bbox, polygon = null, beforeDate, afterDate, windowDays: asked = 12, thresholdDb = 3.5, passes = 3, onProgress = () => {}, signal } = opts;
     const check = () => { if (signal?.aborted) throw new CancelledError(); };
+    const windowDays = Math.max(asked, 20); // the satellite returns every 12 days: wide enough for three passes
     onProgress('search', 0.05);
     const a = await this.stac.search(bbox, dateWindow(beforeDate, windowDays), 100, beforeDate, ['s1']);
     check();
@@ -116,21 +117,31 @@ export class Pipeline {
     const b = await this.stac.search(bbox, dateWindow(afterDate, windowDays), 100, afterDate, ['s1']);
     check();
     if (!b.items.length) throw codeError('noAfter');
-    // Try before-scene candidates until one has a matching orbit on the after date.
-    let before = null, after = null;
+    // Passes must share orbit and direction. Take the orbit with the most passes on both sides, nearest dates first.
+    let as = [], bs = [];
     for (const cand of a.items.slice(0, 8)) {
-      const m = b.items.find((it) => sameOrbit(cand, it) && itemEpsg(it) === itemEpsg(cand) && it.id !== cand.id);
-      if (m) { before = cand; after = m; break; }
+      const same = (it) => sameOrbit(cand, it) && itemEpsg(it) === itemEpsg(cand);
+      const x = a.items.filter(same).slice(0, passes), y = b.items.filter((it) => same(it) && !x.some((k) => k.id === it.id)).slice(0, passes);
+      if (Math.min(x.length, y.length) > Math.min(as.length, bs.length)) { as = x; bs = y; }
     }
-    if (!before) throw codeError('noOrbitMatch');
+    if (!as.length) throw codeError('noOrbitMatch');
+    const n = Math.min(as.length, bs.length), before = as[0], after = bs[0];
+    as = as.slice(0, n); bs = bs.slice(0, n);
     const provider = a.provider;
     const epsg = itemEpsg(before);
     const grid = this.reader.gridFor(before, bbox, epsg);
     this.reader.signHref = (p, h) => this.stac.signHref(p, h);
     let done = 0;
-    const tick = () => { done++; onProgress('read', 0.1 + (0.8 * done) / 4); check(); };
-    const ra = await this.reader.readRadar(provider, before, grid, tick);
-    const rb = await this.reader.readRadar(provider, after, grid, tick);
+    const tick = () => { done++; onProgress('read', 0.1 + (0.8 * done) / (4 * n)); check(); };
+    const readAll = async (items) => {
+      const got = [], errs = [];
+      for (const it of items) {
+        try { got.push(await this.reader.readRadar(provider, it, grid, tick)); } catch (e) { check(); errs.push(e); } // one unreadable pass is not fatal
+      }
+      if (!got.length) throw errs[0];
+      return got;
+    };
+    const pa = await readAll(as), pb = await readAll(bs), ra = meanRadar(pa), rb = meanRadar(pb);
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
     const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
@@ -140,7 +151,7 @@ export class Pipeline {
     const info = (it) => ({ id: it.id, date: String(it.properties.datetime).slice(0, 10), cloud: null, epsg: itemEpsg(it), orbit: `${it.properties['sat:orbit_state'] || ''} ${it.properties['sat:relative_orbit'] ?? ''}`.trim() });
     return {
       mode: 'radar', bbox, provider: provider.name, providerId: provider.id, grid,
-      width: grid.width, height: grid.height, before: info(before), after: info(after),
+      width: grid.width, height: grid.height, before: { ...info(before), passes: pa.length }, after: { ...info(after), passes: pb.length },
       beforeBands: ra, afterBands: rb, classes, pv: null, stats, rawHotspots, thresholdDb,
       polygon: aoiMask ? polygon : null, alternatives: { before: a.items.length, after: b.items.length },
     };

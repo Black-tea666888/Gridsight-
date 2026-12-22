@@ -120,14 +120,18 @@ export function describeBuild(b) {
   if (total < Math.max(1, 0.01 * (b.areaHa || 0))) return { state: 'none', total };
   const at = [b.baseline, ...b.dates], v = [0, ...b.ha];
   const rate = (i, j) => (v[j] - v[i]) / Math.max(0.5, (ms(at[j]) - ms(at[i])) / DAY / MONTH);
+  // Rates are taken over at least half a year, so closely spaced dates cannot exaggerate a burst.
+  const back = (j) => { let i = j - 1; while (i > 0 && ms(at[j]) - ms(at[i]) < 180 * DAY) i--; return i; };
   let peak = 0, peakAt = 1;
-  for (let i = 1; i < n; i++) { const r = rate(i - 1, i); if (r > peak) { peak = r; peakAt = i; } }
-  const recent = rate(Math.max(0, n - 3), n - 1); // the last two confirmed steps
+  for (let j = 1; j < n; j++) { const r = rate(back(j), j); if (r > peak) { peak = r; peakAt = j; } }
+  let from = Math.max(0, n - 3);
+  while (from > 0 && ms(at[n - 1]) - ms(at[from]) < 180 * DAY) from--;
+  const recent = rate(from, n - 1); // the last two confirmed steps
   const s = v.findIndex((x) => x >= 0.1 * total);
   const e = v.findIndex((x) => x >= 0.9 * total);
   return {
     state: recent < 0.15 * peak ? 'level' : 'growing', total, recent, peak,
-    startFrom: at[s - 1], startTo: at[s], peakFrom: at[peakAt - 1], peakTo: at[peakAt], levelAt: at[e],
+    startFrom: at[s - 1], startTo: at[s], peakFrom: at[back(peakAt)], peakTo: at[peakAt], levelAt: at[e],
   };
 }
 
