@@ -1,4 +1,4 @@
-H='789e16349dd317d130cbc288e9c161bd145c3dac'
+H='9e98bfe2f4534c5be2f520daedc8f3f0b401f636'
 import os, json, time, subprocess
 from playwright.sync_api import sync_playwright
 os.makedirs('shots', exist_ok=True); L = []
@@ -6,7 +6,7 @@ subprocess.run(f'git fetch -q --unshallow origin main:refs/remotes/origin/main; 
 P = [('taichung',24.137,120.687,3,'2021-12-12'),('ximen',25.042,121.507,3,'2021-12-12'),('shibuya',35.659,139.70,3,'2021-12-12'),('taoyuan',25.0797,121.2342,3,'2021-12-12'),('tainan_fab',23.1104,120.27525,3,'2021-12-12'),('qigu',23.13,120.09,3,'2021-12-12'),('topaz',35.38,-120.07,10,'2021-12-12'),('iowa',42.03,-93.6,5,'2021-12-01'),('tsmc_az',33.775,-112.158,3,'2020-11-13'),('benban',24.435,32.71,10,'2017-11-15'),('bhadla',27.5,71.95,10,'2017-02-15')]
 with sync_playwright() as p:
     b = p.chromium.launch()
-    for i in range(2):
+    for i in (1,):
         s = subprocess.Popen(['python3','-m','http.server',str(8800+i)], cwd=f'/tmp/v{i}', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
         for n,la,lo,side,d in P:
             g = b.new_context(viewport={'width':390,'height':844}, service_workers='block').new_page()
