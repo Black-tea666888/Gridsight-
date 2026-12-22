@@ -2,6 +2,13 @@
 
 ## 2026-12-22
 
+### Upgrade 47: calmer screens, side-by-side on computers
+- On wide screens the map stays in view on the left while the question and the answer scroll on the right.
+- The map badge appears only when something was found; "0.0 hectares" in warning orange is gone.
+- "More options" shows six choices; search window, cloud limit and exact bounds moved into "For experts".
+- A place's history no longer draws a chart from a single update, shows the same label twice, or cuts off its table on phones.
+- Fixed a stray button hidden under the zoom control on computers.
+
 ### Upgrade 46: plainer numbers
 - Result bars and the list of changed spots use the same everyday unit word as the summary, with a decimal only below 10.
 - The construction chart shows months in the visitor's language instead of 2019-11-01, and whole numbers on its axis.

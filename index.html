@@ -127,7 +127,7 @@
             <label for="recent" data-i18n="recent">Recent analyses</label>
             <div class="row gap"><select id="recent"></select><button class="btn ghost" id="clearRecent" type="button" data-i18n="clearRecent">Clear</button></div>
           </div>
-          <div class="grid2">
+          <div class="grid2 pair">
             <div class="field">
               <label for="side" data-i18n="sideKm">Area size</label>
               <select id="side">
@@ -164,9 +164,12 @@
             <div class="stripbox" id="stripBox"><svg id="stripSvg" role="img" aria-label="Scene timeline"></svg><div class="stripload" id="stripLoad" hidden></div></div>
             <p class="stripinfo" id="stripInfo"></p>
           </div>
-          <div class="grid2">
+          <div class="grid2 pair">
             <div class="field"><label for="dBefore" data-i18n="before">Before</label><input type="date" id="dBefore"></div>
             <div class="field"><label for="dAfter" data-i18n="after">After</label><input type="date" id="dAfter"></div>
+          </div>
+          <details class="fold sub" id="proFold"><summary data-i18n="proOpen">For experts</summary>
+          <div class="grid2">
             <div class="field"><label for="win" data-i18n="windowDays">Search window (± days)</label><input type="number" id="win" min="3" max="90" value="20"></div>
             <div class="field"><label for="cloud" data-i18n="maxCloud">Max cloud cover (%)</label><input type="number" id="cloud" min="0" max="100" value="30"></div>
           </div>
@@ -176,6 +179,7 @@
             <button class="btn" type="submit" data-i18n="apply">Apply</button>
           </form>
           <small class="muted" id="bboxHint" data-i18n="bboxLabel">Bounding box (W, S, E, N)</small>
+          </details>
         </details>
       </section>
 

@@ -566,3 +566,18 @@ body.no-places[data-view=sites] .mapwrap { display: none }
 .site:has(.more[open]), .fleethead:has(.more[open]) { position: relative; z-index: 40; transform: none }
 :root[data-theme=dark] .leaflet-control-layers-toggle { background-color: transparent !important; filter: invert(1) brightness(1.7) }
 @media (max-width: 600px) { .result { scroll-margin-top: 34px } }
+
+/* Paired fields stay side by side on phones; expert settings sit one level deeper. */
+.grid2.pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+.fold.sub { margin-top: 12px; border-top: 1px solid var(--line) }
+#dsMeta .nw { white-space: nowrap }
+@media (max-width: 600px) { #dsTable :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(6)) { display: none } #dsTable :is(th, td) { padding-inline: 6px } #dsTable th { font-size: 12px } }
+
+/* Wide screens: the map stays in view on the left while the answer scrolls on the right. */
+@media (min-width: 1001px) {
+  body[data-view=analyze] .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 34vw); align-items: start; max-width: none }
+  body[data-view=analyze] .mapwrap { position: sticky; top: var(--hdr, 64px); height: calc(100dvh - var(--hdr, 64px)); min-height: 0 }
+  body[data-view=analyze] .panel { max-width: none; width: 100%; margin: 0; padding: 20px 24px 40px }
+  body[data-view=analyze] .panel :is(.ask, .result, .stage, .stagenav, .summary) { max-width: none; width: 100% }
+}
+@media (min-width: 601px) { body .btn.tooltoggle { display: none } }

@@ -612,21 +612,21 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }).join('') + `<div class="barrow"><span class="sw" style="background:#787878"></span><span>${esc(t('invalid'))}</span><b>${fmt(100 - s.validPct, 0)}%</b></div>`.repeat(s.validPct < 98 ? 1 : 0);
     const kv = [
       ...(r.mode === 'radar' ? [
-        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${t('orbit')} ${r.before.orbit}${r.before.passes > 1 ? ' · ' + t('passes', { n: r.before.passes }) : ''}`],
-        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${t('orbit')} ${r.after.orbit}${r.after.passes > 1 ? ' · ' + t('passes', { n: r.after.passes }) : ''}`],
-        [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
+        [t('scene') + ' · ' + t('before'), `${niceDate(r.before.date)} · ${t('orbit')} ${r.before.orbit}${r.before.passes > 1 ? ' · ' + t('passes', { n: r.before.passes }) : ''}`],
+        [t('scene') + ' · ' + t('after'), `${niceDate(r.after.date)} · ${t('orbit')} ${r.after.orbit}${r.after.passes > 1 ? ' · ' + t('passes', { n: r.after.passes }) : ''}`],
+        [t('validPx'), `${fmt(s.validPct, 0)}% · ${shortHa(s.validHa)}`],
         [t('vvDb'), `${fmt(s.vvBeforeDb, 1)} → ${fmt(s.vvAfterDb, 1)} dB`],
       ] : [
-        [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')} · ${fmt(r.before.clearPct, 0)}% ${t('clearScenes')}`],
-        [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
-        [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
-        ...(r.confirmDate ? [[t('confirmPhoto'), r.confirmDate]] : []),
+        [t('scene') + ' · ' + t('before'), `${niceDate(r.before.date)} · ${fmt(r.before.cloud, 0)}% ${t('cloud')} · ${fmt(r.before.clearPct, 0)}% ${t('clearScenes')}`],
+        [t('scene') + ' · ' + t('after'), `${niceDate(r.after.date)} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
+        [t('validPx'), `${fmt(s.validPct, 0)}% · ${shortHa(s.validHa)}`],
+        ...(r.confirmDate ? [[t('confirmPhoto'), niceDate(r.confirmDate)]] : []),
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
-        [t('pvStat'), `${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
+        [t('pvStat'), `${t('pvNew')} ${shortHa(s.newPvHa)}`],
         ...(s.newPvHa >= 1 ? [[t('estCapacity'), `≈ ${fmt(capacityMw(s.newPvHa).mid, 0)} MW (${fmt(capacityMw(s.newPvHa).lo, 0)}–${fmt(capacityMw(s.newPvHa).hi, 0)})`]] : []),
       ]),
-      ...(r.polygon ? [[t('drawPolygon'), `${fmt(ringAreaHa(r.polygon), 1)} ha`]] : []),
+      ...(r.polygon ? [[t('drawPolygon'), shortHa(ringAreaHa(r.polygon))]] : []),
       [t('catalogue'), r.provider],
       ['ID', `${r.before.id} / ${r.after.id}`],
     ];
@@ -660,7 +660,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function renderMapStat() {
     const r = state.result;
     if (!r) return;
-    $('mapStat').hidden = false;
+    // Nothing found is not an alert, so the map carries a badge only when there is something to report.
+    $('mapStat').hidden = r.mode === 'radar' ? r.stats.changedPct < 1 : r.stats.infraPct < 0.5;
     document.body.classList.add('has-result');
     const v = r.mode === 'radar' ? r.stats.changedHa : r.stats.infraHa;
     $('mapStat').innerHTML = `<b>${esc(fmt(v, v < 10 ? 1 : 0))} ${esc(t('haWord'))}</b>${esc(t(r.mode === 'radar' ? 'changed' : 'builtShare'))}`;
@@ -1386,21 +1387,22 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const size = bboxSizeKm(site.bbox);
     const stLabel = { alert: 'stAlert', due: 'stDue', new: 'stNew', ok: 'stOk' };
     $('dsName').innerHTML = `${esc(site.name)} <span class="chip st-${st}">${esc(t(stLabel[st]))}</span>`;
-    $('dsMeta').textContent = `${t('types.' + site.type)}${site.lastCheckedAt ? ' · ' + t('updatedOn', { d: niceDate(site.lastCheckedAt.slice(0, 10)) }) : ''}${site.notes ? ' · ' + site.notes : ''}`;
+    $('dsMeta').innerHTML = [t('types.' + site.type), site.lastCheckedAt ? t('updatedOn', { d: niceDate(site.lastCheckedAt.slice(0, 10)) }) : '', site.notes || '']
+      .filter(Boolean).map((x, i) => (i < 2 ? `<span class="nw">${esc(x)}</span>` : esc(x))).join(' · ');
     $('dsSay').textContent = sayBuilt(site);
     $('dsThumb').hidden = !last?.thumb;
     $('dsKpis').innerHTML = [
-      kpiTile(t(last ? levelName(last) : 'builtShare'), last ? `${esc(fmt(levelOf(last), 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
-      kpiTile(t('kpiInfra'), last ? `${esc(fmt(last.infraHa ?? last.changedHa, 1))}<i> ha</i>` : '—'),
-      kpiTile(t('kpiMw'), last?.newPvHa ? `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>` : '—'),
+      kpiTile(t(last && levelName(last) !== 'builtShare' ? levelName(last) : 'shareOfArea'), last ? `${esc(fmt(levelOf(last), 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
+      kpiTile(t('kpiInfra'), last ? `${esc(fmt(last.infraHa ?? last.changedHa, (last.infraHa ?? last.changedHa) < 10 ? 1 : 0))}<i> ${esc(t('haWord'))}</i>` : '—'),
+      ...(last?.newPvHa ? [kpiTile(t('kpiMw'), `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>`)] : []),
       kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`, site.ackPct != null ? t('nextAlertAt', { pct: fmt(nextAlertPct(site.threshold, site.ackPct), 1) }) : ''),
-      kpiTile(t('sideKm'), `${esc(fmt(size.w, 1))} × ${esc(fmt(size.h, 1))}<i> km</i>`, `${t('baseline')} ${site.baselineDate || '—'}`),
+      kpiTile(t('sideKm'), `${esc(fmt(size.w, 1))} × ${esc(fmt(size.h, 1))}<i> km</i>`, `${t('baseline')} ${site.baselineDate ? niceDate(site.baselineDate) : '—'}`),
     ].join('');
-    $('dsChart').innerHTML = site.history.length ? historySvg(site.history, site.threshold, Math.max(300, Math.round($('dsChart').clientWidth) || 720), 220) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
+    $('dsChart').innerHTML = site.history.length === 1 ? '' : site.history.length ? historySvg(site.history, site.threshold, Math.max(300, Math.round($('dsChart').clientWidth) || 720), 220, niceDate) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
     $('dsThumb').innerHTML = last?.thumb ? `<img src="${esc(last.thumb)}" alt="">` : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
     const rows = [...site.history].reverse();
-    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('builtShare'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th>${esc(t('stAlert'))}</th></tr></thead><tbody>` +
-      rows.map((h) => `<tr><td>${esc(String(h.checkedAt || '').slice(0, 10))}</td><td>${esc(h.before || '')}</td><td>${esc(h.after || '')}</td><td>${esc(fmt(levelOf(h), 2))}%</td><td>${esc(fmt(h.infraHa ?? h.changedHa, 1))} ha</td><td>${esc(fmt(h.validPct, 0))}%</td><td>${h.alert ? '●' : ''}</td></tr>`).join('') + '</tbody>' : '';
+    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('shareOfArea'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th>${esc(t('stAlert'))}</th></tr></thead><tbody>` +
+      rows.map((h) => `<tr><td>${esc(niceDate(String(h.checkedAt || '').slice(0, 10)))}</td><td>${esc(niceDate(h.before))}</td><td>${esc(niceDate(h.after))}</td><td>${esc(fmt(levelOf(h), 1))}%</td><td>${esc(shortHa(h.infraHa ?? h.changedHa))}</td><td>${esc(fmt(h.validPct, 0))}%</td><td>${h.alert ? '●' : ''}</td></tr>`).join('') + '</tbody>' : '';
     dossierLayer.clearLayers();
     const shape = site.polygon ? L.polygon(site.polygon.map(([lon, lat]) => [lat, lon])) : L.rectangle([[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]]);
     shape.setStyle({ color: st === 'alert' ? '#ff5a1f' : '#1f3cff', weight: 3, fillOpacity: 0.08 }).addTo(dossierLayer);

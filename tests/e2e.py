@@ -470,11 +470,13 @@ def main():
         p3.wait_for_selector("#view-site:not([hidden])")
         assert "Qigu" in p3.text_content("#dsName")
         assert p3.locator("#dsKpis .kpi").count() == 5
-        assert p3.locator("#dsChart svg circle").count() >= 1
+        assert p3.locator("#dsChart svg").count() == 0, "one update is not a trend"
         assert p3.locator("#dsTable tbody tr").count() >= 1
         assert p3.get_attribute('.tabs a[data-view="sites"]', "aria-current") == "page"
         p3.click('#dsActions button[data-dact="check"]')
         p3.wait_for_function("document.querySelectorAll('#dsTable tbody tr').length >= 2", timeout=30000)
+        assert p3.locator("#dsChart svg circle").count() >= 2, "two updates draw a chart"
+        assert p3.locator("#toolToggle").evaluate("(e) => getComputedStyle(e).display") == "none"
         p3.screenshot(path="tests/out_dossier.png", full_page=True)
         p3.click(".back")
         p3.wait_for_selector("#view-sites:not([hidden])")
