@@ -892,3 +892,12 @@ test('checks made with the old optical method are due again; radar checks are no
   assert.equal(st.getSite('a').ackPct, null); assert.equal(dueSites(new SiteStore(mem).sites).length, 0);
   assert.equal(an.shouldAlert({ validPct: 90, changedPct: 60, infraPct: 1 }, 5), false, 'a green season is not an alert');
 });
+
+test('construction timeline: extra dates go inside the interval where building began', async () => {
+  const B = await import('../js/core/build.js');
+  const b = { baseline: '2024-01-01', dates: ['2024-07-01', '2025-01-01', '2025-07-01', '2026-01-01', '2026-07-01'], ha: [0, 40, 60, 60, 60], pendingHa: 0, areaHa: 400 };
+  const d = B.startDates(b);
+  assert.equal(d.length, 3); assert.ok(d[0] > '2024-07-01' && d[2] < '2025-01-01' && d[0] < d[1] && d[1] < d[2]);
+  assert.deepEqual(B.startDates({ ...b, ha: [0, 0, 0, 0, 0] }), []);
+  assert.deepEqual(B.startDates({ ...b, dates: ['2024-02-01', '2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'] }), []);
+});

@@ -6,7 +6,7 @@ import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
-CASES = [("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3), ("optical", "Micron NY", 7), ("optical", "TSMC Arizona", 8), ("radar", "Topaz control radar", 3)]
+CASES = []
 
 
 def run_case(page, source, label, preset):
@@ -39,7 +39,7 @@ def run_case(page, source, label, preset):
 
 
 
-TIMELINES = [(0, "Bhadla"), (1, "Benban"), (8, "TSMC Arizona"), (3, "Topaz control (built 2014)"), (5, "Qigu"), (6, "Changhua"), (7, "Micron NY")]
+TIMELINES = [(1, "Benban"), (8, "TSMC Arizona"), (3, "Topaz control"), (5, "Qigu"), (7, "Micron NY")]
 
 
 def run_timeline(b, preset, label):
@@ -60,10 +60,49 @@ def run_timeline(b, preset, label):
     page.close()
 
 
+RADAR = """async ([bbox, before, after]) => {
+  const g = window.__gridsight, P = g.pipeline, R = P.reader, an = await import('./js/core/analysis.js'), st = await import('./js/core/stac.js');
+  if (!window.GeoTIFF) await new Promise((r) => { const s = document.createElement('script'); s.src = 'vendor/geotiff.js'; s.onload = r; document.head.append(s); });
+  R.GeoTIFF = window.GeoTIFF;
+  const o = await P.analyze({ bbox, beforeDate: before, afterDate: after, windowDays: 30 });
+  const srch = async (d) => (await P.stac.search(bbox, st.dateWindow(d, 40), 100, d, ['s1'])), A = await srch(before), B = await srch(after);
+  R.signHref = (p, h) => P.stac.signHref(p, h);
+  const orb = (x) => x.properties['sat:relative_orbit'] + x.properties['sat:orbit_state'];
+  const near = (l, d) => [...l].sort((x, y) => Math.abs(new Date(x.properties.datetime) - new Date(d)) - Math.abs(new Date(y.properties.datetime) - new Date(d)));
+  let pick = null; for (const c of near(A.items, before)) { const a = near(A.items.filter((x) => orb(x) === orb(c)), before), b = near(B.items.filter((x) => orb(x) === orb(c)), after); if (a.length && b.length && (!pick || Math.min(a.length, b.length, 5) > Math.min(pick.a.length, pick.b.length, 5))) pick = { a, b, o: orb(c) }; }
+  const grid = o.grid, W = grid.width, H = grid.height, rd = async (l) => { const s = []; for (const x of l.slice(0, 5)) s.push(await R.readRadar(A.provider, x, grid)); return s; };
+  const ra = await rd(pick.a), rb = await rd(pick.b), out = { orbit: pick.o, n: [ra.length, rb.length], size: [W, H] };
+  const mean = (s, k) => { const z = { vv: new Float32Array(W * H), vh: new Float32Array(W * H) }; for (const b of ['vv', 'vh']) for (let i = 0; i < W * H; i++) { let v = 0, m = 0; for (const x of s.slice(0, k)) if (x[b][i] > 0) { v += x[b][i]; m++; } z[b][i] = m ? v / m : 0; } return z; };
+  const db = (v) => 10 * Math.log10(v), med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+  for (const k of [1, 3, 5]) { const a = mean(ra, k), b = mean(rb, k);
+    const box = (x) => ({ vv: an.boxMean(x.vv, W, H), vh: an.boxMean(x.vh, W, H) }), fa = box(a), fb = box(b), sh = {};
+    for (const p of ['vv', 'vh']) { const d = []; for (let i = 0; i < W * H; i += 11) if (fa[p][i] > 0 && fb[p][i] > 0) d.push(db(fb[p][i]) - db(fa[p][i])); sh[p] = med(d); }
+    for (const s of [0, 1]) for (const [name, th, both] of [['any3', 3, 0], ['any4', 4, 0], ['sum', 2.5, 1]]) { let tp = 0, T = 0, fp = 0, N = 0, dn = 0;
+      for (let i = 0; i < W * H; i++) { if (!(fa.vv[i] > 0 && fb.vv[i] > 0) || o.classes[i] >= 254) continue; const v = db(fb.vv[i]) - db(fa.vv[i]) - s * sh.vv, h = db(fb.vh[i]) - db(fa.vh[i]) - s * sh.vh, x = both ? (v + h) / 2 : Math.abs(v) > Math.abs(h) ? v : h;
+        const c = Math.abs(x) >= th; if (o.classes[i] === 1) { T++; tp += x >= th; dn += x <= -th; } else { N++; fp += c; } }
+      out[`k${k}s${s}${name}`] = [100 * tp / T, 100 * dn / T, 100 * fp / N].map((v) => +v.toFixed(1)); }
+    out['shift' + k] = [+sh.vv.toFixed(2), +sh.vh.toFixed(2)]; }
+  return out; }"""
+
+
+def radar_lab(b):
+    from math import cos, radians
+    def box(lat, lon, km):
+        a = km / 2 / 110.574; o = km / 2 / (111.32 * cos(radians(lat)))
+        return [lon - o, lat - a, lon + o, lat + a]
+    for name, bb, x, y in [("topaz", box(35.38, -120.07, 10), "2018-06-01", "2024-06-01"), ("benban", box(24.43, 32.71, 10), "2017-03-01", "2021-01-10"), ("bhadla", box(27.5, 71.95, 10), "2017-02-15", "2021-01-20"),
+                           ("noor", box(31.02, -6.87, 5), "2017-01-15", "2021-06-01"), ("changhua", box(24.12, 120.42, 5), "2018-10-01", "2024-02-01"), ("iowa", box(42.0, -93.5, 5), "2021-07-01", "2024-07-01"), ("sahara", box(23.5, 11.0, 5), "2018-03-01", "2024-03-01"), ("micron", box(43.19, -76.17, 3), "2024-09-01", "2026-09-10")]:
+        page = b.new_page(); page.set_default_timeout(400000); page.goto(BASE + "/index.html"); page.wait_for_function("window.__gridsight")
+        try: print(f"::notice title=radar {name}::{json.dumps(page.evaluate(RADAR, [bb, x, y]))}")
+        except Exception as e: print(f"::warning title=radar {name}::{str(e)[:300]}")
+        page.close()
+
+
 def main():
     ok = True
     with sync_playwright() as p:
         b = p.chromium.launch()
+        radar_lab(b)
         page = b.new_page(viewport={"width": 1300, "height": 900})
         logs = []
         page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))

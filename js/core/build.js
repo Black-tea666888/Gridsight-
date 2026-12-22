@@ -9,6 +9,8 @@ const iso = (t) => new Date(t).toISOString().slice(0, 10);
 
 export const MIN_SPAN_DAYS = 120;
 export const MAX_DATES = 10;
+/** Extra scenes read inside the interval where building began. */
+export const EXTRA_DATES = 3;
 /** Colours from first built to last built. */
 export const RAMP = [[31, 60, 255], [122, 43, 214], [208, 51, 127], [255, 90, 31], [255, 197, 61]];
 
@@ -96,6 +98,18 @@ export function buildCurve(onset, dates, pixelHa) {
 }
 
 /**
+ * Dates worth adding to pin down when building began: evenly spread inside the start interval.
+ * [] when nothing lasting was built or the interval is already short.
+ */
+export function startDates(b, minGapDays = 75) {
+  const d = describeBuild(b);
+  if (!d.startFrom || !d.startTo) return [];
+  const a = ms(d.startFrom), z = ms(d.startTo), days = (z - a) / DAY;
+  const n = Math.min(EXTRA_DATES, Math.floor(days / (minGapDays / 2)) - 1);
+  return days < minGapDays || n < 1 ? [] : Array.from({ length: n }, (_, i) => iso(a + ((z - a) * (i + 1)) / (n + 1)));
+}
+
+/**
  * Reading of a timeline { baseline, dates, ha, pendingHa, areaHa }.
  * state: 'few' | 'none' | 'growing' | 'level'. Rates are hectares per month.
  */
@@ -156,7 +170,7 @@ const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 export function normalizeBuild(b) {
   if (!b || typeof b !== 'object' || !isDate(b.baseline) || !Array.isArray(b.dates) || !Array.isArray(b.ha)) return null;
   const n = b.dates.length;
-  if (n < 2 || n > MAX_DATES || b.ha.length !== n || !b.dates.every(isDate) || !b.ha.every((v) => Number.isFinite(v) && v >= 0)) return null;
+  if (n < 2 || n > MAX_DATES + EXTRA_DATES || b.ha.length !== n || !b.dates.every(isDate) || !b.ha.every((v) => Number.isFinite(v) && v >= 0)) return null;
   const w = Number(b.w), h = Number(b.h);
   const okMap = Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0 && w <= 400 && h <= 400 && /^[0-9a-zA-Z]+$/.test(b.map || '');
   return {

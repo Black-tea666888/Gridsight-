@@ -11,7 +11,7 @@ import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck, levelOf, levelName, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
-import { timelineDates, detectBuilt, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
+import { timelineDates, startDates, detectBuilt, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
 import { putFrames, getFrames, pruneFrames } from './frames.js';
 import { defaultBaseline, baselineFor, sortSites, clusterPoints, worstStatus } from './core/portfolio.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
@@ -1342,30 +1342,49 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       await ensureGeoTIFF();
       const gap = (Date.parse(dates[1]) - Date.parse(dates[0])) / 864e5;
       const all = [baseline, ...dates], win = Math.max(15, Math.min(30, Math.floor(gap / 2)));
-      const show = (i, d, f = 0) => { if (dossierId() === site.id) progress('b', t('bdStep', { i: i + 1, n: all.length, d }), (i + f) / all.length); };
-      const r = await runChecks(all, async (d) => {
-        const i = all.indexOf(d); let bands = 0, x;
-        try {
-          x = await pipeline.sceneNear({ bbox: site.bbox, date: d, windowDays: i ? win : 45, like: base, signal: ctrl.signal, onBand: () => show(i, d, Math.min(0.95, ++bands / 6)) });
-        } catch (e) { lastErr = e; if (!i) ctrl.abort(e); return { ok: false }; }
-        if (!x) { if (!i) { lastErr = Object.assign(new Error('noBefore'), { code: 'noBefore' }); ctrl.abort(); } return { ok: true }; } // cloudy date: go on with the next
-        if (got.length && x.date <= got.at(-1).date) return { ok: true };
+      const show = (i, d, f = 0) => { if (dossierId() === site.id) progress('b', t('bdStep', { i: i + 1, n: all.length, d }), 0.9 * (i + f) / all.length); };
+      const read = async (d, windowDays, onBand) => {
+        const x = await pipeline.sceneNear({ bbox: site.bbox, date: d, windowDays, like: base, signal: ctrl.signal, onBand });
+        if (!x || got.some((g) => g.date === x.date)) return x;
         const small = downsampleRgba(trueColor(x.bands, x.grid.width, x.grid.height), x.grid.width, x.grid.height, 480);
         const { green, red, nir, swir } = x.bands;
         got.push({ date: x.date, green, red, nir, swir, valid: x.valid, url: canvasFrom(small.rgba, small.width, small.height).toDataURL('image/jpeg', 0.8) });
         base ||= { ...x, bands: null, valid: null };
-        return { ok: true };
+        return x;
+      };
+      const r = await runChecks(all, async (d) => {
+        const i = all.indexOf(d); let bands = 0, x;
+        try { x = await read(d, i ? win : 45, () => show(i, d, Math.min(0.95, ++bands / 6))); } catch (e) { lastErr = e; if (!i) ctrl.abort(e); return { ok: false }; }
+        if (!x && !i) { lastErr = Object.assign(new Error('noBefore'), { code: 'noBefore' }); ctrl.abort(); }
+        return { ok: true }; // a cloudy date is skipped
       }, { signal: ctrl.signal, onProgress: (i, n, d) => show(i, d) });
       if (lastErr && (!got.length || r.stopped === 'failures')) throw lastErr;
       if (r.stopped) return;
       if (got.length < 5) { fail(t('bdFail', { n: got.length })); return; }
       const { width: w, height: h, projBbox: q } = base.grid, pixelHa = ((q[2] - q[0]) / w) * ((q[3] - q[1]) / h) / 1e4;
-      const onset = detectBuilt(got, w, h);
-      let area = w * h;
-      if (site.polygon) { const mask = polygonMask(site.polygon, site.bbox, w, h); area = 0; for (let i = 0; i < mask.length; i++) if (mask[i]) area++; else onset[i] = 0; }
-      const later = got.slice(1), ds = later.map((x) => x.date), s = shrinkMap(onset, w, h, 320);
-      await putFrames(site.id, { dates: ds, urls: later.map((x) => x.url) });
-      if (store.getSite(site.id)) store.updateSite(site.id, { build: { baseline: got[0].date, dates: ds, ...buildCurve(onset, ds, pixelHa), areaHa: Math.round(area * pixelHa), madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
+      const mask = site.polygon ? polygonMask(site.polygon, site.bbox, w, h) : null;
+      const area = mask ? mask.reduce((v, x) => v + x, 0) : w * h;
+      let onset;
+      const work = () => {
+        got.sort((x, y) => (x.date < y.date ? -1 : 1));
+        onset = detectBuilt(got, w, h);
+        if (mask) for (let i = 0; i < onset.length; i++) if (!mask[i]) onset[i] = 0;
+        const ds = got.slice(1).map((x) => x.date);
+        return { baseline: got[0].date, dates: ds, ...buildCurve(onset, ds, pixelHa), areaHa: Math.round(area * pixelHa) };
+      };
+      let b = work();
+      // Second pass: a few more scenes inside the interval where building began, for a closer start date.
+      const extra = startDates(b), first = got[0].date;
+      for (let i = 0; i < extra.length && !ctrl.signal.aborted; i++) {
+        if (dossierId() === site.id) progress('b', t('bdRefine', { i: i + 1, n: extra.length, d: extra[i] }), 0.9 + (0.1 * i) / extra.length);
+        try { await read(extra[i], 20); } catch (e) { if (e instanceof CancelledError) return; } // optional: the first pass already stands
+      }
+      if (ctrl.signal.aborted) return;
+      for (let i = got.length - 1; i > 0; i--) if (got[i].date <= first && got[i] !== got[0]) got.splice(i, 1);
+      if (extra.length) b = work();
+      const s = shrinkMap(onset, w, h, 320);
+      await putFrames(site.id, { dates: b.dates, urls: got.slice(1).map((x) => x.url) });
+      if (store.getSite(site.id)) store.updateSite(site.id, { build: { ...b, madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
     } finally {
       bd.run = null; state.batch = null; $('progress').hidden = true;
       if (dossierId() === site.id && document.body.dataset.view === 'site') renderDossier();
