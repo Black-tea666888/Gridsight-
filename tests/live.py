@@ -6,7 +6,7 @@ JS = """async ([bbox, base, dates]) => {
   const g = window.__gridsight;
   if (!window.GeoTIFF) await new Promise((r) => { const s = document.createElement('script'); s.src = 'vendor/geotiff.js'; s.onload = r; document.head.append(s); });
   g.pipeline.reader.GeoTIFF = window.GeoTIFF; g.pipeline.reader.keepScenes = new Map();
-  const N = 30, out = { d: [], v: [] };
+  const N = 26, out = { d: [], v: [] };
   const enc = (b) => { let s = ''; const W = b.width, H = b.height; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = Math.floor((y + .5) * H / N) * W + Math.floor((x + .5) * W / N); s += (b.scl ? b.scl[i] : 4).toString(16); for (const k of ['green', 'red', 'nir', 'swir']) s += Math.max(0, Math.min(1295, Math.round(b[k][i] * 2000))).toString(36).padStart(2, '0'); } return s; };
   for (const d of dates) {
     try { const r = await g.pipeline.analyze({ bbox, beforeDate: base, afterDate: d, windowDays: 30, maxCloud: 30 });
@@ -30,5 +30,8 @@ with sync_playwright() as p:
     b = p.chromium.launch(); page = b.new_page(); page.set_default_timeout(600000); page.goto(BASE + "/index.html")
     page.wait_for_function("window.__gridsight")
     for name, bbox, base, dates in CASES:
-        try: print(f"::notice title={name}::{json.dumps(page.evaluate(JS, [bbox, base, dates]))}")
-        except Exception as e: print(f"::error title={name}::{str(e)[:300]}")
+        if name != os.environ.get("SITE", name): continue
+        r = page.evaluate(JS, [bbox, base, dates]); n = 0
+        for d, v in zip(r["d"], r["v"]):
+            for part in range(2):
+                print(f"::{'notice' if n < 10 else 'warning'} title={name}|{d}|{part}::{v[part * 3042:(part + 1) * 3042]}"); n += 1
