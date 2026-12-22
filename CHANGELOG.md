@@ -2,6 +2,10 @@
 
 ## 2026-12-22
 
+### Upgrade 52: search that keeps out of the way
+- Fixed: after pressing Search, a late list of suggestions could open and cover every button below it.
+- Suggestions no longer repeat one place, treat 台 and 臺 as the same character, and leave out names that do not match (typing 台中車站 used to offer 台北車站 five times).
+
 ### Upgrade 51: says which place it found
 - Two live searches for one factory name gave different figures (13 ha and 35 ha "not confirmed yet"). The analysis was not at fault: for identical coordinates the old and new versions read identical pixels and gave identical results. The name search had returned a different factory.
 - A search now shows the place it used and offers other places with the same name.

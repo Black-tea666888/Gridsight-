@@ -103,6 +103,11 @@ def main():
         pf.fill("#place", "Fab"); pf.click("#searchForm button"); pf.wait_for_selector("#found:not([hidden])")
         assert "Fab 14, Xinshi, Tainan" in pf.text_content("#found p") and pf.locator("#found b").count() == 0
         pf.click("#found [data-k]"); assert "Fab 18" in pf.text_content("#found p") and abs(pf.evaluate("window.__gridsight.state.bbox[1]") - 23.106) < .01
+        # slow suggestions that arrive after Search was pressed must not open over the page
+        import time as _time
+        pf.route("https://photon.komoot.io/api/**", lambda r: (_time.sleep(1), r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [{"geometry": {"coordinates": [120, 23]}, "properties": {"name": "Fabric Lane"}}]}))))
+        pf.fill("#place", "Fabri"); pf.wait_for_timeout(500); pf.click("#searchForm button"); pf.wait_for_timeout(1800)
+        assert pf.is_hidden("#suggest"), "late suggestions stay closed"
         pf.close()
 
         # place suggestions

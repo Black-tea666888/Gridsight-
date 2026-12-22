@@ -167,3 +167,20 @@ export function distinctPlaces(results, minKm = 0.8) {
   }
   return out;
 }
+
+/** Type-ahead results (Photon features) for a query: no repeats, and for Chinese or Japanese only names that hold every typed character. */
+export function rankSuggestions(features, q, limit = 5) {
+  const plain = (s) => String(s).toLowerCase().replace(/臺/g, '台'), cjk = [...new Set(plain(q).match(/[\u3040-\u30ff\u3400-\u9fff]/g) || [])];
+  const out = [];
+  for (const f of features) {
+    const p = f.properties || {}, [lon, lat] = f.geometry?.coordinates || [];
+    const detail = [p.district, p.city, p.state, p.country].filter((v, i, all) => v && v !== p.name && all.indexOf(v) === i).slice(-3).join(', '), name = p.name || detail;
+    if (!name || !Number.isFinite(lat)) continue;
+    const text = plain(name + detail);
+    if (!cjk.every((c) => text.includes(c))) continue;
+    if (out.some((o) => plain(o.name) === plain(name) && (o.detail === detail || Math.hypot(o.lat - lat, o.lon - lon) < 0.02))) continue;
+    out.push({ name, detail, label: [p.name, p.country].filter(Boolean).join(', ') || name, lat, lon });
+  }
+  const starts = (o) => (plain(o.name).startsWith(plain(q)) ? 0 : 1);
+  return out.map((o, i) => [starts(o), i, o]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, limit).map((x) => x[2]);
+}

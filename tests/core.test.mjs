@@ -953,3 +953,13 @@ test('search results become separate, readable places', async () => {
   assert.deepEqual(r.map((p) => p.label), ['台積電14廠, 新市區, 臺南市', '台積電18廠, 善化區, 臺南市']);
   assert.deepEqual(distinctPlaces([]), []);
 });
+
+test('suggestions drop repeats and names that do not match', async () => {
+  const { rankSuggestions } = await import('../js/core/geo.js');
+  const f = (name, city, lon, lat) => ({ properties: { name, city, country: '臺灣' }, geometry: { coordinates: [lon, lat] } });
+  const r = rankSuggestions([f('臺北車站', '臺北市', 121.517, 25.047), f('台北車站', '臺北市', 121.516, 25.048), f('臺中車站', '臺中市', 120.686, 24.137), f('台中車站', '臺中市', 120.687, 24.136)], '台中車站');
+  assert.deepEqual(r.map((x) => x.name), ['臺中車站']);
+  assert.equal(rankSuggestions([f('台積電', '臺南市', 120.27, 23.11)], '台積電 台南').length, 1);
+  assert.deepEqual(rankSuggestions([f('New Taichung', 'X', 1, 1), f('Taichung', 'Y', 2, 2)], 'taich').map((x) => x.name), ['Taichung', 'New Taichung']);
+  assert.equal(rankSuggestions([{ properties: {} }], 'abc').length, 0);
+});

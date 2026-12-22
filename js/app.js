@@ -1,5 +1,5 @@
 // GridSight UI. Core logic lives in ./core (pure, unit-tested).
-import { distinctPlaces, bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa, polygonMask } from './core/geo.js';
+import { distinctPlaces, rankSuggestions, bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa, polygonMask } from './core/geo.js';
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
@@ -413,13 +413,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     sugTimer = setTimeout(async () => {
       sugCtl?.abort(); sugCtl = new AbortController();
       try {
-        const res = await fetch(`https://photon.komoot.io/api/?limit=5&q=${encodeURIComponent(q)}`, { signal: sugCtl.signal });
-        const j = await res.json();
-        sugItems = (j.features || []).map((f) => {
-          const p = f.properties || {};
-          const detail = [p.city, p.state, p.country].filter((v) => v && v !== p.name).join(', ');
-          return { name: p.name || detail, detail, label: [p.name, p.country].filter(Boolean).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
-        }).filter((s) => s.name);
+        // OpenStreetMap writes both 台中 and 臺中, and the geocoder treats them as different characters: ask for both.
+        const asks = [...new Set([q, q.replace(/台(?=[北中南東灣])/g, '臺')])];
+        const found = await Promise.all(asks.map((x) => fetch(`https://photon.komoot.io/api/?limit=8&q=${encodeURIComponent(x)}`, { signal: sugCtl.signal }).then((r) => r.json())));
+        if ($('place').value.trim() !== q || document.activeElement !== $('place')) return; // answered too late: never open over the page
+        sugItems = rankSuggestions(found.flatMap((j) => j.features || []), q);
         sugIdx = -1; drawSuggest();
       } catch { /* suggestions are optional */ }
     }, 350);
@@ -450,6 +448,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
 
   $('searchForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearTimeout(sugTimer); sugCtl?.abort(); sugItems = []; closeSuggest();
     const q = $('place').value.trim();
     if (!q) return;
     const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
