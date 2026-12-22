@@ -2,7 +2,7 @@
 import { distinctPlaces, rankSuggestions, bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa, polygonMask } from './core/geo.js';
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
-import { Pipeline, CancelledError } from './core/pipeline.js';
+import { readAhead, Pipeline, CancelledError } from './core/pipeline.js';
 import { confidence, downsampleRgba, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
@@ -1527,9 +1527,13 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         base ||= { ...x, bands: null, valid: null };
         return x;
       };
+      // The first photo fixes the map grid; the rest load three at a time.
+      let now = null;
+      const next = readAhead(all, (d) => { let bands = 0; return read(d, d === baseline ? 45 : win, () => { bands++; if (d === now) show(all.indexOf(d), d, Math.min(0.95, bands / 6)); }); }, () => (base ? 3 : 1));
       const r = await runChecks(all, async (d) => {
-        const i = all.indexOf(d); let bands = 0, x;
-        try { x = await read(d, i ? win : 45, () => show(i, d, Math.min(0.95, ++bands / 6))); } catch (e) { lastErr = e; if (!i) ctrl.abort(e); return { ok: false }; }
+        const i = all.indexOf(d); let x;
+        now = d;
+        try { x = await next(i); } catch (e) { lastErr = e; if (!i) ctrl.abort(e); return { ok: false }; }
         if (!x && !i) { lastErr = Object.assign(new Error('noBefore'), { code: 'noBefore' }); ctrl.abort(); }
         return { ok: true }; // a cloudy date is skipped
       }, { signal: ctrl.signal, onProgress: (i, n, d) => show(i, d) });
@@ -1550,10 +1554,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       let b = work();
       // Second pass: a few more scenes inside the interval where building began, for a closer start date.
       const extra = startDates(b), first = got[0].date;
-      for (let i = 0; i < extra.length && !ctrl.signal.aborted; i++) {
-        if (dossierId() === site.id) progress('b', t('bdRefine', { i: i + 1, n: extra.length, d: extra[i] }), 0.9 + (0.1 * i) / extra.length);
-        try { await read(extra[i], 20); } catch (e) { if (e instanceof CancelledError) return; } // optional: the first pass already stands
-      }
+      if (extra.length && dossierId() === site.id) progress('b', t('bdRefine', { i: 1, n: extra.length, d: extra[0] }), 0.92);
+      await Promise.all(extra.map((d) => read(d, 20).catch(() => null))); // optional: the first pass already stands
       if (ctrl.signal.aborted) return;
       for (let i = got.length - 1; i > 0; i--) if (got[i].date <= first && got[i] !== got[0]) got.splice(i, 1);
       if (extra.length) b = work();

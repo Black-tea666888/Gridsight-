@@ -34,7 +34,7 @@ export class RasterReader {
     if (!tiff) {
       tiff = await this.GeoTIFF.fromUrl(href, { allowFullFile: true });
       this.cache.set(href, tiff);
-      if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value);
+      if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
     }
     const base = await tiff.getImage(0);
     const baseRes = Math.abs(base.getResolution()[0]);

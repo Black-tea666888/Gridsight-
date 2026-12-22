@@ -73,14 +73,7 @@ export class Pipeline {
     const total = 12;
     const tick = () => { done = Math.min(total - 1, done + 1); onProgress('read', 0.1 + (0.8 * done) / total); check(); };
     // The cloud mask is one small file: look at several dates first, then load the clearest (nearest date first when equally clear).
-    const clearest = async (cands) => {
-      const few = cands.slice(0, 6);
-      if (!few.length || !this.reader.readClear) return { list: cands, best: null };
-      const c = await Promise.all(few.map((it) => this.reader.readClear(provider, it, grid).catch(() => null)));
-      check();
-      const known = c.filter((v) => v != null), rank = (i) => (c[i] == null ? 1000 : c[i] >= 97 ? 0 : 100 - c[i]);
-      return { list: [...few.keys()].sort((x, y) => rank(x) - rank(y) || x - y).map((i) => few[i]), best: known.length ? Math.max(...known) : null };
-    };
+    const clearest = async (cands) => { const r = await this.clearestFirst(provider, cands, grid); check(); return r; };
     const pick = async (first, exclude, date) => {
       let best = null, { list: cands, best: top } = await clearest(first.filter((c) => c.id !== exclude));
       if (top != null && top < 80 && windowDays < 45) { // nothing clear near the date: look a little further away
@@ -186,6 +179,15 @@ export class Pipeline {
     };
   }
 
+  /** Scenes with the clearest first (the given order when equally clear), judged by their cloud masks alone. */
+  async clearestFirst(provider, items, grid, look = 6) {
+    const few = items.slice(0, look);
+    if (!few.length || !this.reader.readClear) return { list: items, best: null };
+    const c = await Promise.all(few.map((it) => this.reader.readClear(provider, it, grid).catch(() => null)));
+    const known = c.filter((v) => v != null), rank = (i) => (c[i] == null ? 1000 : c[i] >= 97 ? 0 : 100 - c[i]);
+    return { list: [...few.keys()].sort((x, y) => rank(x) - rank(y) || x - y).map((i) => few[i]), best: known.length ? Math.max(...known) : null };
+  }
+
   /**
    * Clearest usable scene near a date, read on a small grid. For construction timelines.
    * `like` is the first scene returned for the same area: later scenes stay in its projection and catalogue.
@@ -198,8 +200,12 @@ export class Pipeline {
     const epsg = like?.epsg ?? (r.items[0] && itemEpsg(r.items[0]));
     this.reader.signHref = (pv, h) => this.stac.signHref(pv, h);
     let best = null;
-    for (const it of r.items.filter((x) => itemEpsg(x) === epsg).slice(0, maxTries)) {
-      const grid = like?.grid || this.reader.gridFor(it, bbox, epsg, maxSide);
+    const same = r.items.filter((x) => itemEpsg(x) === epsg);
+    if (!same.length) return null;
+    const grid = like?.grid || this.reader.gridFor(same[0], bbox, epsg, maxSide);
+    const { list } = await this.clearestFirst(r.provider, same, grid, 5);
+    check();
+    for (const it of list.slice(0, maxTries)) {
       const bands = await this.reader.readScene(r.provider, it, grid, () => { check(); onBand(); });
       const valid = validMask(bands.scl, bands);
       const clear = (valid.reduce((v, x) => v + x, 0) / valid.length) * 100;
@@ -216,14 +222,16 @@ export class Pipeline {
     const out = [];
     const radar = mode === 'radar';
     let epsg = null, providerOrder = radar ? ['s1'] : undefined, first = null;
-    for (let i = 0; i < months.length; i++) {
+    const load = async (month) => {
       if (signal?.aborted) throw new CancelledError();
-      const month = months[i];
       let point = { month, validPct: 0, ndvi: null, ndbi: null, ndwi: null };
       try {
         const r = await this.stac.search(bbox, monthInterval(month), maxCloud, `${month}-15`, providerOrder);
         providerOrder = [r.provider.id];
-        const item = r.items.find((it) => (epsg == null || itemEpsg(it) === epsg) && (!radar || !first || sameOrbit(first, it)));
+        const fits = r.items.filter((it) => (epsg == null || itemEpsg(it) === epsg) && (!radar || !first || sameOrbit(first, it)));
+        const zone = fits.length ? epsg ?? itemEpsg(fits[0]) : null, same = fits.filter((it) => itemEpsg(it) === zone);
+        const item = radar || !same.length ? same[0]
+          : (await this.clearestFirst(r.provider, same, this.reader.gridFor(same[0], bbox, zone), 4)).list[0];
         if (item) {
           epsg = epsg ?? itemEpsg(item);
           first = first || item;
@@ -245,11 +253,30 @@ export class Pipeline {
         if (e instanceof CancelledError) throw e;
         point.error = e.message;
       }
+      return point;
+    };
+    // The first usable month fixes the map zone and orbit; after that three months load at a time, shown in order.
+    const next = readAhead(months, load, () => (first ? 3 : 1));
+    for (let i = 0; i < months.length; i++) {
+      if (signal?.aborted) throw new CancelledError();
+      const point = await next(i);
       out.push(point);
       onPoint(point, i, months.length);
     }
     return out;
   }
+}
+
+/** Loads list items in order while starting up to `width()` of them early. next(i) → the result of item i. */
+export function readAhead(list, load, width) {
+  const jobs = new Map();
+  return (i) => {
+    for (let k = i; k < Math.min(list.length, i + width()); k++) {
+      if (!jobs.has(k)) { const p = load(list[k]); p.catch(() => {}); jobs.set(k, p); } // failures surface when their turn comes
+    }
+    const p = jobs.get(i); jobs.delete(i);
+    return p;
+  };
 }
 
 export function codeError(code) {

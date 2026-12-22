@@ -1015,3 +1015,11 @@ test('a patch that is not new compared with the older photo is other change', ()
   assert.equal(go({ earlier: mk(field) }).built, 0.16);
   const gone = go({ earlier: paint(mk(field)) }); assert.equal(gone.built, 0); assert.equal(gone.other, 0.16);
 });
+
+test('reading ahead keeps order, limits how many run, and reports a failure in its own turn', async () => {
+  const { readAhead } = await import('../js/core/pipeline.js');
+  let run = 0, max = 0; const out = [];
+  const next = readAhead([5, 1, 3, 2, 4], async (v) => { run++; max = Math.max(max, run); await new Promise((r) => setTimeout(r, v * 3)); run--; if (v === 3) throw new Error('x'); return v; }, () => 3);
+  for (let i = 0; i < 5; i++) out.push(await next(i).catch((e) => e.message));
+  assert.deepEqual(out, [5, 1, 'x', 2, 4]); assert.equal(max, 3);
+});
