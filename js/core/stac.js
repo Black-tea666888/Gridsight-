@@ -115,6 +115,9 @@ export function rankItems(items, bbox, provider, targetDate) {
 
 /** Reflectance scale/offset for an asset, honouring raster:bands and processing baseline >= 04.00. */
 export function scaleOffset(item, asset) {
+  // Earth Search lists offset -0.1 even for files it has already corrected; the flag tells which.
+  // Checked on real scenes (2026-12-22): the same acquisition reads 1000 lower there than on Planetary Computer.
+  if (item.properties?.['earthsearch:boa_offset_applied'] === true) return { scale: asset?.['raster:bands']?.[0]?.scale ?? 1e-4, offset: 0 };
   const rb = asset?.['raster:bands']?.[0];
   if (rb && (rb.scale != null || rb.offset != null)) {
     return { scale: rb.scale ?? 1e-4, offset: rb.offset ?? 0 };

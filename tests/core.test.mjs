@@ -67,6 +67,7 @@ test('rankItems prefers full coverage, then cloud, then date', () => {
 
 test('scaleOffset honours raster:bands and processing baseline', () => {
   assert.deepEqual(stac.scaleOffset({ properties: {} }, { 'raster:bands': [{ scale: 0.0001, offset: -0.1 }] }), { scale: 0.0001, offset: -0.1 });
+  assert.deepEqual(stac.scaleOffset({ properties: { 'earthsearch:boa_offset_applied': true, 's2:processing_baseline': '05.09' } }, { 'raster:bands': [{ scale: 0.0001, offset: -0.1 }] }), { scale: 0.0001, offset: 0 });
   assert.deepEqual(stac.scaleOffset({ properties: { 's2:processing_baseline': '05.09' } }, {}), { scale: 1e-4, offset: -0.1 });
   assert.deepEqual(stac.scaleOffset({ properties: { 's2:processing_baseline': '03.01' } }, {}), { scale: 1e-4, offset: 0 });
 });

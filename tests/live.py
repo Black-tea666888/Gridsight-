@@ -1,29 +1,34 @@
-"""Probe: is the -0.1 offset already applied in the Earth Search files?"""
+"""Sample real reflectance on a coarse grid so the rules can be tuned offline."""
 import json, os
 from playwright.sync_api import sync_playwright
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
-JS = """async ([bbox, day]) => {
-  const g = window.__gridsight, { PROVIDERS } = await import('./js/core/stac.js');
+JS = """async ([bbox, base, dates]) => {
+  const g = window.__gridsight;
   if (!window.GeoTIFF) await new Promise((r) => { const s = document.createElement('script'); s.src = 'vendor/geotiff.js'; s.onload = r; document.head.append(s); });
-  const R = g.pipeline.reader; R.GeoTIFF = window.GeoTIFF;
-  const out = [];
-  const list = Array.isArray(PROVIDERS) ? PROVIDERS : Object.values(PROVIDERS);
-  for (const p of list.filter((x) => x.id !== 's1')) {
-    try {
-      const d = new Date(day + 'T00:00:00Z'), z = new Date(+d + 864e5);
-      const s = await g.pipeline.stac.search(bbox, `${d.toISOString()}/${z.toISOString()}`, 100, day, [p.id]);
-      R.signHref = (a, h) => g.pipeline.stac.signHref(a, h);
-      for (const it of s.items.slice(0, 2)) {
-        const grid = R.gridFor(it, bbox), row = { p: p.id, id: it.id, pb: it.properties['s2:processing_baseline'], flag: it.properties['earthsearch:boa_offset_applied'] };
-        for (const k of ['blue', 'red', 'nir']) { const { data, asset } = await R.readAsset(p, it, k, grid, 'nearest'); let n = 0, t = 0, lo = 1e9; for (const v of data) if (v) { n++; t += v; if (v < lo) lo = v; } row[k] = [Math.round(t / n), lo, asset['raster:bands']?.[0]?.offset ?? null]; }
-        out.push(row);
-      }
-    } catch (e) { out.push({ p: p.id, err: String(e.message || e) }); }
+  g.pipeline.reader.GeoTIFF = window.GeoTIFF; g.pipeline.reader.keepScenes = new Map();
+  const N = 30, out = { d: [], v: [] };
+  const enc = (b) => { let s = ''; const W = b.width, H = b.height; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = Math.floor((y + .5) * H / N) * W + Math.floor((x + .5) * W / N); s += (b.scl ? b.scl[i] : 4).toString(16); for (const k of ['green', 'red', 'nir', 'swir']) s += Math.max(0, Math.min(1295, Math.round(b[k][i] * 2000))).toString(36).padStart(2, '0'); } return s; };
+  for (const d of dates) {
+    try { const r = await g.pipeline.analyze({ bbox, beforeDate: base, afterDate: d, windowDays: 30, maxCloud: 30 });
+      if (!out.d.length) { out.d.push(r.before.date); out.v.push(enc(r.beforeBands)); }
+      out.d.push(r.after.date + ' ' + r.after.baseline); out.v.push(enc(r.afterBands));
+    } catch (e) { out.d.push(d + ' ' + (e.code || e.message)); out.v.push(''); }
   }
   return out; }"""
-CASES = [("Bhadla 2020", [71.87, 27.5, 71.95, 27.58], "2020-01-26"), ("Bhadla 2022-12", [71.87, 27.5, 71.95, 27.58], "2022-12-31"), ("Bhadla 2024", [71.87, 27.5, 71.95, 27.58], "2024-12-05"), ("Bhadla 2017", [71.87, 27.5, 71.95, 27.58], "2017-02-05"), ("Topaz 2024", [-120.1, 35.35, -120.03, 35.42], "2024-05-30"), ("Bhadla 2018", [71.87, 27.5, 71.95, 27.58], "2018-03-07")]
+def box(lat, lon, km):
+    import math
+    a = km / 2 / 110.574; o = km / 2 / (111.32 * math.cos(math.radians(lat)))
+    return [lon - o, lat - a, lon + o, lat + a]
+CASES = [("bhadla", box(27.54, 71.91, 10), "2017-02-15", ["2018-02-15", "2019-02-15", "2020-02-15", "2022-02-15", "2024-02-15", "2025-08-15"]),
+         ("topaz", box(35.38, -120.07, 10), "2018-06-01", ["2018-10-01", "2019-06-01", "2020-02-01", "2022-06-01", "2023-04-01", "2025-06-01"]),
+         ("benban", box(24.46, 32.74, 10), "2017-03-01", ["2018-03-01", "2019-03-01", "2020-03-01", "2022-08-01", "2025-03-01"]),
+         ("tsmcaz", box(33.75, -112.15, 3), "2020-12-01", ["2021-06-01", "2021-12-01", "2022-12-01", "2023-12-01", "2024-12-01", "2025-12-01"]),
+         ("qigu", box(23.13, 120.09, 3), "2019-11-01", ["2020-11-01", "2021-11-01", "2022-11-01", "2023-11-01", "2024-11-01", "2025-11-01"]),
+         ("farm_iowa", box(42.0, -93.5, 5), "2019-07-01", ["2019-11-01", "2020-05-01", "2020-07-15", "2021-11-01", "2023-07-01", "2025-05-15"]),
+         ("sahara", box(23.5, 11.0, 5), "2018-03-01", ["2018-08-01", "2020-03-01", "2022-08-01", "2024-03-01", "2025-08-01"])]
 with sync_playwright() as p:
-    b = p.chromium.launch(); page = b.new_page(); page.goto(BASE + "/index.html")
+    b = p.chromium.launch(); page = b.new_page(); page.set_default_timeout(600000); page.goto(BASE + "/index.html")
     page.wait_for_function("window.__gridsight")
-    for name, bbox, day in CASES:
-        print(f"::notice title=probe {name}::{json.dumps(page.evaluate(JS, [bbox, day]))}")
+    for name, bbox, base, dates in CASES:
+        try: print(f"::notice title={name}::{json.dumps(page.evaluate(JS, [bbox, base, dates]))}")
+        except Exception as e: print(f"::error title={name}::{str(e)[:300]}")
