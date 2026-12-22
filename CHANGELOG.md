@@ -1,6 +1,12 @@
 # Changelog
 
 ## 2026-12-22
+- Upgrade 42: fewer steps, better sharing.
+  - Share makes a picture card with the place, both photos and the figure, plus a link. The link opens straight on the result.
+  - Picking an example starts the comparison right away.
+  - Places are named after what is really there (OpenStreetMap data through Photon). Fixed: a place saved after browsing an example could get the example's name.
+  - Searching for an unknown place now says so instead of showing a dash.
+  - The help page is available in Japanese and Spanish.
 - Upgrade 41: the orbital look. Same few controls, more depth.
   - Night theme by default, with glass panels over the satellite map; a light look is one tap away under More.
   - While photos are being read, a beam sweeps the area on the map.

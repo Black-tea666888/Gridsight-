@@ -347,6 +347,24 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('preset').innerHTML = `<option value="">${esc(t('presetPick'))}</option>` +
       PRESETS.map((p, i) => `<option value="${i}">${esc(presetName(p, lang))}</option>`).join('');
   }
+  // The name of the current area. It is forgotten as soon as the area moves.
+  const named = { key: '', name: '' };
+  const areaKey = (b) => { if (!b) return ''; const c = bboxCenter(b); return `${c.lat.toFixed(4)},${c.lon.toFixed(4)}`; };
+  function nameArea(name) { named.key = areaKey(state.bbox); named.name = String(name || '').slice(0, 80); }
+  const areaName = (b = state.bbox) => (named.key && named.key === areaKey(b) ? named.name : '');
+  /** Ask the map search what is there; quiet when it does not answer. */
+  async function lookupName(bbox) {
+    if (areaName(bbox)) return areaName(bbox);
+    const c = bboxCenter(bbox);
+    try {
+      const res = await fetch(`https://photon.komoot.io/reverse?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}&limit=1`, { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined });
+      const p = (await res.json()).features?.[0]?.properties || {};
+      const parts = [p.district || p.name || p.street, p.city || p.county || p.state].filter(Boolean);
+      const name = [...new Set(parts)].join(', ');
+      if (name && areaKey(state.bbox) === areaKey(bbox)) nameArea(name);
+      return name;
+    } catch { return ''; }
+  }
   $('preset').addEventListener('change', (e) => {
     const p = PRESETS[e.target.value];
     if (!p) return;
@@ -354,6 +372,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     setBbox(bboxFromCenter(p.lat, p.lon, p.side));
     if (p.before) $('dBefore').value = p.before;
     if (p.after) $('dAfter').value = p.after;
+    nameArea(presetName(p, lang));
+    if (e.isTrusted && !state.abort && !state.batch) $('runBtn').click(); // picking an example is already the question
   });
   $('side').addEventListener('change', () => {
     if (!state.bbox) return;
@@ -374,6 +394,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('place').value = s.label;
     closeSuggest();
     setBbox(bboxFromCenter(s.lat, s.lon, Number($('side').value)));
+    nameArea(s.label);
   }
   function drawSuggest() {
     $('suggest').innerHTML = sugItems.map((s, i) => `<li role="option" id="sug${i}" data-i="${i}" aria-selected="${i === sugIdx}">${esc(s.name)}<small>${esc(s.detail)}</small></li>`).join('');
@@ -419,8 +440,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     try {
       const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': { zh: 'zh-TW,en', ja: 'ja,en', es: 'es,en' }[lang] || 'en' } });
       const j = await res.json();
-      if (!j.length) { toast('—'); return; }
+      if (!j.length) { toast(t('notFound')); return; }
       setBbox(bboxFromCenter(Number(j[0].lat), Number(j[0].lon), Number($('side').value)));
+      nameArea(q);
     } catch { toast(t('errors.network')); }
   });
 
@@ -501,6 +523,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       state.activeSiteId = null;
       renderResult();
       writeHash();
+      lookupName(r.bbox);
       if (isPhone()) setSheet('half');
       if (matchMedia('(max-width: 900px)').matches) setTimeout(() => $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), isPhone() ? 320 : 0);
       store.addRecent({ bbox: r.bbox, before: $('dBefore').value, after: $('dAfter').value, changedHa: r.stats.changedHa });
@@ -732,9 +755,52 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('expCsv').addEventListener('click', () => state.result && download(baseName() + '.csv', '﻿' + toCsv([resultRow(store.getSite(state.activeSiteId), state.result)]), 'text/csv'));
   $('expGeo').addEventListener('click', () => state.result && download(baseName() + '.geojson', JSON.stringify(toGeoJson(state.result, linearLonLat(state.result.bbox))), 'application/geo+json'));
   $('expPng').addEventListener('click', () => state.result && reportCanvas().toBlob((b) => download(baseName() + '.png', b)));
+  // ---------- share: a picture card with the link ----------
+  function shareCanvas(name) {
+    const r = state.result, W = 1080, H = 1350, P = 60, ph = 465;
+    const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
+    const head = (px, w = 800) => { g.font = `${w} ${px}px "Schibsted Grotesk", system-ui, sans-serif`; }, text = (px, w = 400) => { g.font = `${w} ${px}px "IBM Plex Sans", system-ui, sans-serif`; };
+    const fit = (str, max, px, min, f) => { let k = px; f(k); while (g.measureText(str).width > max && k > min) { k -= 2; f(k); } let out = str; while (g.measureText(out).width > max && out.length > 4) out = `${out.slice(0, -2).trimEnd()}…`; return out; };
+    g.fillStyle = '#070a16'; g.fillRect(0, 0, W, H);
+    const sky = g.createRadialGradient(W / 2, -100, 40, W / 2, -100, 900); sky.addColorStop(0, '#24327a'); sky.addColorStop(1, 'rgba(7,10,22,0)');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#93a4ff'; head(34); g.fillText('GridSight', P, 96);
+    g.fillStyle = '#f1f3ff'; const title = fit(name || t('newPlace'), W - P * 2, 66, 40, (k) => head(k)); g.fillText(title, P, 196);
+    g.fillStyle = '#a5adcf'; text(32); g.fillText(`${niceDate(r.before.date)}  →  ${niceDate(r.after.date)}`, P, 252);
+    [[$('cBefore'), t('before'), r.before.date], [$('cAfter'), t('after'), r.after.date]].forEach(([cv, label, d], i) => {
+      const x = P + i * (ph + 30), y = 306, k = Math.min(cv.width, cv.height);
+      g.save(); g.beginPath(); if (g.roundRect) g.roundRect(x, y, ph, ph, 32); else g.rect(x, y, ph, ph); g.clip();
+      g.imageSmoothingQuality = 'high'; g.drawImage(cv, (cv.width - k) / 2, (cv.height - k) / 2, k, k, x, y, ph, ph); g.restore();
+      g.fillStyle = '#f1f3ff'; text(28, 600); g.fillText(`${label} · ${monthOf(d)}`, x, y + ph + 46);
+    });
+    const radar = r.mode === 'radar', v = radar ? r.stats.changedHa : r.stats.infraHa, big = radar ? r.stats.changedPct >= 1 : r.stats.infraPct >= 0.5;
+    if (big) {
+      const n = fmt(v, v < 10 ? 1 : 0);
+      g.fillStyle = '#ff8a5c'; head(210); g.shadowColor = 'rgba(255,110,50,.5)'; g.shadowBlur = 60; g.fillText(n, P - 8, 1085); g.shadowBlur = 0;
+      const x = P + g.measureText(n).width + 24, max = W - P - x;
+      g.fillStyle = '#f1f3ff';
+      if (max > 260) {
+        g.fillText('', 0, 0); const l1 = fit(t('haWord'), max, 48, 26, (k) => head(k, 600)); g.fillText(l1, x, 985);
+        const l2 = fit(t(radar ? 'changed' : 'builtShare'), max, 48, 26, (k) => head(k, 600)); g.fillText(l2, x, 1043);
+        g.fillStyle = '#a5adcf'; const l3 = fit(plainHa(v).replace(/^.*?[（(]/, '').replace(/[）)]\s*$/, ''), max, 32, 20, (k) => text(k)); if (v / 0.714 >= 1.5) g.fillText(l3, x, 1090);
+      } else { const l = fit(`${t('haWord')} · ${t(radar ? 'changed' : 'builtShare')}`, W - P * 2, 44, 26, (k) => head(k, 600)); g.fillText(l, P, 1150); }
+    } else { g.fillStyle = '#f1f3ff'; const l = fit(t('ok'), W - P * 2, 84, 40, (k) => head(k)); g.fillText(l, P, 1030); }
+    g.fillStyle = '#2b3356'; g.fillRect(P, 1210, W - P * 2, 2);
+    g.fillStyle = '#a5adcf'; const foot = fit(`${t('tagline')} · ${location.host}${location.pathname.replace(/index\.html$/, '')}`, W - P * 2, 26, 18, (k) => text(k)); g.fillText(foot, P, 1262);
+    const src = fit(t('footer'), W - P * 2, 21, 14, (k) => text(k)); g.fillText(src, P, 1300);
+    return c;
+  }
   $('copyLink').addEventListener('click', async () => {
+    if (!state.result) return;
     writeHash();
-    try { await navigator.clipboard.writeText(location.href); toast(t('linkCopied')); } catch { toast(location.href); }
+    const r = state.result, url = `${location.href}&go=1${r.mode === 'radar' ? '&m=radar' : ''}`, name = areaName(r.bbox);
+    const blob = await new Promise((res) => shareCanvas(name).toBlob(res, 'image/png'));
+    const file = blob && typeof File === 'function' ? new File([blob], `${safeFileName(name || 'gridsight')}.png`, { type: 'image/png' }) : null;
+    const data = { title: name || 'GridSight', text: `${$('rSummary').textContent} ${url}`, files: [file] };
+    if (file && navigator.canShare?.(data)) {
+      try { await navigator.share(data); return; } catch (e) { if (e?.name === 'AbortError') return; } // closed by the visitor
+    }
+    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { toast(url); }
   });
 
   function reportCanvas() {
@@ -782,7 +848,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const q = h.includes('?') ? h.slice(h.indexOf('?') + 1) : '';
     const p = new URLSearchParams(q);
     const b = parseBboxString(p.get('bbox') || '');
-    if (b && validBbox(b)) setBbox(b);
+    if (b && validBbox(b)) { setBbox(b); if (p.get('m') === 'radar') $('source').value = 'radar'; if (p.get('go') === '1') setTimeout(() => $('runBtn').click(), 300); }
     if (/^\d{4}-\d{2}-\d{2}$/.test(p.get('b') || '')) $('dBefore').value = p.get('b');
     if (/^\d{4}-\d{2}-\d{2}$/.test(p.get('a') || '')) $('dAfter').value = p.get('a');
   }
@@ -793,10 +859,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   }
   $('saveSiteBtn').addEventListener('click', () => {
     if (!state.result) return;
-    const preset = PRESETS[$('preset').value];
-    const typed = $('place').value.trim();
-    $('fName').value = (preset && presetName(preset, lang)) || (/[^\d\s.,;°+-]/.test(typed) ? typed.slice(0, 80) : `${t('newPlace')} ${store.sites.length + 1}`);
-    $('fType').value = preset?.type || 'solar';
+    const known = areaName(state.result.bbox), preset = PRESETS.find((p) => known && [p.name, p.zh].includes(known));
+    const filler = `${t('newPlace')} ${store.sites.length + 1}`;
+    $('fName').value = known || filler;
+    if (!known) lookupName(state.result.bbox).then((n) => { if (n && $('siteDlg').open && $('fName').value === filler) $('fName').value = n; });
+    $('fType').value = preset?.type || 'other';
     $('fThr').value = '5';
     $('fBase').value = state.result.before.date;
     $('fNotes').value = '';

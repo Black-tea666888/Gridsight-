@@ -83,7 +83,7 @@ def main():
         page.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         page.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
         page.route("https://planetarycomputer.microsoft.com/api/**", pc_handler)
-        page.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [
+        page.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [{"properties": {"name": "Yancheng Road", "district": "Yancheng", "city": "Tainan"}}]}) if "/reverse" in r.request.url else json.dumps({"features": [
             {"geometry": {"coordinates": [120.68, 24.14]}, "properties": {"name": "Taichung", "country": "Taiwan"}},
             {"geometry": {"coordinates": [120.09, 23.13]}, "properties": {"name": "Qigu", "city": "Tainan", "country": "Taiwan"}}]})))
         page.goto(BASE + "/index.html")
@@ -249,7 +249,21 @@ def main():
             path = d.value.path()
             print("download", d.value.suggested_filename, open(path, "rb").read(60)[:40])
 
+        # share: a picture card with a link that opens on the result
+        page.evaluate("() => { navigator.canShare = () => true; navigator.share = async (d) => { window.shared = d; const b = await createImageBitmap(d.files[0]); window.sharedSize = [b.width, b.height, d.files[0].size]; }; }")
+        tap(page, "#copyLink"); page.wait_for_function("window.sharedSize")
+        print("share card:", page.evaluate("sharedSize"), page.evaluate("shared.text")[-90:])
+        assert page.evaluate("sharedSize")[:2] == [1080, 1350]
+        assert "&go=1" in page.evaluate("shared.text") and "newly built" in page.evaluate("shared.text")
+        page.evaluate("async () => { const u = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(shared.files[0]); }); window.sharedPng = u; }")
+        import base64
+        open("tests/out_share.png", "wb").write(base64.b64decode(page.evaluate("sharedPng").split(",")[1]))
+        p5 = ctx.new_page(); p5.on("pageerror", lambda e: errors.append("shared link: " + str(e)))
+        p5.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
+        p5.route("https://earth-search.aws.element84.com/v1/search", stac_handler); p5.route("https://photon.komoot.io/**", lambda r: r.abort())
+        p5.goto(page.evaluate("shared.text.split(' ').pop()")); p5.wait_for_selector("#resultBody:not([hidden])", timeout=30000); p5.close()
         page.click("#saveSiteBtn")
+        page.wait_for_function("document.getElementById('fName').value === 'Yancheng, Tainan'")  # named after what is there
         page.fill("#fName", "Test farm")
         page.click("#siteForm button[value=save]")
         page.click('a[data-view="sites"]')
