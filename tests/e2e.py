@@ -81,6 +81,8 @@ def main():
         page.on("console", lambda m: m.type == "error" and errors.append(m.text))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
+        # answered, not blocked: the stylesheet's own onload has to run (it was broken once and nothing noticed)
+        page.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, content_type="text/css", body="body{}"))
         page.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
         page.route("https://planetarycomputer.microsoft.com/api/**", pc_handler)
         page.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [{"properties": {"name": "Yancheng Road", "district": "Yancheng", "city": "Tainan"}}]}) if "/reverse" in r.request.url else json.dumps({"features": [
@@ -88,6 +90,7 @@ def main():
             {"geometry": {"coordinates": [120.09, 23.13]}, "properties": {"name": "Qigu", "city": "Tainan", "country": "Taiwan"}}]})))
         page.goto(BASE + "/index.html")
         page.wait_for_selector("#preset option:nth-child(2)", state="attached")
+        page.wait_for_function("document.querySelector('link[rel=stylesheet][href*=\"fonts.googleapis\"]').media === 'all'", timeout=8000)
         assert page.is_visible("#runBtn") and page.is_hidden("#win") and page.is_hidden("#bbox"), "expert fields start folded"
         unfold(page)
         assert page.evaluate("typeof window.Chart") == "undefined", "Chart.js should load lazily"

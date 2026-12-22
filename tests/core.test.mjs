@@ -916,3 +916,11 @@ test('real pixels: a second photo removes most false building and keeps the real
   assert.ok(b.infraPct > 0.95 * a.infraPct && b.confirmed && !a.confirmed);
   assert.ok(Math.abs(b.byClassHa.built + b.byClassHa.maybe - a.byClassHa.built) < 1e-6);
 });
+
+test('focused overlay keeps new building solid and quiets the rest', async () => {
+  const an = await import('../js/core/analysis.js');
+  const C = an.CLASSES, a = (cls, f) => [...an.classOverlay(new Uint8Array(cls), 200, f)].filter((_, i) => i % 4 === 3);
+  assert.deepEqual(a([C.BUILT, C.VEG_LOSS ?? 2, 0], true), [200, 64, 0]);
+  assert.deepEqual(a([C.VEG_LOSS ?? 2, 0], true), [200, 0], 'nothing built: full strength');
+  assert.deepEqual(a([C.BUILT, 2], false), [200, 200]);
+});

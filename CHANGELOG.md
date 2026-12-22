@@ -2,6 +2,13 @@
 
 ## 2026-12-22
 
+### Upgrade 49: checked against photographs of the live site
+- Fixed: the site's own typeface did not load since upgrade 45 (a quoting mistake); a test now covers it.
+- Fixed: on computers a four-digit result pushed its label into a one-letter column.
+- Fixed: the map of saved places could stay half empty after adding the first place, and a place could open halfway down the page.
+- New building stands out: other kinds of change step back on the map and in the picture.
+- Shorter sentences: only the main figure is compared with football pitches.
+
 ### Upgrade 48: notices that arrive, errors with a way out
 - "New change" notifications now work on Android, where they were silently dropped, and open the app when pressed. They still need GridSight to be open.
 - The number of places with new changes also shows on the home-screen icon where supported.

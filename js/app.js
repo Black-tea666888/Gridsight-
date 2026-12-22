@@ -308,6 +308,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const plainHa = (ha) => { const n = ha / 0.714; return `${fmt(ha, ha < 10 ? 1 : 0)} ha`.replace(' ha', ` ${t('haWord')}`) + (n >= 1.5 ? t('pitches', { n: fmt(n < 20 ? Math.round(n) : Math.round(n / 10) * 10, 0) }) : ''); };
   /** Hectares on their own, without the comparison: one decimal only below 10. */
   const shortHa = (ha) => `${fmt(ha, ha > 0 && ha < 10 ? 1 : 0)} ${t('haWord')}`;
+  /** Chinese and Japanese sentences join without a space. */
+  const joint = () => (lang === 'zh' || lang === 'ja' ? '' : ' ');
   let lineKey = '';
   function renderDateLine() {
     const a = $('dBefore').value, b = $('dAfter').value;
@@ -582,11 +584,10 @@ import { fuzzy, highlight } from './core/fuzzy.js';
 
   function changeOnAfter(r) {
     const base = imgOf(r, r.afterBands);
-    const ov = classOverlay(r.classes, 255);
+    const ov = classOverlay(r.classes, 255, true);
     for (let i = 0; i < r.classes.length; i++) {
-      const a = ov[i * 4 + 3];
-      if (a === 255) { base[i * 4] = ov[i * 4]; base[i * 4 + 1] = ov[i * 4 + 1]; base[i * 4 + 2] = ov[i * 4 + 2]; }
-      else { base[i * 4] *= 0.55; base[i * 4 + 1] *= 0.55; base[i * 4 + 2] *= 0.55; }
+      const gone = r.classes[i] === 0 || r.classes[i] >= 254, a = gone ? 0 : ov[i * 4 + 3] / 255;
+      for (let c = i * 4; c < i * 4 + 3; c++) base[c] = ov[c] * a + base[c] * 0.55 * (1 - a);
     }
     return base;
   }
@@ -645,6 +646,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (big) {
       const vs = v / 0.714 >= 1.5 ? plainHa(v).replace(/^.*?[（(]/, '').replace(/[）)]\s*$/, '') : '';
       $('rHero').innerHTML = `<b></b><span>${esc(t('haWord'))} · ${esc(t(r.mode === 'radar' ? 'changed' : 'builtShare'))}<small>${esc(vs)}</small></span>`;
+      $('rHero').style.setProperty('--n', fmt(v, v < 10 ? 1 : 0).length);
       if (state.heroFor === r) $('rHero').firstChild.textContent = fmt(v, v < 10 ? 1 : 0); else countUp($('rHero').firstChild, v, v < 10 ? 1 : 0);
     }
     if (state.heroFor !== r) { state.heroFor = r; playStage(); }
@@ -652,8 +654,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const rest = rows.filter(([k]) => k !== 'built' && k !== 'maybe').sort((x, y) => y[2] - x[2])[0];
     $('rSummary').textContent = r.mode === 'radar'
       ? t(s.changedPct < 1 ? 'sumNone' : 'sumRadar', { ...when, ha: plainHa(s.changedHa) })
-      : t(s.infraPct < 0.5 ? 'sumNone' : 'sumBuilt', { ...when, ha: plainHa(s.infraHa) }) + (rest[2] > s.infraHa && rest[2] / Math.max(1e-6, s.validHa) > 0.02 ? ' ' + t('sumOther', { cls: t(rest[0]).toLowerCase(), ha: plainHa(rest[2]) }) : '')
-        + (s.byClassHa.maybe >= 1 && s.byClassHa.maybe / Math.max(1e-6, s.validHa) >= 0.003 ? ' ' + t('sumMaybe', { ha: plainHa(s.byClassHa.maybe) }) : '');
+      : t(s.infraPct < 0.5 ? 'sumNone' : 'sumBuilt', { ...when, ha: plainHa(s.infraHa) }) + (rest[2] > s.infraHa && rest[2] / Math.max(1e-6, s.validHa) > 0.02 ? joint() + t('sumOther', { cls: t(rest[0]).toLowerCase(), ha: shortHa(rest[2]) }) : '')
+        + (s.byClassHa.maybe >= 1 && s.byClassHa.maybe / Math.max(1e-6, s.validHa) >= 0.003 ? joint() + t('sumMaybe', { ha: shortHa(s.byClassHa.maybe) }) : '');
     renderMapStat();
     renderOverlays();
   }
@@ -702,7 +704,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const tmp = document.createElement('canvas');
     overlays.before = L.imageOverlay(drawRgba(tmp, imgOf(r, r.beforeBands), r.width, r.height).toDataURL(), bounds, { opacity: op });
     overlays.after = L.imageOverlay(drawRgba(tmp, imgOf(r, r.afterBands), r.width, r.height).toDataURL(), bounds, { opacity: op });
-    overlays.change = L.imageOverlay(drawRgba(tmp, classOverlay(r.classes), r.width, r.height).toDataURL(), bounds, { opacity: op, className: 'pix' });
+    overlays.change = L.imageOverlay(drawRgba(tmp, classOverlay(r.classes, 200, true), r.width, r.height).toDataURL(), bounds, { opacity: op, className: 'pix' });
     overlays.pv = r.pv ? L.imageOverlay(drawRgba(tmp, pvOverlay(r.pv), r.width, r.height).toDataURL(), bounds, { opacity: op }) : null;
     applyLayerToggles();
     if (r.polygon) setPolygon(r.polygon, true); else setBbox(r.bbox, true);
@@ -937,7 +939,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const c = lastCheck(s);
     if (!c) return t('cardNew');
     const ha = c.infraHa ?? c.changedHa ?? 0;
-    return t(ha < 0.5 ? 'cardNone' : c.mode === 'radar' ? 'cardRadar' : 'cardBuilt', { ha: plainHa(ha), d: niceDate(c.before) }) + (c.maybeHa >= 1 ? ' ' + t('sumMaybe', { ha: plainHa(c.maybeHa) }) : '');
+    return t(ha < 0.5 ? 'cardNone' : c.mode === 'radar' ? 'cardRadar' : 'cardBuilt', { ha: plainHa(ha), d: niceDate(c.before) }) + (c.maybeHa >= 1 ? joint() + t('sumMaybe', { ha: shortHa(c.maybeHa) }) : '');
   }
   const PAGE = 24;
   state.listLimit = PAGE;
@@ -1051,7 +1053,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function showFleetMap(fit = false) {
     if (!map.hasLayer(fleetLayer)) fleetLayer.addTo(map);
     const pts = (state.fleetShown || store.sites).map((s) => { const c = bboxCenter(s.bbox); return [c.lat, c.lon]; });
-    if (fit && pts.length) map.fitBounds(pts, { padding: [60, 60], maxZoom: 11 });
+    if (!fit || !pts.length) return;
+    map.invalidateSize({ pan: false }); // the map may have just changed height or been hidden
+    map.fitBounds(pts, { padding: [40, 40], maxZoom: 11 });
   }
   function openHtml(html, name) {
     const blob = new Blob([html], { type: 'text/html' });
@@ -1410,7 +1414,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const shape = site.polygon ? L.polygon(site.polygon.map(([lon, lat]) => [lat, lon])) : L.rectangle([[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]]);
     shape.setStyle({ color: st === 'alert' ? '#ff5a1f' : '#1f3cff', weight: 3, fillOpacity: 0.08 }).addTo(dossierLayer);
     if (!map.hasLayer(dossierLayer)) dossierLayer.addTo(map);
-    if (renderDossier.fitted !== site.id + site.bbox) map.fitBounds(shape.getBounds(), { padding: [40, 40], maxZoom: 15 });
+    if (renderDossier.fitted !== site.id + site.bbox) { map.invalidateSize({ pan: false }); map.fitBounds(shape.getBounds(), { padding: [40, 40], maxZoom: 15 }); }
     renderDossier.fitted = site.id + site.bbox;
     bd.layer = null;
     renderBuild(site);
@@ -1593,7 +1597,22 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }
     setTimeout(() => map.invalidateSize(), 50);
   }
-  window.addEventListener('hashchange', route);
+  // The first saved place makes a hidden map appear: fit it once it really has a size.
+  let mapH = $('map').clientHeight;
+  new ResizeObserver(() => {
+    const h = $('map').clientHeight, shown = !mapH && h; mapH = h;
+    if (!h) return;
+    map.invalidateSize({ pan: false });
+    if (shown && document.body.dataset.view === 'sites') showFleetMap(true);
+  }).observe($('map'));
+  // Every page opens at its top; going back to the list returns to where it was.
+  history.scrollRestoration = 'manual';
+  let lastHash = location.hash; const scrolls = {};
+  window.addEventListener('scroll', () => { scrolls[lastHash.split('?')[0]] = window.scrollY; }, { passive: true });
+  window.addEventListener('hashchange', () => {
+    const back = lastHash.startsWith('#site?') && location.hash === '#sites' ? scrolls['#sites'] || 0 : 0;
+    lastHash = location.hash; route(); window.scrollTo(0, back);
+  });
 
   // ---------- phone bottom sheet ----------
   const sheet = { state: 'half', drag: null };

@@ -210,12 +210,14 @@ export function trueColor(b, width, height) {
   return out;
 }
 
-/** RGBA overlay of change classes (transparent where no change). */
-export function classOverlay(cls, alpha = 200) {
+/** RGBA overlay of change classes (transparent where no change). With `focus`, new building stays solid and
+ *  everything else steps back, so the answer is what the eye lands on; without any building nothing is dimmed. */
+export function classOverlay(cls, alpha = 200, focus = false) {
+  const quiet = focus && cls.includes(CLASSES.BUILT) ? 0.32 : 1;
   const out = new Uint8ClampedArray(cls.length * 4);
   for (let i = 0; i < cls.length; i++) {
     const c = CLASS_COLORS[cls[i]];
-    if (c) { out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = alpha; }
+    if (c) { out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = cls[i] === CLASSES.BUILT || cls[i] === CLASSES.MAYBE ? alpha : alpha * quiet; }
     else if (cls[i] === CLASSES.OUTSIDE) { out[i * 4 + 3] = 0; }
     else if (cls[i] === CLASSES.INVALID) { out[i * 4] = 120; out[i * 4 + 1] = 120; out[i * 4 + 2] = 120; out[i * 4 + 3] = 70; }
   }
