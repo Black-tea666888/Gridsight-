@@ -2,6 +2,10 @@
 
 ## 2026-12-23
 
+### Upgrade 63: large sites are confirmed as a whole
+- In patches of a hectare or more, if at least 60% looks built in both recent photos the rest of the patch counts too, instead of being left as "not confirmed yet". On real scenes: TSMC Arizona 94 → 122 ha, Bhadla 1,590 → 1,769, Benban 2,886 → 2,942; dense districts barely move (Taichung 13.5 → 13.8, Ximending 13.8 → 15.4).
+- Known weakness: bare winter farmland can still pass for new building (about 130 of 2,500 ha in an Iowa test area).
+
 ### Upgrade 62: stories compare the same season
 - Story cards compared June with November, so summer greenery fading showed up as hundreds of hectares of lost vegetation. Both dates are now from the same time of year; a test keeps it that way.
 

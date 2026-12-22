@@ -62,7 +62,7 @@
   <p>Low sensitivity multiplies all thresholds by 1.5; high multiplies them by 0.6.</p>
   <p><b>Choosing photos.</b> The cloud masks of up to six dates are read first and the clearest photo is used, not simply the nearest; if all are cloudy, the search widens to 50 days. The strip within 50 m of any sizeable cloud is left out too, because masks miss thin edges.</p>
   <p><b>Also checked against an older photo.</b> A photo from about 75 days before the first one is compared as well. New building is judged by connected patch: a patch counts only if most of it is also new compared with that older photo and it is at least about 600 m². Otherwise it is listed as other change, so a single new house can be missed.</p>
-  <p><b>Double check.</b> A third photo from about 75 days before the after date is compared the same way. Ground counts as newly built only if it looks built in both; the rest is shown as “may be new”. If no clear third photo exists, the confidence note says so. Something built in the last two to three months therefore appears as unconfirmed first.</p>
+  <p><b>Double check.</b> A third photo from about 75 days before the after date is compared the same way. Ground counts as newly built only if it looks built in both; the rest is shown as “may be new”. If no clear third photo exists, the confidence note says so. In patches of a hectare or more, the whole patch counts once at least 60% of it looks built in both. Bare winter farmland can still pass for new building. Something built in the last two to three months therefore appears as unconfirmed first.</p>
   <h2>Solar panels (beta)</h2>
   <p>Newly built pixels are flagged as likely solar panels when they became clearly darker than their surroundings, or, over water, when SWIR is far brighter than NIR. It is experimental: asphalt and dark roofs pass it too, so the megawatt estimate only makes sense for sites you know are solar. Panels that already existed on the before date are not mapped, because a single image cannot tell them from dark soil reliably.</p>
   <h2>Construction timeline</h2>
@@ -113,7 +113,7 @@
   <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
   <p><b>怎麼選照片。</b>先讀最多六個日期的雲層標記，用最清楚的那張，而不只是最近的；都有雲就放寬到 50 天。較大的雲周圍 50 公尺也會排除，因為標記常漏掉薄薄的雲邊。</p>
   <p><b>也跟更早的照片比。</b>「之前」再往前約 75 天的照片也會比對。新建物以相連的整塊判斷：大部分面積跟更早的照片比也是新的，而且至少約 600 平方公尺才算，否則列為其他變化。所以單獨一棟新房子可能會漏掉。</p>
-  <p><b>再次確認。</b>「之後」日期往前約 75 天的第三張照片也會做同樣的比對，兩張都像蓋好了才算新建，其餘標為「可能是新的」。找不到清楚的第三張照片時，可信度說明會註明。因此最近兩三個月才蓋的東西，會先列為尚未確認。</p>
+  <p><b>再次確認。</b>「之後」日期往前約 75 天的第三張照片也會做同樣的比對，兩張都像蓋好了才算新建，其餘標為「可能是新的」。找不到清楚的第三張照片時，可信度說明會註明。1 公頃以上的大塊，只要六成以上兩張都像蓋好，就整塊算新建。冬天翻過的裸露農田仍可能被誤認成新建物。因此最近兩三個月才蓋的東西，會先列為尚未確認。</p>
   <h2>光電板（測試版）</h2>
   <p>新建像素若明顯比周圍變暗，或在水面上短波紅外遠亮於近紅外，就標為疑似光電板。這是實驗性規則：柏油與深色屋頂也會通過，所以發電容量估計只適用於你確定是光電的地點。「之前」就已存在的光電板不會標示，因為單張影像無法可靠分辨它和深色土壤。</p>
   <h2>施工進度時間軸</h2>
