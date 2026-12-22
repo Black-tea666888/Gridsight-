@@ -587,3 +587,6 @@ body.no-places[data-view=sites] .mapwrap { display: none }
 .hero { container-type: inline-size }
 .hero b { font-size: clamp(52px, min(26cqw, calc(100cqw / var(--n, 3) * .95)), 128px) }
 .hero span { min-width: 7em }
+
+.found { margin: -2px 0 12px; font-size: 14px; color: var(--muted) } .found[hidden] { display: none } .found p { margin: 0 0 6px }
+.found .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center } .found .chip { min-height: 40px; max-width: 100%; text-align: start; white-space: normal }

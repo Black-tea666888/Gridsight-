@@ -2,8 +2,12 @@
 
 ## 2026-12-22
 
-### Upgrade 50: same question, same answer, sooner
-- Found by comparing two live runs of one place: the "not confirmed yet" figure was 13 ha once and 35 ha once. A photo's cloud mask that failed to download was silently treated as "no cloud".
+### Upgrade 51: says which place it found
+- Two live searches for one factory name gave different figures (13 ha and 35 ha "not confirmed yet"). The analysis was not at fault: for identical coordinates the old and new versions read identical pixels and gave identical results. The name search had returned a different factory.
+- A search now shows the place it used and offers other places with the same name.
+
+### Upgrade 50: weak connections no longer change the answer, and photos load faster
+- A photo's cloud mask that failed to download was silently treated as "no cloud", and two dropped downloads were enough to switch catalogue and change an answer (42.3 ha became 45.2 ha in a live test).
 - Dropped downloads are now tried again twice; a cloud mask that still cannot be read switches to the other catalogue instead of being ignored.
 - Both dates and all colour bands load at the same time instead of one after another.
 

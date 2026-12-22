@@ -95,6 +95,16 @@ def main():
         unfold(page)
         assert page.evaluate("typeof window.Chart") == "undefined", "Chart.js should load lazily"
 
+        # searching a name says which place was used and offers the others
+        pf = ctx.new_page(); pf.on("pageerror", lambda e: errors.append(str(e)))
+        pf.goto(BASE + "/index.html#analyze"); pf.wait_for_selector("#preset option:nth-child(2)", state="attached")
+        pf.route("https://nominatim.openstreetmap.org/search**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps([
+            {"lat": "23.11", "lon": "120.275", "display_name": "Fab 14, A Road, Xinshi, Tainan, 744, Taiwan"}, {"lat": "23.12", "lon": "120.255", "display_name": "Fab 18 <b>x</b>, B Road, Shanhua, Tainan, 744, Taiwan"}])))
+        pf.fill("#place", "Fab"); pf.click("#searchForm button"); pf.wait_for_selector("#found:not([hidden])")
+        assert "Fab 14, Xinshi, Tainan" in pf.text_content("#found p") and pf.locator("#found b").count() == 0
+        pf.click("#found [data-k]"); assert "Fab 18" in pf.text_content("#found p") and abs(pf.evaluate("window.__gridsight.state.bbox[1]") - 23.106) < .01
+        pf.close()
+
         # place suggestions
         page.fill("#place", "Taich")
         page.wait_for_selector("#suggest li")

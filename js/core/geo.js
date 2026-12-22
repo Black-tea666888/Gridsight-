@@ -152,3 +152,18 @@ export function ringAreaHa(ring) {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += ring[j][0] * kx * ring[i][1] * ky - ring[i][0] * kx * ring[j][1] * ky;
   return Math.abs(a / 2) * 100;
 }
+
+/** Search results (Nominatim) as separate places: a short label each, and nothing closer than `minKm` to an earlier one. */
+export function distinctPlaces(results, minKm = 0.8) {
+  const out = [];
+  for (const r of results) {
+    const lat = Number(r.lat), lon = Number(r.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const km = (p) => Math.hypot((p.lat - lat) * 111.3, (p.lon - lon) * 111.3 * Math.cos((lat * Math.PI) / 180));
+    if (out.some((p) => km(p) < minKm)) continue;
+    const parts = String(r.display_name || '').split(',').map((x) => x.trim()).filter((x) => x && !/^[\d-]+$/.test(x));
+    const label = parts.length > 3 ? [parts[0], ...parts.slice(-3, -1)] : parts;
+    out.push({ lat, lon, label: [...new Set(label)].join(', ') || `${lat.toFixed(3)}, ${lon.toFixed(3)}` });
+  }
+  return out;
+}

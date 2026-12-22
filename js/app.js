@@ -1,5 +1,5 @@
 // GridSight UI. Core logic lives in ./core (pure, unit-tested).
-import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa, polygonMask } from './core/geo.js';
+import { distinctPlaces, bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa, polygonMask } from './core/geo.js';
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
@@ -85,6 +85,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
 
   const onFleet = () => ['sites', 'site'].includes(document.body.dataset.view);
   function setBbox(b, fit = true, keepPolygon = false) {
+    $('found').hidden = true;
     if (!validBbox(b)) { toast(t('errors.area')); return false; }
     state.bbox = b;
     if (!keepPolygon) { state.polygon = null; map.removeLayer(aoiPoly); }
@@ -435,6 +436,18 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('suggest').addEventListener('pointerdown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pickSuggest(Number(li.dataset.i)); } });
   $('place').addEventListener('blur', () => setTimeout(closeSuggest, 150));
 
+  // Several places can share a name: say which one was used, and offer the others.
+  function showFound(places, i, q) {
+    const p = places[i];
+    setBbox(bboxFromCenter(p.lat, p.lon, Number($('side').value)));
+    nameArea(q);
+    const rest = places.map((x, k) => ({ ...x, k })).filter((x) => x.k !== i).slice(0, 3);
+    $('found').innerHTML = `<p>${esc(t('foundAt', { p: p.label }))}</p>` + (rest.length ? `<div class="chips"><span>${esc(t('notHere'))}</span>${rest.map((x) => `<button class="chip" type="button" data-k="${x.k}">${esc(x.label)}</button>`).join('')}</div>` : '');
+    $('found').hidden = false;
+    $('found').querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => showFound(places, Number(b.dataset.k), q)));
+  }
+  $('place').addEventListener('input', () => { $('found').hidden = true; });
+
   $('searchForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const q = $('place').value.trim();
@@ -442,11 +455,10 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
     if (m) { setBbox(bboxFromCenter(Number(m[1]), Number(m[2]), Number($('side').value))); return; }
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': { zh: 'zh-TW,en', ja: 'ja,en', es: 'es,en' }[lang] || 'en' } });
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': { zh: 'zh-TW,en', ja: 'ja,en', es: 'es,en' }[lang] || 'en' } });
       const j = await res.json();
       if (!j.length) { toast(t('notFound')); return; }
-      setBbox(bboxFromCenter(Number(j[0].lat), Number(j[0].lon), Number($('side').value)));
-      nameArea(q);
+      showFound(distinctPlaces(j), 0, q);
     } catch { toast(t('errors.network')); }
   });
 

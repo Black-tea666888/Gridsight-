@@ -943,3 +943,13 @@ test('a dropped connection is retried, and an unreadable cloud mask is never tre
   const { scl, ...rest } = item.assets;
   assert.equal((await make({}).r.readScene(provider, { ...item, assets: rest }, grid)).scl, null, 'a scene without a mask still works');
 });
+
+test('search results become separate, readable places', async () => {
+  const { distinctPlaces } = await import('../js/core/geo.js');
+  const r = distinctPlaces([
+    { lat: '23.110', lon: '120.275', display_name: '台積電14廠, 南科三路, 新市區, 臺南市, 74144, 臺灣' },
+    { lat: '23.111', lon: '120.276', display_name: '台積電14廠 P7, 南科三路, 新市區, 臺南市, 74144, 臺灣' },
+    { lat: '23.120', lon: '120.262', display_name: '台積電18廠, 北園二路, 善化區, 臺南市, 74144, 臺灣' }, { lat: 'x', lon: '1' }]);
+  assert.deepEqual(r.map((p) => p.label), ['台積電14廠, 新市區, 臺南市', '台積電18廠, 善化區, 臺南市']);
+  assert.deepEqual(distinctPlaces([]), []);
+});
