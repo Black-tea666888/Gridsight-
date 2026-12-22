@@ -1,22 +1,20 @@
-import os, json, time, subprocess, base64
+H='6fbe75ab21f6ddf4c80706fca319b53ca6ac6034'
+import os, json, time, subprocess
 from playwright.sync_api import sync_playwright
 os.makedirs('shots', exist_ok=True); L = []
-subprocess.run('git fetch -q --unshallow origin main:refs/remotes/origin/main; git fetch -q origin up54; git worktree add -q /tmp/v0 HEAD; git worktree add -q /tmp/v1 e49c521e40d5420d49dcbfc5baee77737a5a3c06', shell=True)
-P = {'taichung':'24.137,120.687','tainan_fab':'23.1104,120.27525','ximen':'25.042,121.507','shibuya':'35.659,139.70','taoyuan_air':'25.0797,121.2342','qigu':'23.13,120.09','topaz':'35.38,-120.06','tsmc_az':'33.775,-112.155','kaohsiung':'22.6115,120.2803'}
-JS = """(()=>{const r=window.__gridsight.state.result,w=r.width,c=r.classes,seen=new Uint8Array(c.length),sz=[];
-for(let s=0;s<c.length;s++){if(c[s]!==1||seen[s])continue;const q=[s];seen[s]=1;for(let k=0;k<q.length;k++){const i=q[k],x=i%w;for(const dy of[-w,0,w])for(const dx of[-1,0,1]){const j=i+dy+dx;if(x+dx<0||x+dx>=w||j<0||j>=c.length||seen[j]||c[j]!==1)continue;seen[j]=1;q.push(j)}}sz.push(q.length)}
-const b=[0,0,0,0,0];for(const s of sz)b[s<6?0:s<12?1:s<25?2:s<100?3:4]+=s;
-return {built:+r.stats.infraHa.toFixed(1),maybe:+(r.stats.byClassHa.maybe||0).toFixed(1),patchHa_lt6_12_25_100_more:b.map(v=>+(v/100).toFixed(1)),b:r.before.date,a:r.after.date,c:r.confirmDate,e:r.earlierDate,clr:[r.before.clearPct|0,r.after.clearPct|0],oth:+r.stats.byClassHa.other.toFixed(1),valid:r.stats.validPct|0}})()"""
+subprocess.run(f'git fetch -q --unshallow origin main:refs/remotes/origin/main; git fetch -q origin up55; git worktree add -q /tmp/v0 7b87105; git worktree add -q /tmp/v1 {H}', shell=True)
+S = [('benban',[32.68,24.40,32.80,24.50],'2017-12-01'),('topaz',[-120.10,35.34,-120.02,35.42],'2018-06-01'),('tsmc_az',[-112.18,33.75,-112.13,33.80],'2020-06-01'),('qigu',[120.07,23.11,120.11,23.15],'2018-01-01'),('taoyuan',[121.21,25.06,121.26,25.10],'2018-01-01')]
 with sync_playwright() as p:
     b = p.chromium.launch()
-    for i in (1,):
+    for i in range(2):
         s = subprocess.Popen(['python3','-m','http.server',str(8800+i)], cwd=f'/tmp/v{i}', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
-        for n, q in P.items():
-            g = b.new_context(viewport={'width':390,'height':844}, locale='zh-TW', service_workers='block').new_page()
+        for n, bb, base in S:
+            g = b.new_context(viewport={'width':390,'height':844}, locale='zh-TW', service_workers='block').new_page(); g.on('pageerror', lambda e: L.append('PAGEERROR '+str(e)))
             try:
-                g.goto(f'http://127.0.0.1:{8800+i}/index.html#analyze'); g.fill('#place', q.replace(',', ', ')); g.click('#searchForm button'); g.wait_for_timeout(1200); g.click('[data-q="5"]'); t0=time.time(); g.click('#runBtn'); g.wait_for_function('window.__gridsight.state.result', timeout=60000)
-                L.append(f'v{i} {n} {time.time()-t0:.1f}s ' + json.dumps(g.evaluate(JS)))
-                if i: g.wait_for_timeout(800); g.evaluate("document.querySelector('[data-stage=change]')?.click()"); g.wait_for_timeout(600); g.locator('#stage, .stage').first.screenshot(path=f'shots/{n}.jpg', type='jpeg', quality=80)
+                U=f'http://127.0.0.1:{8800+i}/index.html'
+                g.goto(U); g.evaluate("([n,b,d])=>localStorage.setItem('gridsight.v1',JSON.stringify({sites:[{id:n,name:n,type:'solar',bbox:b,baselineDate:d,history:[],threshold:5}],settings:{}}))",[n,bb,base]); g.goto(U+'#sites'); g.reload(); g.locator('.site h3 a').first.click(); g.wait_for_timeout(500)
+                t0=time.time(); g.click('#bdRun'); g.wait_for_function("document.querySelector('#bdBody').offsetHeight||!document.querySelector('#bdError').hidden",timeout=170000)
+                L.append(f'v{i} {n} {time.time()-t0:.0f}s ' + g.evaluate("(()=>{const s=JSON.parse(localStorage['gridsight.v1']).sites[0].build;return s?JSON.stringify({d:s.dates.length,first:s.baseline,all:s.dates.map(x=>x.slice(2,7)).join(' '),ha:s.ha||s.curve||s.cum}):document.querySelector('#bdError').textContent})()")[:520] + ' | ' + g.inner_text('#bdBody')[:110].replace('\n',' '))
             except Exception as e: L.append(f'v{i} {n} FAIL ' + str(e)[:200])
             g.context.close()
         s.kill()
