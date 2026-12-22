@@ -46,12 +46,13 @@
     <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>Other change</td><td>Relative change ≥ 0.25 and reflectance change ≥ 0.08 that fits no other class</td></tr>
   </table>
   <p>Low sensitivity multiplies all thresholds by 1.5; high multiplies them by 0.6.</p>
+  <p><b>Double check.</b> A third photo from about 75 days before the after date is compared the same way. Ground counts as newly built only if it looks built in both; the rest is shown as “may be new”. If no clear third photo exists, the confidence note says so. Something built in the last two to three months therefore appears as unconfirmed first.</p>
   <h2>Solar panels (beta)</h2>
   <p>Newly built pixels are flagged as likely solar panels when they became clearly darker than their surroundings, or, over water, when SWIR is far brighter than NIR. It is experimental: asphalt and dark roofs pass it too, so the megawatt estimate only makes sense for sites you know are solar. Panels that already existed on the before date are not mapped, because a single image cannot tell them from dark soil reliably.</p>
   <h2>Construction timeline</h2>
   <p>On a site's page, GridSight reads up to ten clear scenes between the baseline and today (Sentinel-2, up to 480 × 480 pixels) and looks at the whole history of every pixel. It splits that history at its best break and counts the pixel as built when the step is large (≥ 0.22, or 0.30 with only the baseline before it), at least twice the pixel's own seasonal swing, and followed by neither vegetation nor water. Ground that was green needs four later dates to be confirmed, other ground two; anything newer is listed as unconfirmed. Isolated pixels are dropped. A second pass then reads up to three more scenes inside the interval where building began, to narrow the start date. Dates are only as fine as the gaps between scenes, areas under 1% of the box are reported as no lasting construction, and a surface that keeps changing during works may be dated late or missed, so totals tend to be low on busy building sites.</p>
   <h2>How the rules were checked</h2>
-  <p>On 22 December 2026 the rules were tested on real scenes of 12 places. Built area found by the timeline: Benban, Egypt about 2,770 ha, started between August and November 2018 and levelled off by February 2020; no lasting construction at Topaz, California (finished before the baseline). On a coarse sample, farmland in Iowa and Italy, the Sahara and a wind farm in California each came out at about 1% or less. Comparing just two dates is less certain: false "built" area was usually 1–10%, but reached 20–25% in some season pairs. Use the timeline when it matters.</p>
+  <p>On 22 December 2026 the rules were tested on real scenes of 12 places. Built area found by the timeline: Benban, Egypt about 2,770 ha, started between August and November 2018 and levelled off by February 2020; no lasting construction at Topaz, California (finished before the baseline). On a coarse sample, farmland in Iowa and Italy, the Sahara and a wind farm in California each came out at about 1% or less. Comparing just two dates is less certain: with the double check, false "built" area averaged 1–4% at most places and reached 9–14% in the worst season pairs and on busy building sites. Use the timeline when it matters.</p>
   <h2>Radar mode (Sentinel-1)</h2>
   <p>Radar sees through cloud and works at night, so it helps where optical images are cloudy for months. GridSight reads terrain-corrected Sentinel-1 RTC backscatter (VV and VH) from Microsoft Planetary Computer, averages up to three passes on each side from the same relative orbit and direction, applies a 3 × 3 speckle filter, and flags pixels whose backscatter rose or fell by at least 3.5 dB (4.5 dB at low sensitivity, 2.5 dB at high). New metal structures and panel frames usually raise backscatter; removal, smooth surfaces and standing water lower it. Radar has no colour and is noisier than optical: treat small changes with caution.</p>
   <h2>Drawn polygons</h2>
@@ -92,12 +93,13 @@
     <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>其他變化</td><td>相對變化 ≥ 0.25 且反射率變化量 ≥ 0.08，但不屬於其他類別</td></tr>
   </table>
   <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
+  <p><b>再次確認。</b>「之後」日期往前約 75 天的第三張照片也會做同樣的比對，兩張都像蓋好了才算新建，其餘標為「可能是新的」。找不到清楚的第三張照片時，可信度說明會註明。因此最近兩三個月才蓋的東西，會先列為尚未確認。</p>
   <h2>光電板（測試版）</h2>
   <p>新建像素若明顯比周圍變暗，或在水面上短波紅外遠亮於近紅外，就標為疑似光電板。這是實驗性規則：柏油與深色屋頂也會通過，所以發電容量估計只適用於你確定是光電的地點。「之前」就已存在的光電板不會標示，因為單張影像無法可靠分辨它和深色土壤。</p>
   <h2>施工進度時間軸</h2>
   <p>在地點頁面，GridSight 會讀取基準日到今天之間最多十張清晰影像（Sentinel-2，最多 480 × 480 像素），檢視每個像素的完整歷史，找出最明顯的轉折點。轉折夠大（≥ 0.22；之前只有基準影像時為 0.30）、至少是該像素季節起伏的兩倍，而且之後既不是植被也不是水，才算蓋好。原本是綠地的需要之後四個日期確認，其他需要兩個；更新的變化列為尚未確認。孤立像素會剔除。接著會在動工區間內再多讀最多三張影像，縮小動工日期範圍。時間的精細度取決於影像間隔；低於範圍 1% 的面積會回報為沒有持續施工；施工中一直變動的地面可能日期偏晚或漏掉，所以忙碌工地的總面積通常偏低。</p>
   <h2>規則如何驗證</h2>
-  <p>2026 年 12 月 22 日以 12 個地點的真實影像測試。時間軸結果：埃及 Benban 約 2,770 公頃，2018 年 8 月到 11 月間動工，2020 年 2 月前後趨於穩定；加州 Topaz（基準日前已完工）判定沒有持續施工。以粗網格取樣，愛荷華與義大利農田、撒哈拉沙漠和加州風場都在約 1% 以下。只比較兩個日期較不可靠：誤判的「新建」面積通常為 1–10%，某些季節組合會到 20–25%。重要的判斷請用時間軸。</p>
+  <p>2026 年 12 月 22 日以 12 個地點的真實影像測試。時間軸結果：埃及 Benban 約 2,770 公頃，2018 年 8 月到 11 月間動工，2020 年 2 月前後趨於穩定；加州 Topaz（基準日前已完工）判定沒有持續施工。以粗網格取樣，愛荷華與義大利農田、撒哈拉沙漠和加州風場都在約 1% 以下。只比較兩個日期較不可靠：加上再次確認後，多數地點誤判的「新建」面積平均為 1–4%，最差的季節組合與忙碌工地為 9–14%。重要的判斷請用時間軸。</p>
   <h2>雷達模式（Sentinel-1）</h2>
   <p>雷達可以穿透雲層、夜間也能拍攝，適合長期多雲的地區。GridSight 從 Microsoft Planetary Computer 讀取經地形校正的 Sentinel-1 RTC 回波（VV 與 VH），前後各取同一相對軌道與方向的最多三次過境平均，套用 3 × 3 斑點濾波，並標出回波增強或減弱至少 3.5 dB 的像素（低靈敏度 4.5 dB、高靈敏度 2.5 dB）。新增的金屬結構與光電板支架通常讓回波增強；拆除、平滑地面與積水則讓回波減弱。雷達影像沒有顏色、雜訊也比光學多，小範圍的變化請保守看待。</p>
   <h2>多邊形範圍</h2>
@@ -125,7 +127,7 @@
   <h2>知っておいてほしいこと</h2>
   <ul>
     <li>1画素は10メートルです。0.1ヘクタール未満の変化はあてになりません。</li>
-    <li>2つの日付だけの比較では、実際には建っていない場所が通常1〜10%、季節の組み合わせによっては20〜25%含まれます。大事な判断には「どう建てられたか」を使ってください。</li>
+    <li>2つの日付だけの比較では、実際には建っていない場所が平均1〜4%、条件が悪いと9〜14%含まれます。大事な判断には「どう建てられたか」を使ってください。</li>
     <li>「どう建てられたか」は最大13枚の写真から、変化したまま戻らない場所だけを数えます。</li>
     <li>レーダーは曇りでも見えますが、写真より誤りが多くなります。</li>
     <li>計算はすべてお使いのブラウザで行い、保存した地点もこのブラウザだけに残ります。地名の検索には OpenStreetMap の公開サービス（Photon、Nominatim）を使います。</li>
@@ -141,7 +143,7 @@
   <h2>Conviene saberlo</h2>
   <ul>
     <li>Cada píxel mide 10 metros. Los cambios de menos de 0,1 hectáreas no son fiables.</li>
-    <li>Al comparar solo dos fechas, suele marcarse como construido entre un 1 y un 10 % de terreno que no lo está, y hasta un 20–25 % según la estación. Si es importante, usa «Cómo se construyó».</li>
+    <li>Al comparar solo dos fechas, se marca como construido de media entre un 1 y un 4 % de terreno que no lo está, y hasta un 9–14 % en los peores casos. Si es importante, usa «Cómo se construyó».</li>
     <li>«Cómo se construyó» revisa hasta 13 fotos y solo cuenta lo que cambió y no volvió atrás.</li>
     <li>El radar ve a través de las nubes, pero se equivoca más que las fotos.</li>
     <li>Todo se calcula en tu navegador y tus lugares se guardan solo en él. Para buscar nombres se consultan los servicios públicos de OpenStreetMap Photon y Nominatim.</li>

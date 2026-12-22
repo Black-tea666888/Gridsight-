@@ -1,6 +1,7 @@
 // Pixel-level indices and change classification. Pure functions, no DOM.
 
 export const CLASSES = {
+  MAYBE: 8, // built in the after photo, but not yet in the confirming one
   NONE: 0,
   BUILT: 1,      // new built / bare / panel surface (NDBI up, NDVI down)
   VEG_LOSS: 2,   // vegetation loss
@@ -14,6 +15,7 @@ export const CLASSES = {
 };
 
 export const CLASS_COLORS = {
+  8: [255, 196, 96],
   1: [255, 90, 31],
   2: [222, 170, 20],
   3: [42, 157, 143],
@@ -133,15 +135,19 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
   const va = validMask(before.scl, before), vb = validMask(after.scl, after);
   const ctx = sceneShift(before, after, va, vb);
   const px = (b, ix, i) => ({ red: b.red[i], nir: b.nir[i], swir: b.swir[i], ndvi: ix.ndvi[i], ndbi: ix.ndbi[i], ndwi: ix.ndwi[i], mndwi: nd(b.green[i], b.swir[i]) });
+  // A second photo from about two months earlier: ground that is really built looks built in both.
+  const third = opts.confirm || null;
+  const ic = third && indices(third), vc = third && validMask(third.scl, third), ctx2 = third && sceneShift(before, third, va, vc);
   const cls = new Uint8Array(n);
-  const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
+  const counts = { 8: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
   let sumA = 0, sumB = 0, sumBa = 0, sumBb = 0, valid = 0;
   for (let i = 0; i < n; i++) {
     if (aoi && !aoi[i]) { cls[i] = CLASSES.OUTSIDE; continue; }
     inside++;
     if (!va[i] || !vb[i]) { cls[i] = CLASSES.INVALID; counts[255]++; continue; }
     const a = px(before, ia, i), b = px(after, ib, i);
-    const c = classifyPixel(a, b, t, ctx);
+    let c = classifyPixel(a, b, t, ctx);
+    if (c === CLASSES.BUILT && third && vc[i] && classifyPixel(a, px(third, ic, i), t, ctx2) !== CLASSES.BUILT) c = CLASSES.MAYBE;
     if (c === CLASSES.BUILT && isPanel(a, b, ctx)) { pv[i] = 2; newPvN++; }
     cls[i] = c;
     counts[c]++;
@@ -150,7 +156,7 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     sumBa += ia.ndbi[i]; sumBb += ib.ndbi[i];
   }
   const ha = (c) => (counts[c] * pixelAreaM2) / 1e4;
-  const changed = counts[1] + counts[2] + counts[3] + counts[4] + counts[5];
+  const changed = counts[1] + counts[2] + counts[3] + counts[4] + counts[5] + counts[8];
   return {
     classes: cls,
     pv,
@@ -160,7 +166,8 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
       changedPct: valid ? (changed / valid) * 100 : 0,
       changedHa: (changed * pixelAreaM2) / 1e4,
       validHa: (valid * pixelAreaM2) / 1e4,
-      byClassHa: { built: ha(1), vegLoss: ha(2), vegGain: ha(3), water: ha(4), other: ha(5) },
+      byClassHa: { built: ha(1), vegLoss: ha(2), vegGain: ha(3), water: ha(4), other: ha(5), maybe: ha(8) },
+      confirmed: !!third,
       infraHa: ha(1),
       infraPct: valid ? (counts[1] / valid) * 100 : 0,
       newPvHa: (newPvN * pixelAreaM2) / 1e4,
@@ -444,6 +451,7 @@ export function confidence(result) {
     const gap = seasonGapDays(result.before.date, result.after.date);
     if (gap > 75) { score += 2; reasons.push('season'); } else if (gap > 40) { score += 1; reasons.push('seasonSome'); }
     if (s.changedHa > 0 && (s.byClassHa.vegGain + s.byClassHa.vegLoss) / s.changedHa > 0.6) { score += 1; reasons.push('mostlyVeg'); }
+    if (s.confirmed === false && s.infraHa > 0) { score += 1; reasons.push('single'); }
   } else {
     reasons.push('radarNoise');
     score += 1;

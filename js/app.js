@@ -601,7 +601,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       (cf.reasons.length ? `<ul>${cf.reasons.map((k) => `<li>${esc(t('conf.' + k))}</li>`).join('')}</ul>` : '');
     const rows = r.mode === 'radar'
       ? [['radarUp', 6, s.byClassHa.radarUp], ['radarDown', 7, s.byClassHa.radarDown]]
-      : [['built', 1, s.byClassHa.built], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],
+      : [['built', 1, s.byClassHa.built], ['maybe', 8, s.byClassHa.maybe || 0], ['vegLoss', 2, s.byClassHa.vegLoss], ['vegGain', 3, s.byClassHa.vegGain],
         ['water', 4, s.byClassHa.water], ['other', 5, s.byClassHa.other]];
     const max = Math.max(0.0001, ...rows.map((x) => x[2]));
     $('rBars').innerHTML = rows.filter((x) => x[2] >= 0.05).map(([k, c, v]) => {
@@ -618,6 +618,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         [t('scene') + ' · ' + t('before'), `${r.before.date} · ${fmt(r.before.cloud, 0)}% ${t('cloud')} · ${fmt(r.before.clearPct, 0)}% ${t('clearScenes')}`],
         [t('scene') + ' · ' + t('after'), `${r.after.date} · ${fmt(r.after.cloud, 0)}% ${t('cloud')} · ${fmt(r.after.clearPct, 0)}% ${t('clearScenes')}`],
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
+        ...(r.confirmDate ? [[t('confirmPhoto'), r.confirmDate]] : []),
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
         [t('pvStat'), `${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
@@ -645,10 +646,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }
     if (state.heroFor !== r) { state.heroFor = r; playStage(); }
     const when = { b: niceDate(r.before.date), a: niceDate(r.after.date) };
-    const rest = rows.filter(([k]) => k !== 'built').sort((x, y) => y[2] - x[2])[0];
+    const rest = rows.filter(([k]) => k !== 'built' && k !== 'maybe').sort((x, y) => y[2] - x[2])[0];
     $('rSummary').textContent = r.mode === 'radar'
       ? t(s.changedPct < 1 ? 'sumNone' : 'sumRadar', { ...when, ha: plainHa(s.changedHa) })
-      : t(s.infraPct < 0.5 ? 'sumNone' : 'sumBuilt', { ...when, ha: plainHa(s.infraHa) }) + (rest[2] > s.infraHa && rest[2] / Math.max(1e-6, s.validHa) > 0.02 ? ' ' + t('sumOther', { cls: t(rest[0]).toLowerCase(), ha: plainHa(rest[2]) }) : '');
+      : t(s.infraPct < 0.5 ? 'sumNone' : 'sumBuilt', { ...when, ha: plainHa(s.infraHa) }) + (rest[2] > s.infraHa && rest[2] / Math.max(1e-6, s.validHa) > 0.02 ? ' ' + t('sumOther', { cls: t(rest[0]).toLowerCase(), ha: plainHa(rest[2]) }) : '')
+        + (s.byClassHa.maybe >= 1 && s.byClassHa.maybe / Math.max(1e-6, s.validHa) >= 0.003 ? ' ' + t('sumMaybe', { ha: plainHa(s.byClassHa.maybe) }) : '');
     renderMapStat();
     renderOverlays();
   }
@@ -908,6 +910,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
       ...(r.stats.infraPct != null ? { builtPct: round(r.stats.infraPct, 3) } : {}), v: METHOD,
       changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
+      ...(r.stats.byClassHa.maybe >= 0.5 ? { maybeHa: round(r.stats.byClassHa.maybe, 1) } : {}),
       built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold, 40, site.recheck ? null : site.ackPct),
     };
   }
@@ -930,7 +933,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const c = lastCheck(s);
     if (!c) return t('cardNew');
     const ha = c.infraHa ?? c.changedHa ?? 0;
-    return t(ha < 0.5 ? 'cardNone' : c.mode === 'radar' ? 'cardRadar' : 'cardBuilt', { ha: plainHa(ha), d: niceDate(c.before) });
+    return t(ha < 0.5 ? 'cardNone' : c.mode === 'radar' ? 'cardRadar' : 'cardBuilt', { ha: plainHa(ha), d: niceDate(c.before) }) + (c.maybeHa >= 1 ? ' ' + t('sumMaybe', { ha: plainHa(c.maybeHa) }) : '');
   }
   const PAGE = 24;
   state.listLimit = PAGE;

@@ -42,6 +42,7 @@ export function resultRow(site, result) {
     vegetation_gain_ha: r3(s.byClassHa.vegGain),
     water_change_ha: r3(s.byClassHa.water),
     other_change_ha: r3(s.byClassHa.other),
+    possible_building_ha: r3(s.byClassHa.maybe),
     radar_increase_ha: r3(s.byClassHa.radarUp),
     radar_decrease_ha: r3(s.byClassHa.radarDown),
     mode: result.mode || 'optical',

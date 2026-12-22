@@ -6,7 +6,7 @@ import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
-CASES = [("radar", "Topaz control radar", 3), ("radar", "Benban radar", 1), ("radar", "Bhadla radar", 0), ("radar", "Noor radar", 2), ("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3)]
+CASES = [("radar", "Topaz control radar", 3), ("radar", "Benban radar", 1), ("radar", "Bhadla radar", 0), ("radar", "Noor radar", 2), ("optical", "Bhadla optical", 0), ("optical", "Topaz control (built 2014) optical", 3), ("optical", "TSMC Arizona", 8), ("optical", "Changhua", 6)]
 
 
 def run_case(page, source, label, preset):
@@ -31,16 +31,16 @@ def run_case(page, source, label, preset):
         const out = {}; for (const k of ['before', 'after']) { const b = r[k + 'Bands']; out[k] = Object.fromEntries(['blue', 'red', 'nir', 'swir', 'vv', 'vh'].filter((x) => b[x]).map((x) => [x, m(b[x])])); out[k].baseline = r[k].baseline; }
         return out; }""")
     print(f"::debug title={label} bands::{json.dumps(diag)}")
-    r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, size: [r.width, r.height], stats: r.stats }; }")
+    r = page.evaluate("() => { const r = window.__gridsight.state.result; return { provider: r.provider, before: r.before, after: r.after, confirm: r.confirmDate, size: [r.width, r.height], stats: r.stats }; }")
     s = r["stats"]
-    print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | infra {round(s.get('infraHa') or 0)} ha ({s.get('infraPct') or 0:.1f}%) | new panels {round(s.get('newPvHa') or 0)} ha | {r['provider']} | {r['before']['date']} -> {r['after']['date']} | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
+    print(f"::notice title={label}::classes {json.dumps({k: round(v) for k, v in s['byClassHa'].items()})} | infra {round(s.get('infraHa') or 0)} ha ({s.get('infraPct') or 0:.1f}%) | new panels {round(s.get('newPvHa') or 0)} ha | {r['provider']} | {r['before']['date']} -> {r['after']['date']} (checked {r.get('confirm')}) | grid {r['size']} | valid {s['validPct']:.0f}% | changed {s['changedHa']:.0f} ha ({s['changedPct']:.1f}%)")
     print(json.dumps(r, default=str)[:1500])
     return s["validPct"] > 10
 
 
 
 
-TIMELINES = [(1, "Benban"), (8, "TSMC Arizona"), (3, "Topaz control")]
+TIMELINES = [(1, "Benban"), (3, "Topaz control")]
 
 
 def run_timeline(b, preset, label):

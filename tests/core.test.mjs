@@ -219,7 +219,7 @@ test('Pipeline retries the next catalogue when imagery reads fail', async () => 
     gridFor: () => ({ projBbox: [0, 0, 20, 20], width: 2, height: 2, pixelM: 10 }),
     async readScene(provider) { used.push(provider.id); if (provider.id === 'earthsearch') throw new TypeError('Failed to fetch'); return bands(); },
   };
-  const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
+  const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ confirm: false, bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
   assert.equal(r.providerId, 'planetary');
   assert.deepEqual(used, ['earthsearch', 'planetary', 'planetary']);
   assert.equal(r.stats.changedPct, 0);
@@ -431,12 +431,12 @@ test('optical pipeline skips scenes that are cloudy over the area', async () => 
     gridFor: () => ({ projBbox: [0, 0, 20, 20], width: 2, height: 2, pixelM: 10 }),
     async readScene(p, item) { read.push(item.id); return bands(item.id.includes('cloudy')); },
   };
-  const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
+  const r = await new Pipeline({ stac: stacFake, reader: readerFake }).analyze({ confirm: false, bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' });
   assert.deepEqual(read, ['b-cloudy', 'b-clear', 'a-clear']);
   assert.equal(r.before.id, 'b-clear');
   assert.equal(r.before.clearPct, 100);
   const allCloud = { ...readerFake, async readScene() { return bands(true); } };
-  await assert.rejects(new Pipeline({ stac: stacFake, reader: allCloud }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' }), (e) => e.code === 'allCloud');
+  await assert.rejects(new Pipeline({ stac: stacFake, reader: allCloud }).analyze({ confirm: false, bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' }), (e) => e.code === 'allCloud');
 });
 
 const real = JSON.parse(readFileSync(new URL('./real-pixels.json', import.meta.url))).sites;
@@ -905,4 +905,14 @@ test('construction timeline: extra dates go inside the interval where building b
 test('radar passes are averaged in linear power, ignoring gaps', () => {
   const m = an.meanRadar([{ width: 2, height: 1, vv: Float32Array.from([1, 0]), vh: Float32Array.from([0, 0]) }, { width: 2, height: 1, vv: Float32Array.from([3, 4]), vh: Float32Array.from([2, 0]) }]);
   assert.deepEqual([...m.vv], [2, 4]); assert.deepEqual([...m.vh], [2, 0]);
+});
+
+test('real pixels: a second photo removes most false building and keeps the real', () => {
+  const run = (site, k, confirm) => { const d = Object.keys(real[site]), S = (j) => realScene(real[site][d[j]]); return an.compare(S(0), S(k), 1e4, an.DEFAULT_THRESHOLDS, confirm ? { confirm: S(k - 1) } : {}).stats; };
+  let one = 0, two = 0;
+  for (const site of ['iowa', 'topaz']) for (let k = 2; k < Object.keys(real[site]).length; k++) { one += run(site, k, false).infraPct; two += run(site, k, true).infraPct; }
+  assert.ok(two < 0.5 * one, `${two} vs ${one}`);
+  const a = run('benban', 5, false), b = run('benban', 5, true);
+  assert.ok(b.infraPct > 0.95 * a.infraPct && b.confirmed && !a.confirmed);
+  assert.ok(Math.abs(b.byClassHa.built + b.byClassHa.maybe - a.byClassHa.built) < 1e-6);
 });

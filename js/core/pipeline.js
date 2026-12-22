@@ -4,6 +4,8 @@ import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER, sameOrbit } from
 import { itemEpsg, polygonMask, validRing } from './geo.js';
 import { validMask, meanRadar, analyzePair, analyzeRadarPair, sceneSummary, radarSummary, radarImage, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
 
+const shiftDate = (d, days) => new Date(Date.parse(`${d}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
+
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
 }
@@ -80,6 +82,10 @@ export class Pipeline {
       }
       return best;
     };
+    // Meanwhile fetch a photo from about two months before the after date, to confirm what looks built.
+    const confirmDate = shiftDate(afterDate, -75);
+    const third = opts.confirm === false || confirmDate < shiftDate(beforeDate, 60) ? Promise.resolve(null)
+      : this.sceneNear({ bbox, date: confirmDate, windowDays: 30, maxCloud: Math.max(maxCloud, 40), like: { providerId: provider.id, epsg, grid }, minClear: 70, floor: 40, maxTries: 2, signal }).catch(() => null);
     const A = await pick(beforeCands);
     if (!A) throw codeError('noBefore');
     const B = await pick(b.items.filter((it) => itemEpsg(it) === epsg), A.it.id);
@@ -87,15 +93,18 @@ export class Pipeline {
     if (A.clear < 5 || B.clear < 5) throw codeError('allCloud');
     const before = A.it, after = B.it, sa = A.bands, sb = B.bands;
 
+    let C = await third;
+    check();
+    if (C && (C.id === before.id || C.id === after.id)) C = null;
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
     const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
-    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, aoiMask ? { aoiMask } : {});
+    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, { ...(aoiMask ? { aoiMask } : {}), ...(C ? { confirm: C.bands } : {}) });
     check();
     onProgress('done', 1);
     return {
       bbox, provider: provider.name, providerId: provider.id, grid,
-      width: grid.width, height: grid.height,
+      width: grid.width, height: grid.height, confirmDate: C?.date || null,
       before: { ...sceneInfo(before, provider), clearPct: A.clear }, after: { ...sceneInfo(after, provider), clearPct: B.clear },
       beforeBands: sa, afterBands: sb, classes, pv, stats, rawHotspots, thresholds, polygon: aoiMask ? polygon : null,
       alternatives: { before: a.items.length, after: b.items.length },
