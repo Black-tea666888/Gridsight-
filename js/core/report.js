@@ -21,13 +21,13 @@ export function historySvg(history, threshold, W = 640, H = 200) {
   const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(levelOf(p)).toFixed(1)}`).join(' ');
   const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(levelOf(p)).toFixed(1)}" r="4" fill="${p.alert ? '#ff5a1f' : '#1f3cff'}"><title>${esc(p.after || String(p.checkedAt || '').slice(0, 10))}: ${num(levelOf(p), 1)}%</title></circle>`).join('');
   const ty = y(threshold).toFixed(1);
-  const labels = pts.map((p, i) => (i === 0 || i === pts.length - 1 ? `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${pts.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}" font-size="11" fill="#4d5470">${esc(p.after || '')}</text>` : '')).join('');
+  const labels = pts.map((p, i) => (i === 0 || i === pts.length - 1 ? `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${pts.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}" font-size="11" fill="var(--muted,#4d5470)">${esc(p.after || '')}</text>` : '')).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Changed area per check">
-<line x1="${pad.l}" y1="${H - pad.b}" x2="${W - pad.r}" y2="${H - pad.b}" stroke="#d6daea"/>
-<text x="${pad.l - 6}" y="${y(max) + 4}" text-anchor="end" font-size="11" fill="#4d5470">${num(max, 0)}%</text>
-<text x="${pad.l - 6}" y="${H - pad.b + 4}" text-anchor="end" font-size="11" fill="#4d5470">0%</text>
+<line x1="${pad.l}" y1="${H - pad.b}" x2="${W - pad.r}" y2="${H - pad.b}" stroke="var(--line,#d6daea)"/>
+<text x="${pad.l - 6}" y="${y(max) + 4}" text-anchor="end" font-size="11" fill="var(--muted,#4d5470)">${num(max, 0)}%</text>
+<text x="${pad.l - 6}" y="${H - pad.b + 4}" text-anchor="end" font-size="11" fill="var(--muted,#4d5470)">0%</text>
 <line x1="${pad.l}" y1="${ty}" x2="${W - pad.r}" y2="${ty}" stroke="#ff5a1f" stroke-dasharray="5 4"/>
-<polyline points="${line}" fill="none" stroke="#1f3cff" stroke-width="2"/>${dots}${labels}</svg>`;
+<polyline points="${line}" fill="none" stroke="var(--cobalt,#1f3cff)" stroke-width="2"/>${dots}${labels}</svg>`;
 }
 
 /**

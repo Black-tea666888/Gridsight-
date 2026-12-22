@@ -110,7 +110,7 @@ export function describeBuild(b) {
   for (let i = 1; i < n; i++) { const r = rate(i - 1, i); if (r > peak) { peak = r; peakAt = i; } }
   const recent = rate(Math.max(0, n - 3), n - 1); // the last two confirmed steps
   const s = v.findIndex((x) => x >= 0.1 * total);
-  const e = v.findIndex((x) => x >= 0.95 * total);
+  const e = v.findIndex((x) => x >= 0.9 * total);
   return {
     state: recent < 0.15 * peak ? 'level' : 'growing', total, recent, peak,
     startFrom: at[s - 1], startTo: at[s], peakFrom: at[peakAt - 1], peakTo: at[peakAt], levelAt: at[e],
@@ -188,13 +188,13 @@ export function buildSvg(b, { W = 640, H = 210, cursor = 0, label = 'Hectares bu
 }
 
 /** Plain-language reading; `t` translates, `fmt(v, digits)` formats numbers. */
-export function buildText(b, t, fmt, solar = false) {
+export function buildText(b, t, fmt, solar = false, gap = ' ') {
   const d = describeBuild(b);
   if (d.state === 'few') return t('bdFew');
   if (d.state === 'none') return t('bdNone');
   const p = [t('bdStart', { a: d.startFrom, b: d.startTo }), t('bdTotal', { ha: fmt(d.total, d.total < 10 ? 1 : 0) })];
   if (d.state === 'level') p.push(t('bdLevel', { d: d.levelAt }));
-  else p.push(t('bdGrowing', { r: fmt(d.recent, 1) }) + (solar ? ' ' + t('bdMw', { mw: fmt(d.recent * 0.55, 1) }) : ''));
+  else p.push(t('bdGrowing', { r: fmt(d.recent, 1) }) + (solar ? gap + t('bdMw', { mw: fmt(d.recent * 0.55, 1) }) : ''));
   if (b.pendingHa >= 1) p.push(t('bdPending', { ha: fmt(b.pendingHa, b.pendingHa < 10 ? 1 : 0) }));
-  return p.join(' ');
+  return p.join(gap);
 }

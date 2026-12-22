@@ -1243,10 +1243,10 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`, site.ackPct != null ? t('nextAlertAt', { pct: fmt(nextAlertPct(site.threshold, site.ackPct), 1) }) : ''),
       kpiTile(t('lastCheck'), esc(site.lastCheckedAt ? site.lastCheckedAt.slice(0, 10) : t('never'))),
     ].join('');
-    $('dsChart').innerHTML = site.history.length ? historySvg(site.history, site.threshold, 720, 220) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
+    $('dsChart').innerHTML = site.history.length ? historySvg(site.history, site.threshold, Math.max(300, Math.round($('dsChart').clientWidth) || 720), 220) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
     $('dsThumb').innerHTML = last?.thumb ? `<img src="${esc(last.thumb)}" alt="">` : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
     const rows = [...site.history].reverse();
-    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('builtShare'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th></th></tr></thead><tbody>` +
+    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('builtShare'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th>${esc(t('stAlert'))}</th></tr></thead><tbody>` +
       rows.map((h) => `<tr><td>${esc(String(h.checkedAt || '').slice(0, 10))}</td><td>${esc(h.before || '')}</td><td>${esc(h.after || '')}</td><td>${esc(fmt(levelOf(h), 2))}%</td><td>${esc(fmt(h.infraHa ?? h.changedHa, 1))} ha</td><td>${esc(fmt(h.validPct, 0))}%</td><td>${h.alert ? '●' : ''}</td></tr>`).join('') + '</tbody>' : '';
     dossierLayer.clearLayers();
     const shape = site.polygon ? L.polygon(site.polygon.map(([lon, lat]) => [lat, lon])) : L.rectangle([[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]]);
@@ -1271,7 +1271,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (!running) $('bProgress').hidden = true;
     $('bdRun').textContent = t(running ? 'cancel' : b ? 'bdRebuild' : 'bdBuild');
     $('bdRun').classList.toggle('primary', !b && !running);
-    $('bdText').textContent = b ? buildText(b, t, fmt, site.type === 'solar') : t('bdHelp');
+    $('bdText').textContent = b ? buildText(b, t, fmt, site.type === 'solar', /zh|ja/.test(lang) ? '' : ' ') : t('bdHelp');
     $('bdText').classList.toggle('muted', !b);
     $('bdBody').hidden = !b;
     if (!b) return;

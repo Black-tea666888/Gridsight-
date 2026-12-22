@@ -12,6 +12,7 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Change analysis**: pick an area (click the map, search a place, enter a bounding box, or choose an example site) and two dates. GridSight finds the clearest scenes, masks cloud and shadow, and classifies each pixel as new built/panel surface, vegetation loss, vegetation gain, water change or other change.
 - **Results**: changed area in hectares and percent, per-class breakdown, NDVI/NDBI before and after, before/after/change thumbnails, and map overlays with an opacity slider.
 - **Monitored sites**: save an area with a type, baseline date and alert threshold. "Check now" compares the baseline with the newest clear scene; sites over the threshold are flagged and counted in the header badge. History sparkline per site.
+- **Construction timeline**: reads up to ten past scenes of a site and dates every patch of new ground: when building began, how fast it grew, whether it has stopped, with a playable build-date map.
 - **Site dossier**: one page per site with status, KPIs, history chart, latest change map and every check.
 - **Auto-check on open**: optionally re-checks due sites when you open GridSight and notifies you of alerts.
 - **Site reports**: one-page printable report per site (history chart, table, latest images) — print or save as PDF.
@@ -25,7 +26,7 @@ GridSight compares two free Sentinel-2 images of the same area, maps what change
 - **Scene timeline**: see every available scene for the area by date and cloud cover, and drag B/A handles to pick the exact pair.
 - **Blink compare**: the map flips between before and after at an adjustable speed, the way astronomers spot moving objects.
 - **Draw area / polygon / My location**: drag a rectangle, tap out a polygon (analysis counts only pixels inside), or centre on your position.
-- **Solar panels (beta)**: experimental layer marking likely PV arrays, split into existing and new, with hectares.
+- **Solar panels (beta)**: experimental layer marking newly built ground that looks like PV arrays, with hectares.
 - **Share by link**: send your monitored-site list to another phone or person; opening the link offers to import it.
 - **Place suggestions** while typing, and a background worker that keeps the page responsive.
 - **Recent analyses**: the last 10 runs are remembered in the browser.

@@ -294,16 +294,17 @@ test('polygon helpers rasterize and validate', () => {
 });
 
 test('solar panel test and polygon-limited comparison', () => {
-  const n = 4;
+  const n = 16; // four pixels of panels, the rest stays green
   const mk = (vals) => ({ ...Object.fromEntries(['blue', 'green', 'red', 'nir', 'swir'].map((k) => [k, new Float32Array(n).fill(vals[k])])), raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(4) });
   const veg = mk({ blue: 0.04, green: 0.08, red: 0.05, nir: 0.35, swir: 0.2 });
   const pv = mk({ blue: 0.09, green: 0.09, red: 0.08, nir: 0.11, swir: 0.1 });
-  const desert = mk({ blue: 0.15, green: 0.22, red: 0.3, nir: 0.35, swir: 0.45 });
-  const r = an.compare(veg, pv, 100, an.DEFAULT_THRESHOLDS, { aoiMask: Uint8Array.from([1, 1, 1, 0]) });
+  const after = mk({ blue: 0.04, green: 0.08, red: 0.05, nir: 0.35, swir: 0.2 });
+  for (const k of ['blue', 'green', 'red', 'nir', 'swir']) after[k].set(pv[k].slice(0, 4));
+  const r = an.compare(veg, after, 100, an.DEFAULT_THRESHOLDS, { aoiMask: Uint8Array.from({ length: n }, (_, i) => (i < 3 ? 1 : 0)) });
   assert.equal(r.stats.pixels, 3);
   assert.equal(r.classes[3], an.CLASSES.OUTSIDE);
   assert.equal(r.classes[0], an.CLASSES.BUILT);
-  assert.deepEqual(Array.from(r.pv), [2, 2, 2, 0]);
+  assert.deepEqual(Array.from(r.pv.slice(0, 4)), [2, 2, 2, 0]);
   assert.ok(Math.abs(r.stats.newPvHa - 0.03) < 1e-9);
   assert.equal(an.classOverlay(r.classes)[3 * 4 + 3], 0);
   const same = an.compare(pv, pv, 100);

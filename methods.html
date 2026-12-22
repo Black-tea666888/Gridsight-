@@ -30,20 +30,24 @@
   <h2>Data</h2>
   <p>Scenes come from the free public catalogues of Element&nbsp;84 Earth Search (AWS) and, as a fallback, Microsoft Planetary Computer. For each date GridSight searches a window of ± days, keeps scenes that fully cover the area under the cloud limit, and picks the one with the least cloud closest to the requested date. Because catalogue cloud cover is measured per 110 km tile, GridSight then checks how clear the scene is over your area and, if less than 70% is clear, tries up to two more candidates and keeps the clearest. Both dates must use the same UTM zone.</p>
   <h2>Processing</h2>
-  <p>Bands blue, green, red, near-infrared (B08) and shortwave infrared (B11) are read directly from Cloud-Optimized GeoTIFFs on a shared grid (up to 800 × 800 pixels; coarser for areas wider than 8&nbsp;km). Values are converted to surface reflectance, including the −0.1 offset for processing baseline 04.00 and later. Pixels flagged as cloud, cloud shadow, cirrus, snow, saturated or no-data in the scene classification layer of either date are excluded.</p>
+  <p>Bands blue, green, red, near-infrared (B08) and shortwave infrared (B11) are read directly from Cloud-Optimized GeoTIFFs on a shared grid (up to 800 × 800 pixels; coarser for areas wider than 8&nbsp;km). Values are converted to surface reflectance, applying the −0.1 offset of processing baseline 04.00 and later unless the catalogue says it has already been applied. Brightness is then compared relative to the whole scene: the median change over the area (haze, sun angle, a dry or wet season) is removed first, so only ground that changed differently from its surroundings stands out. Pixels flagged as cloud, cloud shadow, cirrus, snow, saturated or no-data in the scene classification layer of either date are excluded.</p>
   <p>Indices: NDVI = (NIR − Red)/(NIR + Red), NDBI = (SWIR − NIR)/(SWIR + NIR), NDWI = (Green − NIR)/(Green + NIR).</p>
   <h2>Change classes</h2>
   <table>
     <tr><th>Class</th><th>Rule (medium sensitivity)</th></tr>
     <tr><td><span class="sw" style="background:rgb(69,123,157)"></span>Water change</td><td>|ΔNDWI| ≥ 0.20 and water present on either date</td></tr>
-    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>New built / panel surface</td><td>ΔNDBI ≥ 0.10 and ΔNDVI ≤ −0.075; or a bare surface (NDVI &lt; 0.35 on both dates) getting darker by ≥ 0.05 on average (sand or soil → panels, asphalt, roofs)</td></tr>
+    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>New built / panel surface</td><td>Relative change ≥ 0.25 (root-mean-square log reflectance of red, NIR, SWIR), with NDVI ≤ 0.30 and no water after. Ground that was green before counts only when most of the scene is green on the after date, so harvested fields are not mistaken for building</td></tr>
     <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>Vegetation loss</td><td>ΔNDVI ≤ −0.15, with NDVI ≥ 0.30 before</td></tr>
     <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>Vegetation gain</td><td>ΔNDVI ≥ 0.15, with NDVI ≥ 0.35 after</td></tr>
-    <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>Other change</td><td>Reflectance change magnitude ≥ 0.08 (red, NIR, SWIR)</td></tr>
+    <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>Other change</td><td>Relative change ≥ 0.25 and reflectance change ≥ 0.08 that fits no other class</td></tr>
   </table>
   <p>Low sensitivity multiplies all thresholds by 1.5; high multiplies them by 0.6.</p>
   <h2>Solar panels (beta)</h2>
-  <p>A pixel in the after image is flagged as a likely solar panel when it is dark and spectrally flat: mean of red, NIR and SWIR between 0.03 and 0.20, NDVI below 0.30, and SWIR at most 1.6 × NIR (tuned on Sentinel-2 readings over a desert solar park). Pixels that did not pass the same test in the before image are counted as new. This is an experimental rule: dark roofs, asphalt and wet soil can pass it, and bright or bifacial panels on light ground can be missed.</p>
+  <p>Newly built pixels are flagged as likely solar panels when they became clearly darker than their surroundings, or, over water, when SWIR is far brighter than NIR. It is experimental: asphalt and dark roofs pass it too, so the megawatt estimate only makes sense for sites you know are solar. Panels that already existed on the before date are not mapped, because a single image cannot tell them from dark soil reliably.</p>
+  <h2>Construction timeline</h2>
+  <p>On a site's page, GridSight reads up to ten clear scenes between the baseline and today (Sentinel-2, up to 480 × 480 pixels) and looks at the whole history of every pixel. It splits that history at its best break and counts the pixel as built when the step is large (≥ 0.22, or 0.30 with only the baseline before it), at least twice the pixel's own seasonal swing, and followed by neither vegetation nor water. Ground that was green needs four later dates to be confirmed, other ground two; anything newer is listed as unconfirmed. Isolated pixels are dropped. Dates are only as fine as the gaps between scenes, areas under 1% of the box are reported as no lasting construction, and a surface that keeps changing during works may be dated late or missed, so totals tend to be low on busy building sites.</p>
+  <h2>How the rules were checked</h2>
+  <p>On 22 December 2026 the rules were tested on real scenes of 12 places. Built area found by the timeline: Benban, Egypt about 2,780 ha, started between March 2018 and February 2019 and levelled off by February 2020; no lasting construction at Topaz, California (finished before the baseline). On a coarse sample, farmland in Iowa and Italy, the Sahara and a wind farm in California each came out at about 1% or less. Comparing just two dates is less certain: false "built" area was usually 1–10%, but reached 20–25% in some season pairs. Use the timeline when it matters.</p>
   <h2>Radar mode (Sentinel-1)</h2>
   <p>Radar sees through cloud and works at night, so it helps where optical images are cloudy for months. GridSight reads terrain-corrected Sentinel-1 RTC backscatter (VV and VH) from Microsoft Planetary Computer, pairs two passes on the same relative orbit and direction, applies a 3 × 3 speckle filter, and flags pixels whose backscatter rose or fell by at least 3 dB (4 dB at low sensitivity, 2 dB at high). New metal structures and panel frames usually raise backscatter; removal, smooth surfaces and standing water lower it. Radar has no colour and is noisier than optical: treat small changes with caution.</p>
   <h2>Drawn polygons</h2>
@@ -51,11 +55,12 @@
   <h2>Confidence rating</h2>
   <p>Each result gets a High / Medium / Low rating with reasons: little clear area, dates more than 40 or 75 days apart in the year (seasonal vegetation and sun angle), change that is mostly vegetation, radar speckle, or a very small area.</p>
   <h2>Monitoring and alerts</h2>
-  <p>A monitored site compares its baseline date with the newest clear scene in the last 30 days. If the changed share of clear pixels reaches the site's threshold and at least 40% of pixels are clear, the site is flagged. Sites and history are stored only in this browser; use Export backup to keep or move them. Alerts appear when you open GridSight — there are no emails or push notifications.</p>
+  <p>A monitored site compares its baseline date with the newest clear scene in the last 30 days. If the newly built share of clear pixels (in radar mode, the changed share) reaches the site's threshold and at least 40% of pixels are clear, the site is flagged. Seasonal vegetation does not trigger alerts. Sites and history are stored only in this browser; use Export backup to keep or move them. Alerts appear when you open GridSight — there are no emails or push notifications.</p>
   <h2>Limits</h2>
   <ul>
     <li>10&nbsp;m pixels cannot resolve single panels, turbines or small buildings; changes under about 0.1&nbsp;ha are unreliable.</li>
     <li>Seasonal vegetation, crop cycles, wet/dry soil and sun angle cause false changes. Compare the same season where possible.</li>
+    <li>If nearly the whole area was built over, part of the change is mistaken for a scene-wide shift. Leave some unchanged land around the site.</li>
     <li>Thin cloud and haze that the scene classification misses can appear as change.</li>
     <li>The map overlay is stretched linearly over the area; positions can be off by a pixel or two.</li>
     <li>Results are screening indicators, not survey, engineering, insurance or legal evidence.</li>
@@ -68,20 +73,24 @@
   <h2>資料</h2>
   <p>影像來自 Element 84 Earth Search（AWS）的免費公開目錄，失敗時改用 Microsoft Planetary Computer。每個日期會在 ± 天的區間內搜尋，只保留完整涵蓋範圍且低於雲量上限的影像，再選雲量最少、最接近指定日期的一張。由於目錄的雲量是以 110 公里圖幅計算，GridSight 會再檢查範圍內的清晰程度，若不到 70% 清晰，最多再試兩張候選影像並保留最清晰的一張。兩個日期必須落在同一個 UTM 分區。</p>
   <h2>處理流程</h2>
-  <p>直接從雲端最佳化 GeoTIFF 讀取藍、綠、紅、近紅外（B08）、短波紅外（B11）波段，重採樣到同一網格（最多 800 × 800 像素，範圍超過 8 公里時較粗）。數值換算為地表反射率，處理基線 04.00 以後的影像會套用 −0.1 偏移。任一日期在場景分類圖層中標為雲、雲影、卷雲、雪、飽和或無資料的像素都會排除。</p>
+  <p>直接從雲端最佳化 GeoTIFF 讀取藍、綠、紅、近紅外（B08）、短波紅外（B11）波段，重採樣到同一網格（最多 800 × 800 像素，範圍超過 8 公里時較粗）。數值換算為地表反射率，處理基線 04.00 以後的影像會套用 −0.1 偏移，但目錄註明已套用時不再重複。接著以整張影像為基準比較明暗：先扣掉範圍內的中位數變化（霧霾、太陽角度、乾濕季），只留下跟周圍變化不同的地塊。任一日期在場景分類圖層中標為雲、雲影、卷雲、雪、飽和或無資料的像素都會排除。</p>
   <p>指數：NDVI =（近紅外 − 紅）/（近紅外 + 紅），NDBI =（短波紅外 − 近紅外）/（短波紅外 + 近紅外），NDWI =（綠 − 近紅外）/（綠 + 近紅外）。</p>
   <h2>變化類別</h2>
   <table>
     <tr><th>類別</th><th>規則（中靈敏度）</th></tr>
     <tr><td><span class="sw" style="background:rgb(69,123,157)"></span>水體變化</td><td>|ΔNDWI| ≥ 0.20，且任一日期有水</td></tr>
-    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>新增建物／光電板</td><td>ΔNDBI ≥ 0.10 且 ΔNDVI ≤ −0.075；或裸露地表（兩期 NDVI 都低於 0.35）平均變暗至少 0.05（沙地或土壤 → 光電板、柏油、屋頂）</td></tr>
+    <tr><td><span class="sw" style="background:rgb(255,90,31)"></span>新增建物／光電板</td><td>相對變化 ≥ 0.25（紅、近紅外、短波紅外對數反射率的均方根），且之後 NDVI ≤ 0.30、沒有水。原本是綠地的，只有在「之後」影像大部分仍是綠色時才計入，避免把收割後的田當成施工</td></tr>
     <tr><td><span class="sw" style="background:rgb(222,170,20)"></span>植被減少</td><td>ΔNDVI ≤ −0.15，且之前 NDVI ≥ 0.30</td></tr>
     <tr><td><span class="sw" style="background:rgb(42,157,143)"></span>植被增加</td><td>ΔNDVI ≥ 0.15，且之後 NDVI ≥ 0.35</td></tr>
-    <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>其他變化</td><td>反射率變化量 ≥ 0.08（紅、近紅外、短波紅外）</td></tr>
+    <tr><td><span class="sw" style="background:rgb(140,90,230)"></span>其他變化</td><td>相對變化 ≥ 0.25 且反射率變化量 ≥ 0.08，但不屬於其他類別</td></tr>
   </table>
   <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
   <h2>光電板（測試版）</h2>
-  <p>「之後」影像中，偏暗且光譜平坦的像素會被標為疑似光電板：紅、近紅外、短波紅外平均值介於 0.03 到 0.20、NDVI 低於 0.30、短波紅外不超過近紅外的 1.6 倍（依沙漠光電園區的 Sentinel-2 實測值調整）。「之前」影像沒通過同一規則的像素算作新增。這是實驗性規則：深色屋頂、柏油與濕土可能誤判，淺色地面上的亮面或雙面光電板可能漏判。</p>
+  <p>新建像素若明顯比周圍變暗，或在水面上短波紅外遠亮於近紅外，就標為疑似光電板。這是實驗性規則：柏油與深色屋頂也會通過，所以發電容量估計只適用於你確定是光電的場站。「之前」就已存在的光電板不會標示，因為單張影像無法可靠分辨它和深色土壤。</p>
+  <h2>施工進度時間軸</h2>
+  <p>在場站頁面，GridSight 會讀取基準日到今天之間最多十張清晰影像（Sentinel-2，最多 480 × 480 像素），檢視每個像素的完整歷史，找出最明顯的轉折點。轉折夠大（≥ 0.22；之前只有基準影像時為 0.30）、至少是該像素季節起伏的兩倍，而且之後既不是植被也不是水，才算蓋好。原本是綠地的需要之後四個日期確認，其他需要兩個；更新的變化列為尚未確認。孤立像素會剔除。動工時間的精細度取決於影像間隔；低於範圍 1% 的面積會回報為沒有持續施工；施工中一直變動的地面可能日期偏晚或漏掉，所以忙碌工地的總面積通常偏低。</p>
+  <h2>規則如何驗證</h2>
+  <p>2026 年 12 月 22 日以 12 個地點的真實影像測試。時間軸結果：埃及 Benban 約 2,780 公頃，2018 年 3 月到 2019 年 2 月間動工，2020 年 2 月前後趨於穩定；加州 Topaz（基準日前已完工）判定沒有持續施工。以粗網格取樣，愛荷華與義大利農田、撒哈拉沙漠和加州風場都在約 1% 以下。只比較兩個日期較不可靠：誤判的「新建」面積通常為 1–10%，某些季節組合會到 20–25%。重要的判斷請用時間軸。</p>
   <h2>雷達模式（Sentinel-1）</h2>
   <p>雷達可以穿透雲層、夜間也能拍攝，適合長期多雲的地區。GridSight 從 Microsoft Planetary Computer 讀取經地形校正的 Sentinel-1 RTC 回波（VV 與 VH），配對同一相對軌道與方向的兩次過境，套用 3 × 3 斑點濾波，並標出回波增強或減弱至少 3 dB 的像素（低靈敏度 4 dB、高靈敏度 2 dB）。新增的金屬結構與光電板支架通常讓回波增強；拆除、平滑地面與積水則讓回波減弱。雷達影像沒有顏色、雜訊也比光學多，小範圍的變化請保守看待。</p>
   <h2>多邊形範圍</h2>
@@ -89,11 +98,12 @@
   <h2>可信度</h2>
   <p>每個結果都會標示高／中／低可信度並列出原因：清晰範圍太少、兩個日期在一年中相差超過 40 或 75 天（季節性植被與太陽角度）、變化大多是植被、雷達斑點雜訊，或範圍太小。</p>
   <h2>監測與警示</h2>
-  <p>監測場站會拿基準日期與最近 30 天內最清晰的影像比對。若變化像素占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。場站與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
+  <p>監測場站會拿基準日期與最近 30 天內最清晰的影像比對。若新建像素（雷達模式為變化像素）占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。季節性植被不會觸發警示。場站與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
   <h2>限制</h2>
   <ul>
     <li>10 公尺像素無法分辨單一光電板、風機或小型建物；小於約 0.1 公頃的變化不可靠。</li>
     <li>季節性植被、作物週期、土壤乾濕與太陽角度都會造成假變化，盡量比對同一季節。</li>
+    <li>如果整個範圍幾乎都蓋滿，部分變化會被當成整張影像的共同變化。請在場站周圍留一些沒有變動的土地。</li>
     <li>場景分類沒抓到的薄雲與霧霾可能被當成變化。</li>
     <li>地圖疊圖以線性方式拉伸到範圍上，位置可能偏差一到兩個像素。</li>
     <li>結果僅供初步篩查，不能作為測量、工程、保險或法律證據。</li>

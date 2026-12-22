@@ -23,6 +23,8 @@ Work top to bottom. Each upgrade must keep `npm test` and `tests/e2e.py` passing
 - [x] Performance budget: lazy-load Chart.js (geotiff stays eager; it is needed for every analysis)
 
 ## Ideas for later
+- [x] Construction timeline (change-point per pixel over up to ten scenes)
+- [ ] Finer start dates: search extra scenes inside the interval where building began
 - [x] Alerts that do not repeat for the same change after you dismiss them
 - [x] Radar mode for monitored-site checks and monthly trends (VV/VH dB chart, radar time-lapse)
 - [ ] Wind turbine counting from radar bright points — tried 2026-12-20 and not shipped: on real Sentinel-1 RTC (read at ~13 m) only about half the bright points at Alta Wind stay put between dates and a solar control site showed spurious ones, so a count would mislead. Needs full-resolution GRD or a higher-resolution source.

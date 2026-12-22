@@ -352,3 +352,4 @@ dialog::backdrop { background: rgb(13 15 28 / .5) }
 .pixelated { image-rendering: pixelated }
 @media (max-width: 800px) { .bdgrid { grid-template-columns: 1fr } }
 .note { border: 1.5px solid var(--cobalt); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; max-width: 80ch }
+.kpi.kpi-hot span, .kpi.kpi-hot small, .kpi.kpi-hot b i { color: #fff }
