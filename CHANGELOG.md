@@ -2,6 +2,10 @@
 
 ## 2026-12-23
 
+### Upgrade 59: from an answer to its story in one press
+- "Watch how it was built" on a result keeps the place, opens it and starts its construction history (at least five years back).
+- In the video, newly finished ground glows orange once and then gives way to the photograph, instead of staying covered in colours. Area seen only in the newest photo does not glow.
+
 ### Upgrade 58: a place's history as a short video
 - "Make a video" turns the construction history into a clip of about ten seconds with the date and the area built so far, ready to share or save. It is recorded on the device; nothing is uploaded.
 

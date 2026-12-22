@@ -7,9 +7,9 @@ export function clipType(rec = globalThis.MediaRecorder) {
 }
 
 /** Where in the story second `s` falls: step k (0-based), how far the next picture has faded in, and overall progress. */
-export function clipMoment(s, steps, hold = 0.65, end = 2) {
+export function clipMoment(s, steps, hold = 0.75, end = 2) {
   const total = steps * hold + end, k = Math.min(steps - 1, Math.floor(s / hold)), into = s - k * hold;
-  return { k, fade: k === 0 ? 1 : Math.min(1, into / 0.25), total, at: Math.min(1, s / (steps * hold)), done: s >= total };
+  return { k, fade: k === 0 ? 1 : Math.min(1, into / 0.25), past: Math.min(1, Math.max(0, (into - 0.3) / (hold - 0.3))), total, at: Math.min(1, s / (steps * hold)), done: s >= total };
 }
 
 /** Records `draw(second)` until it returns true. onProgress gets seconds. Resolves to a Blob. */

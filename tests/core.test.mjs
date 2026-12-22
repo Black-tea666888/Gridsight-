@@ -1026,8 +1026,8 @@ test('reading ahead keeps order, limits how many run, and reports a failure in i
 
 test('the video story: pictures in order, a fade between them, a pause at the end', async () => {
   const { clipMoment, clipType } = await import('../js/core/clip.js');
-  assert.deepEqual([0, 0.7, 1.4].map((s) => clipMoment(s, 3).k), [0, 1, 2]);
-  assert.equal(clipMoment(0, 3).fade, 1); assert.ok(clipMoment(0.7, 3).fade < 0.5); assert.equal(clipMoment(1.6, 3).fade, 1);
-  assert.equal(clipMoment(3, 3).done, false); assert.equal(clipMoment(4, 3).done, true); assert.equal(clipMoment(4, 3).k, 2);
+  assert.deepEqual([0, 0.8, 1.6].map((s) => clipMoment(s, 3).k), [0, 1, 2]);
+  assert.equal(clipMoment(0, 3).fade, 1); assert.ok(clipMoment(0.8, 3).fade < 0.5); assert.equal(clipMoment(2, 3).fade, 1);
+  assert.equal(clipMoment(3, 3).done, false); assert.equal(clipMoment(4.3, 3).done, true); assert.equal(clipMoment(4.3, 3).k, 2); assert.equal(clipMoment(4, 3).past, 1); assert.equal(clipMoment(0.1, 3).past, 0);
   assert.equal(clipType(undefined), '');
 });

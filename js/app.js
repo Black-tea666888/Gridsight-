@@ -715,6 +715,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const years = (Date.parse(r.after.date) - Date.parse(r.before.date)) / 315576e5;
     $('tryFive').hidden = !(r.mode !== 'radar' && r.stats.infraPct < 0.5 && years < 4);
     $('tryFive').textContent = t('tryFive');
+    $('storyBtn').hidden = r.mode === 'radar' || r.stats.infraPct < 0.5;
   }
   $('tryFive').addEventListener('click', () => { document.querySelector('[data-q="5"]').click(); $('runBtn').click(); });
 
@@ -927,6 +928,24 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     state.editingId = null;
     $('siteDlgTitle').textContent = t('saveSite');
     $('siteDlg').showModal();
+  });
+  // From an answer straight to its history: keep the place (at least five years back), open it and start.
+  $('storyBtn').addEventListener('click', async () => {
+    const r = state.result;
+    if (!r || busy()) return;
+    let site = store.sites.find((x) => areaKey(x.bbox) === areaKey(r.bbox));
+    if (!site) {
+      $('storyBtn').disabled = true;
+      const name = await lookupName(r.bbox).catch(() => ''); $('storyBtn').disabled = false;
+      if (state.result !== r) return;
+      const y = new Date(); y.setFullYear(y.getFullYear() - 5);
+      const long = r.before.date <= ymd(new Date(y.getTime() + 60 * 864e5)), preset = PRESETS.find((p) => [p.name, p.zh].includes(name));
+      site = store.addSite({ name: name || `${t('newPlace')} ${store.sites.length + 1}`, type: preset?.type || 'other', bbox: r.bbox, polygon: r.polygon, threshold: 5, baselineDate: long ? r.before.date : ymd(y) });
+      if (long) store.addCheck(site.id, checkRecord(r, site));
+      renderSites();
+    }
+    location.hash = `#site?id=${site.id}`;
+    setTimeout(() => { $('buildCard').scrollIntoView({ block: 'start' }); if (!store.getSite(site.id)?.build && dossierId() === site.id) $('bdRun').click(); }, 350);
   });
   $('siteDlg').addEventListener('close', () => {
     const editing = state.editingId;
@@ -1531,7 +1550,17 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const steps = frames.map((img, i) => { // everything heavy is prepared once
       const f = Object.assign(document.createElement('canvas'), { width: S, height: S }), q = f.getContext('2d'), k = Math.min(img.width, img.height);
       q.imageSmoothingQuality = 'high'; q.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, S, S);
-      const m = Math.min(b.w, b.h); q.imageSmoothingEnabled = false; q.drawImage(canvasFrom(onsetRgba(bd.map, n, i + 1, 120), b.w, b.h), (b.w - m) / 2, (b.h - m) / 2, m, m, 0, 0, S, S);
+      return f;
+    });
+    // What was finished since the picture before glows once, then the photograph speaks for itself. The newest
+    // photo's additions are not confirmed yet, so they do not glow.
+    const glow = frames.map((_, i) => {
+      if (i + 1 >= n) return null;
+      const px = new Uint8ClampedArray(b.w * b.h * 4), m = Math.min(b.w, b.h); let any = false;
+      for (let j = 0; j < bd.map.length; j++) if (bd.map[j] === i + 1) { px.set([255, 122, 60, 215], j * 4); any = true; }
+      if (!any) return null;
+      const f = Object.assign(document.createElement('canvas'), { width: S, height: S }), q = f.getContext('2d');
+      q.drawImage(canvasFrom(px, b.w, b.h), (b.w - m) / 2, (b.h - m) / 2, m, m, 0, 0, S, S);
       return f;
     });
     const max = Math.max(1, b.ha[n - 1]);
@@ -1542,7 +1571,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       g.fillStyle = '#f1f3ff'; let px = 46; head(px); while (g.measureText(site.name).width > S - 210 && px > 24) head(--px); g.fillText(site.name, P, 84, S - 200);
       g.save(); g.beginPath(); if (g.roundRect) g.roundRect(P, 122, S, S, 36); else g.rect(P, 122, S, S); g.clip();
       if (m.k) g.drawImage(steps[m.k - 1], P, 122);
-      g.globalAlpha = m.fade; g.drawImage(steps[m.k], P, 122); g.restore();
+      g.globalAlpha = m.fade; g.drawImage(steps[m.k], P, 122);
+      if (glow[m.k]) { g.globalAlpha = m.fade * (1 - m.past); g.drawImage(glow[m.k], P, 122); }
+      g.restore();
       const y = 122 + S;
       g.fillStyle = '#f1f3ff'; head(54); g.fillText(monthOf(b.dates[m.k]), P, y + 80);
       g.fillStyle = '#ff8a5c'; head(54); g.textAlign = 'right'; g.fillText(t('bdBuilt', { ha: fmt(ha, max < 10 ? 1 : 0) }), W - P, y + 80); g.textAlign = 'left';

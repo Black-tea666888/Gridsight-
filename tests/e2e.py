@@ -475,6 +475,10 @@ def main():
         with p4.expect_download() as dl: p4.click("#bdClipSave")
         import os; size = os.path.getsize(dl.value.path()); print("clip:", dl.value.suggested_filename, size); assert size > 30000
         dl.value.save_as("/tmp/clip" + dl.value.suggested_filename[-5:].lstrip("e"))
+        # from a result straight to the story
+        p4.goto(BASE + "/index.html#analyze"); p4.fill("#place", "23.131, 120.092"); p4.click("#searchForm button"); p4.wait_for_timeout(300); p4.click("[data-q='5']"); p4.click("#runBtn")
+        p4.wait_for_selector("#storyBtn:not([hidden])", timeout=30000); p4.click("#storyBtn")
+        p4.wait_for_function("location.hash.startsWith('#site?id=') && document.getElementById('bdBody').offsetHeight > 0", timeout=90000)
         c4.close()
 
         # fleet: example fleet, KPIs, map markers, check a site → thumbnail + numbers
