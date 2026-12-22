@@ -62,6 +62,16 @@ def pc_handler(route):
     route.fulfill(status=200, content_type="application/json", body=json.dumps({"type": "FeatureCollection", "features": feats}))
 
 
+def tap(pg, sel):
+    """Open the menu or folded section around a control, then press it."""
+    pg.locator(sel).first.evaluate("(e) => { for (let d = e.parentElement; d; d = d.parentElement) if (d.tagName === 'DETAILS') d.open = true; }")
+    pg.locator(sel).first.click()
+
+
+def unfold(pg):
+    pg.evaluate("document.querySelectorAll('details.fold').forEach((d) => { d.open = true; })")
+
+
 def main():
     errors = []
     with sync_playwright() as p:
@@ -78,6 +88,8 @@ def main():
             {"geometry": {"coordinates": [120.09, 23.13]}, "properties": {"name": "Qigu", "city": "Tainan", "country": "Taiwan"}}]})))
         page.goto(BASE + "/index.html")
         page.wait_for_selector("#preset option:nth-child(2)", state="attached")
+        assert page.is_visible("#runBtn") and page.is_hidden("#win") and page.is_hidden("#bbox"), "expert fields start folded"
+        unfold(page)
         assert page.evaluate("typeof window.Chart") == "undefined", "Chart.js should load lazily"
 
         # place suggestions
@@ -108,10 +120,10 @@ def main():
         print("confidence:", page.text_content("#rConf .lvl"), "|", page.text_content("#rConf"))
         summ = page.text_content("#rSummary")
         print("summary:", summ)
-        assert "new built / panel surface" in summ and "2023-10-05" in summ
+        assert "newly built" in summ and "football pitches" in summ and "5 Oct 2023" in summ, summ
         ha = float(changed.replace(" ha", "").replace(",", ""))
         assert 85 <= ha <= 115, f"expected ~100 ha changed, got {ha}"
-        assert "New built / panel surface" in bars
+        assert "New buildings or panels" in bars
         valid = page.evaluate("window.__gridsight.state.result.stats.validPct")
         assert 85 < valid < 100, f"cloud corner should be masked, valid={valid}"
         page.screenshot(path="tests/out_desktop.png", full_page=False)
@@ -138,7 +150,7 @@ def main():
         assert page.locator("#rHot li").count() == 1, page.locator("#rHot li").count()
         hot = page.text_content("#rHot li")
         print("hotspot:", hot.strip().replace("\n", " "))
-        assert "New built" in hot
+        assert "New buildings" in hot
         page.click("#rHot button")
         # blink comparator alternates before/after
         page.check("#layerBlink")
@@ -155,6 +167,7 @@ def main():
         assert page.locator("#recent option").count() == 2
         # draw a rectangle by dragging on the map
         page.click("#drawBtn")
+        page.wait_for_function("document.getElementById('map').getBoundingClientRect().top >= 0"); page.wait_for_timeout(500)
         box = page.locator("#map").bounding_box()
         page.mouse.move(box["x"] + 200, box["y"] + 150)
         page.mouse.down()
@@ -179,13 +192,14 @@ def main():
 
         # polygon drawing limits the analysis to the shape
         page.click("#polyBtn")
+        page.wait_for_function("document.getElementById('map').getBoundingClientRect().top >= 0"); page.wait_for_timeout(500)
         box = page.locator("#map").bounding_box()
         cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         for dx, dy in [(-60, -60), (60, -60), (60, 60), (-60, 60)]:
             page.mouse.click(cx + dx, cy + dy)
             page.wait_for_timeout(250)
         assert "4" in page.text_content("#polyBtn"), page.text_content("#polyBtn")
-        page.click("#polyBtn")
+        page.click("#polyDone")
         assert page.evaluate("window.__gridsight.state.polygon.length") == 4
         page.click("#runBtn")
         page.wait_for_function("window.__gridsight.state.result && window.__gridsight.state.result.polygon")
@@ -215,7 +229,7 @@ def main():
         rs = page.evaluate("window.__gridsight.state.result.stats")
         print("radar increase ha:", round(rs["byClassHa"]["radarUp"], 1))
         assert 85 <= rs["byClassHa"]["radarUp"] <= 125, rs
-        assert "Radar increase" in page.text_content("#rBars")
+        assert "Something added" in page.text_content("#rBars")
         page.select_option("#source", "optical")
         page.fill("#place", "23.13, 120.09")
         page.click("#searchForm button")
@@ -236,11 +250,11 @@ def main():
         page.wait_for_selector(".site")
         status = page.text_content(".site .status")
         print("site status:", status)
-        assert "Change above threshold" in status
+        assert "newly built since" in status, status
         assert page.is_visible("#alertBadge")
 
         # share the site list by link and import it in a fresh browser
-        page.click("#shareSites")
+        tap(page, "#shareSites")
         link = page.evaluate("navigator.clipboard.readText()")
         print("share link:", link[:80])
         assert "#sites?share=" in link
@@ -258,17 +272,17 @@ def main():
         c2.close()
 
         # edit the site, then delete and undo
-        page.click('.site details.more summary'); page.click('.site button[data-act="edit"]')
+        tap(page, '.site button[data-act="edit"]')
         page.fill("#fName", "Test farm 2")
         page.fill("#fThr", "50")
         page.click("#siteForm button[value=save]")
         page.wait_for_function("document.querySelector('.site h3 span').textContent === 'Test farm 2'")
-        page.click('.site details.more summary'); page.click('.site button[data-act="del"]')
+        tap(page, '.site button[data-act="del"]')
         assert page.locator(".site").count() == 0
         page.click("#toastAct")
         page.wait_for_selector(".site")
         assert page.text_content(".site h3 span") == "Test farm 2"
-        page.click('.site details.more summary'); page.click('.site button[data-act="edit"]')
+        tap(page, '.site button[data-act="edit"]')
         page.fill("#fName", "Test farm")
         page.fill("#fThr", "5")
         page.click("#siteForm button[value=save]")
@@ -286,8 +300,8 @@ def main():
         # command palette: Ctrl+K, fuzzy search, Enter runs the command
         page.keyboard.press("Control+k")
         page.wait_for_selector("#cmdDlg[open]")
-        page.keyboard.type("trnds")
-        assert "Trends" in page.text_content("#cmd0"), page.text_content("#cmdList")
+        page.keyboard.type("mnth by")
+        assert "Month by month" in page.text_content("#cmd0"), page.text_content("#cmdList")
         page.keyboard.press("Enter")
         page.wait_for_selector("#view-trends", state="visible")
         page.keyboard.press("Control+k")
@@ -300,32 +314,32 @@ def main():
         page.keyboard.press("2")
         page.wait_for_selector("#view-sites", state="visible")
 
-        page.select_option("#langSel", "zh")
-        assert page.text_content("#view-sites h2") == "場站總覽", page.text_content("#view-sites h2")
-        page.select_option("#langSel", "ja")
-        assert page.text_content("#view-sites h2") == "フリート"
-        page.select_option("#langSel", "es")
-        assert page.text_content("#view-sites h2") == "Flota"
-        page.select_option("#langSel", "zh")
-        page.click('.site button[data-act="ack"]')
+        page.locator("#langSel").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }", "zh")
+        assert page.text_content("#view-sites h2") == "我的地點", page.text_content("#view-sites h2")
+        page.locator("#langSel").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }", "ja")
+        assert page.text_content("#view-sites h2") == "マイ地点"
+        page.locator("#langSel").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }", "es")
+        assert page.text_content("#view-sites h2") == "Mis lugares"
+        page.locator("#langSel").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }", "zh")
+        tap(page, '.site button[data-act="ack"]')
         assert page.is_hidden("#alertBadge")
         # only one analysis at a time: a second check while one runs is refused with a message
         page.evaluate("window.__gridsight.state.abort = new AbortController()")
         n0 = page.evaluate("window.__gridsight.store.sites[0].history.length")
-        page.click('.site button[data-act="check"]')
+        tap(page, '.site button[data-act="check"]')
         page.wait_for_selector("#toast:not([hidden])")
         assert "還在進行" in page.text_content("#toastMsg"), page.text_content("#toastMsg")
         page.evaluate("window.__gridsight.state.abort = null")
         assert page.evaluate("window.__gridsight.store.sites[0].history.length") == n0
         # the same change does not alert again after it was dismissed
         n_hist = page.evaluate("window.__gridsight.store.sites[0].history.length")
-        page.click('.site button[data-act="check"]')
+        tap(page, '.site button[data-act="check"]')
         page.wait_for_function(f"window.__gridsight.store.sites[0].history.length > {n_hist}", timeout=30000)
         assert page.evaluate("window.__gridsight.store.sites[0].alert") is False
         assert page.is_hidden("#alertBadge")
         print("re-check after dismiss: no repeat alert, ackPct", page.evaluate("window.__gridsight.store.sites[0].ackPct"))
 
-        page.click('a[data-view="trends"]')
+        tap(page, 'a[data-view="trends"]')
         page.fill("#sFrom", "2024-01")
         page.fill("#sTo", "2024-04")
         page.click("#seriesBtn")
@@ -357,7 +371,7 @@ def main():
         page.reload()
         page.click('a[data-view="sites"]')
         assert page.locator(".site").count() == 1
-        assert page.text_content("#view-sites h2") == "場站總覽"
+        assert page.text_content("#view-sites h2") == "我的地點"
 
         # share link restores area and dates
         page.goto(BASE + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01")
@@ -366,9 +380,9 @@ def main():
         assert "120.07" in page.input_value("#bbox")
 
         # guided tour from the command palette: 4 steps, keyboard navigation, remembered when done
-        page.select_option("#langSel", "en")
+        page.locator("#langSel").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }", "en")
         page.keyboard.press("Control+k")
-        page.keyboard.type("take the tour")
+        page.keyboard.type("show me around")
         page.keyboard.press("Enter")
         page.wait_for_selector("#tour:not([hidden])")
         steps = []
@@ -377,7 +391,7 @@ def main():
             steps.append(page.text_content("#tourTitle"))
             page.keyboard.press("ArrowRight")
         print("tour:", steps)
-        assert len(set(steps)) == 4 and page.is_hidden("#tour")
+        assert len(set(steps)) == 3 and page.is_hidden("#tour")
         assert page.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.toured") is True
 
         # construction timeline: looks back from the baseline, finds when building began, survives a reload
@@ -398,10 +412,10 @@ def main():
         p4.wait_for_selector("#bdRun")
         assert p4.is_hidden("#bdBody")
         p4.click("#bdRun"); p4.wait_for_function("document.getElementById('bdRun').textContent === 'Cancel'")
-        p4.click("#bdRun"); p4.wait_for_function("document.getElementById('bdRun').textContent === 'Build timeline'", timeout=20000)
+        p4.click("#bdRun"); p4.wait_for_function("document.getElementById('bdRun').textContent === 'Show me'", timeout=20000)
         p4.click("#bdRun"); p4.wait_for_selector("#bdBody", state="visible", timeout=90000)
         said = p4.text_content("#bdText"); print("timeline:", said)
-        assert re.search(r"Building began between (2020|2021)-\d\d-\d\d and 2022-", said) and "levelled off" in said, said
+        assert re.search(r"Building began between \d+ \w+ (2020|2021) and \d+ \w+ 2022", said) and "mostly stopped" in said, said
         assert p4.locator("#bdChart circle").count() >= 8
         p4.goto(BASE + "/index.html#sites"); p4.reload(); p4.locator(".site h3 a", has_text="Qigu").click()
         p4.wait_for_function("document.getElementById('bdCanvas').width > 200")
@@ -446,12 +460,12 @@ def main():
         p3.wait_for_selector("#view-sites:not([hidden])")
         # check all due: the button turns into Stop while running, and a summary follows
         p3.click("#checkAllBtn")
-        p3.wait_for_function("document.querySelector('#checkAllBtn').textContent === 'Stop checking' || document.querySelector('#sitesMsg').textContent.includes('Checked')")
-        p3.wait_for_function("document.querySelector('#sitesMsg').textContent.includes('Checked')", timeout=120000)
-        assert p3.text_content("#checkAllBtn") == "Check all due", p3.text_content("#checkAllBtn")
+        p3.wait_for_function("document.querySelector('#checkAllBtn').textContent === 'Stop' || document.querySelector('#sitesMsg').textContent.includes('Updated')")
+        p3.wait_for_function("document.querySelector('#sitesMsg').textContent.includes('Updated')", timeout=120000)
+        assert p3.text_content("#checkAllBtn") == "Update all", p3.text_content("#checkAllBtn")
         print("check all:", p3.text_content("#sitesMsg"))
         with c3.expect_page() as fr:
-            p3.click("#fleetReport")
+            tap(p3, "#fleetReport")
         fpage = fr.value
         fpage.wait_for_load_state()
         assert fpage.locator("section.site").count() == 3, fpage.locator("section.site").count()
@@ -460,7 +474,7 @@ def main():
         # export the fleet as a spreadsheet table
         p3.click("#exportMenu summary")
         with p3.expect_download() as dl:
-            p3.click("#exportFleetCsv")
+            tap(p3, "#exportFleetCsv")
         with open(dl.value.path(), encoding="utf-8-sig") as fh:
             fleet_csv = fh.read()
         assert fleet_csv.startswith("name,type,status,mode,latitude,longitude"), fleet_csv[:80]
@@ -489,6 +503,7 @@ def main():
         assert p3.locator("#sitesList .site").count() == before_n + 1
         print("status filter: new =", n_new)
         p3.wait_for_selector("#view-sites:not([hidden])")
+        unfold(p3)
         p3.check("#autoCheck")
         assert p3.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.autoCheck") is True
         assert p3.locator("#dueDays option").count() == 3
@@ -537,6 +552,8 @@ def main():
         map_h = mp.evaluate("document.querySelector('.mapwrap').offsetHeight")
         assert map_h > 500, map_h
         assert mp.is_hidden("#mapTools")
+        assert mp.is_hidden("#toolToggle"), "nothing to show before a result"
+        mp.evaluate("document.body.classList.add('has-result')")
         mp.click("#toolToggle")
         assert mp.is_visible("#mapTools") and mp.is_visible("#layerChange")
         width = mp.evaluate("document.documentElement.scrollWidth")
@@ -549,7 +566,7 @@ def main():
         mm = m.new_page()
         mm.on("pageerror", lambda e: errors.append("methods: " + str(e)))
         mm.goto(BASE + "/methods.html")
-        assert "Method" in mm.text_content("h1:visible") or "方法" in mm.text_content("h1:visible")
+        assert "How it works" in mm.text_content("h1:visible") or "怎麼算" in mm.text_content("h1:visible")
         b.close()
 
     real = [e for e in errors if "net::ERR" not in e and "Failed to load resource" not in e]

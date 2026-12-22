@@ -206,12 +206,12 @@ export function buildSvg(b, { W = 640, H = 210, cursor = 0, label = 'Hectares bu
 }
 
 /** Plain-language reading; `t` translates, `fmt(v, digits)` formats numbers. */
-export function buildText(b, t, fmt, solar = false, gap = ' ') {
+export function buildText(b, t, fmt, solar = false, gap = ' ', day = (d) => d) {
   const d = describeBuild(b);
   if (d.state === 'few') return t('bdFew');
   if (d.state === 'none') return t('bdNone');
-  const p = [t('bdStart', { a: d.startFrom, b: d.startTo }), t('bdTotal', { ha: fmt(d.total, d.total < 10 ? 1 : 0) })];
-  if (d.state === 'level') p.push(t('bdLevel', { d: d.levelAt }));
+  const p = [t('bdStart', { a: day(d.startFrom), b: day(d.startTo) }), t('bdTotal', { ha: fmt(d.total, d.total < 10 ? 1 : 0) })];
+  if (d.state === 'level') p.push(t('bdLevel', { d: day(d.levelAt) }));
   else p.push(t('bdGrowing', { r: fmt(d.recent, 1) }) + (solar ? gap + t('bdMw', { mw: fmt(d.recent * 0.55, 1) }) : ''));
   if (b.pendingHa >= 1) p.push(t('bdPending', { ha: fmt(b.pendingHa, b.pendingHa < 10 ? 1 : 0) }));
   return p.join(gap);

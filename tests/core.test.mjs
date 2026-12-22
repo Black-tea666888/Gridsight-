@@ -200,7 +200,7 @@ test('i18n keys match between languages', () => {
   assert.equal(detectLang('fr', 'fr-FR'), 'en');
   const t = makeT('zh');
   assert.equal(t('types.solar'), '太陽能');
-  assert.equal(makeT('en')('imported', { n: 3 }), 'Imported 3 sites');
+  assert.equal(makeT('en')('imported', { n: 3 }), 'Imported 3 places');
   assert.equal(detectLang(null, 'zh-TW'), 'zh');
   assert.equal(detectLang('en', 'zh-TW'), 'en');
 });
@@ -322,7 +322,7 @@ test('site report escapes text and charts history', async () => {
   assert.ok(html.startsWith('<!DOCTYPE html>'));
   assert.ok(html.includes('&lt;b&gt;Farm&lt;/b&gt; &amp; co'));
   assert.ok(!html.includes('x<script>'));
-  assert.ok(html.includes('Change above threshold'));
+  assert.ok(html.includes('New building found'));
   assert.equal((html.match(/<tr><td>/g) || []).length, 2);
   assert.ok(html.indexOf('2025-06-01') < html.lastIndexOf('2025-01-01'), 'newest check first in table');
   const svg = historySvg(site.history, 5);

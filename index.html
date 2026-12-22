@@ -31,20 +31,23 @@
     <span><b>GridSight</b><small data-i18n="tagline">Satellite change monitoring for energy sites</small></span>
   </a>
   <nav class="tabs" aria-label="Sections">
-    <a href="#sites" data-view="sites"><span data-i18n="navSites">Fleet</span> <span class="badge" id="alertBadge" hidden>0</span></a>
-    <a href="#analyze" data-view="analyze" data-i18n="navAnalyze">Inspect</a>
-    <a href="#trends" data-view="trends" data-i18n="navSeries">Trends</a>
-    <a href="methods.html" data-i18n="navMethods">Method &amp; limits</a>
+    <a href="#sites" data-view="sites"><svg class="ti" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span data-i18n="navSites">My places</span> <span class="badge" id="alertBadge" hidden>0</span></a>
+    <a href="#analyze" data-view="analyze"><svg class="ti" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span data-i18n="navAnalyze">See changes</span></a>
+    <details class="more" id="navMore"><summary><svg class="ti" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span data-i18n="navMore">More</span></summary><div class="menu">
+      <a href="#trends" data-view="trends" data-i18n="navSeries">Month by month</a>
+      <a href="methods.html" data-i18n="navMethods">How it works</a>
+      <button id="tourBtn" type="button" data-i18n="tourStart">Take the tour</button>
+      <button id="cmdBtn" type="button" aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" data-i18n="cmdTitle">Search everything</button>
+      <label class="menulang" for="langSel"><span data-i18n="cmdLang">Language</span><select id="langSel" class="langsel"></select></label>
+    </div></details>
   </nav>
-  <button class="btn ghost cmdk" id="cmdBtn" type="button" aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="kbd">⌘K</span><span class="sr" data-i18n="cmdTitle">Search and commands</span></button>
-  <label class="sr" for="langSel">Language</label>
-  <select id="langSel" class="langsel"></select>
 </header>
 
 <main class="layout">
   <section class="mapwrap" aria-label="Map">
     <div id="map" role="application" aria-label="Map" data-i18n-aria="mapLabel"></div>
     <div class="mapstat" id="mapStat" hidden></div>
+    <div class="polybar" id="polyBar" hidden><button class="btn primary" id="polyDone" type="button">Finish</button><button class="btn" id="polyStop" type="button" data-i18n="cancel">Cancel</button></div>
     <button class="btn tooltoggle" id="toolToggle" type="button" aria-expanded="false" aria-controls="mapTools" data-i18n="layers">Layers</button>
     <div class="maptools" id="mapTools">
       <label class="seg"><input type="checkbox" id="layerChange" checked> <span data-i18n="layerChange">Change overlay</span></label>
@@ -62,31 +65,48 @@
     <button class="sheetgrab" id="sheetGrab" type="button" data-i18n-aria="sheetLabel" aria-label="Resize panel"><i></i></button>
     <!-- ANALYZE -->
     <div class="view" id="view-analyze">
-      <div class="steps">
-        <section class="card">
-          <h2><span class="num">1</span><span data-i18n="areaTitle">1. Choose an area</span></h2>
-          <p class="muted" data-i18n="areaHelp">Click the map to centre the area, pick a preset site, or type coordinates.</p>
-          <div class="actions wrap tight">
-            <button class="btn" id="drawBtn" type="button" aria-pressed="false" data-i18n="drawArea">Draw area</button>
-            <button class="btn" id="polyBtn" type="button" aria-pressed="false">Draw polygon</button>
-            <button class="btn ghost" id="polyCancel" type="button" hidden data-i18n="cancel">Cancel</button>
-            <button class="btn" id="locBtn" type="button" data-i18n="myLocation">My location</button>
-          </div>
-          <div class="field" id="recentField" hidden>
-            <label for="recent" data-i18n="recent">Recent analyses</label>
-            <div class="row gap"><select id="recent"></select><button class="btn ghost" id="clearRecent" type="button" data-i18n="clearRecent">Clear</button></div>
-          </div>
-          <div class="field">
-            <label for="preset" data-i18n="presets">Example energy sites</label>
-            <select id="preset"></select>
-            <small class="muted" data-i18n="presetNote">Locations are approximate.</small>
-          </div>
+      <section class="card ask">
+        <h2 data-i18n="areaTitle">Where?</h2>
           <form class="field row suggest-wrap" id="searchForm">
             <label for="place" class="sr" data-i18n="search">Search a place</label>
             <input id="place" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" data-i18n-ph="searchPh" placeholder="City or coordinates (lat, lon)">
             <ul class="suggest" id="suggest" role="listbox" hidden></ul>
             <button class="btn" type="submit" data-i18n="go">Go</button>
           </form>
+
+        <div class="field picks">
+          <button class="btn" id="locBtn" type="button" data-i18n="myLocation">My location</button>
+          <label for="preset" class="sr" data-i18n="presets">Examples</label><select id="preset"></select>
+        </div>
+        <h2 data-i18n="datesTitle">Compared with when?</h2>
+        <div class="chips when" id="dateChips" role="group" aria-label="Quick dates" data-i18n-aria="quickDates">
+          <button class="chip" type="button" data-q="1">1</button>
+          <button class="chip" type="button" data-q="2">2</button>
+          <button class="chip" type="button" data-q="5">5</button>
+        </div>
+        <p class="dateline" id="dateLine"></p>
+          <div class="actions">
+            <button class="btn primary big-btn" id="runBtn" type="button" data-i18n="run">Run analysis</button>
+            <button class="btn ghost" id="cancelBtn" type="button" hidden data-i18n="cancel">Cancel</button>
+          </div>
+          <div class="progress" id="progress" hidden><div class="bar"><i id="progBar"></i></div><span id="progText"></span></div>
+          <p class="error" id="runError" role="alert" hidden></p>
+          <div class="actions wrap" id="errActions" hidden>
+            <button class="btn" id="retryBtn" type="button" data-i18n="retry">Try again</button>
+            <button class="btn primary" id="radarBtn" type="button" data-i18n="tryRadar">Try radar</button>
+          </div>
+
+        <details class="fold" id="advFold"><summary data-i18n="advOpen">More options</summary>
+          <p class="muted" data-i18n="areaHelp">Tap the map to move the area.</p>
+          <div class="actions wrap tight">
+            <button class="btn" id="drawBtn" type="button" aria-pressed="false" data-i18n="drawArea">Draw area</button>
+            <button class="btn" id="polyBtn" type="button" aria-pressed="false">Draw polygon</button>
+            <button class="btn ghost" id="polyCancel" type="button" hidden data-i18n="cancel">Cancel</button>
+          </div>
+          <div class="field" id="recentField" hidden>
+            <label for="recent" data-i18n="recent">Recent analyses</label>
+            <div class="row gap"><select id="recent"></select><button class="btn ghost" id="clearRecent" type="button" data-i18n="clearRecent">Clear</button></div>
+          </div>
           <div class="grid2">
             <div class="field">
               <label for="side" data-i18n="sideKm">Area size</label>
@@ -105,16 +125,6 @@
               </select>
             </div>
           </div>
-          <form class="field row" id="bboxForm">
-            <label for="bbox" class="sr" data-i18n="bboxLabel">Bounding box</label>
-            <input id="bbox" type="text" inputmode="decimal" spellcheck="false" aria-describedby="bboxHint">
-            <button class="btn" type="submit" data-i18n="apply">Apply</button>
-          </form>
-          <small class="muted" id="bboxHint" data-i18n="bboxLabel">Bounding box (W, S, E, N)</small>
-        </section>
-
-        <section class="card">
-          <h2><span class="num">2</span><span data-i18n="datesTitle">2. Pick two dates</span></h2>
           <div class="field">
             <label for="source" data-i18n="source">Data source</label>
             <select id="source">
@@ -140,66 +150,52 @@
             <div class="field"><label for="win" data-i18n="windowDays">Search window (± days)</label><input type="number" id="win" min="3" max="90" value="20"></div>
             <div class="field"><label for="cloud" data-i18n="maxCloud">Max cloud cover (%)</label><input type="number" id="cloud" min="0" max="100" value="30"></div>
           </div>
-          <div class="chips" role="group" aria-label="Quick dates" data-i18n-aria="quickDates">
-            <button class="chip" type="button" data-q="latest" data-i18n="dLatest">Latest</button>
-            <button class="chip" type="button" data-q="1">−1 yr</button>
-            <button class="chip" type="button" data-q="2">−2 yr</button>
-            <button class="chip" type="button" data-q="5">−5 yr</button>
-          </div>
-          <div class="actions">
-            <button class="btn primary big-btn" id="runBtn" type="button" data-i18n="run">Run analysis</button>
-            <button class="btn ghost" id="cancelBtn" type="button" hidden data-i18n="cancel">Cancel</button>
-          </div>
-          <div class="progress" id="progress" hidden><div class="bar"><i id="progBar"></i></div><span id="progText"></span></div>
-          <p class="error" id="runError" role="alert" hidden></p>
-          <div class="actions wrap" id="errActions" hidden>
-            <button class="btn" id="retryBtn" type="button" data-i18n="retry">Try again</button>
-            <button class="btn primary" id="radarBtn" type="button" data-i18n="tryRadar">Try radar</button>
-          </div>
-        </section>
-      </div>
+          <form class="field row" id="bboxForm">
+            <label for="bbox" class="sr" data-i18n="bboxLabel">Bounding box</label>
+            <input id="bbox" type="text" inputmode="decimal" spellcheck="false" aria-describedby="bboxHint">
+            <button class="btn" type="submit" data-i18n="apply">Apply</button>
+          </form>
+          <small class="muted" id="bboxHint" data-i18n="bboxLabel">Bounding box (W, S, E, N)</small>
+        </details>
+      </section>
 
       <section class="result" id="result" aria-live="polite">
-        <h2 data-i18n="resultTitle">Result</h2>
+        <h2 class="sr" data-i18n="resultTitle">Result</h2>
         <div id="resultEmpty">
           <p class="muted" data-i18n="emptyResult">Choose an area and two dates, then run the analysis.</p>
           <button class="btn" id="tryBtn" type="button" data-i18n="tryExample">Try an example</button>
         </div>
         <p class="summary" id="rSummary" hidden></p>
         <div id="resultBody" hidden>
-          <div class="dash">
-            <div class="card">
-              <div class="readout">
-                <div class="big" id="rChanged">—</div>
-                <div><span data-i18n="changed">Changed area</span> · <b id="rChangedPct">—</b> <span data-i18n="changedOfValid">of clear pixels</span></div>
-                <div class="infra"><span data-i18n="infra">Infrastructure change</span> <b id="rInfra">—</b></div>
-                <div class="conf" id="rConf"></div>
-              </div>
-              <div class="bars" id="rBars"></div>
-            </div>
-            <div class="card">
-              <div class="thumbs">
-                <figure><canvas id="cBefore"></canvas><figcaption id="capBefore"></figcaption></figure>
-                <figure><canvas id="cAfter"></canvas><figcaption id="capAfter"></figcaption></figure>
-                <figure><canvas id="cChange"></canvas><figcaption data-i18n="layerChange">Change overlay</figcaption></figure>
-              </div>
-            </div>
-            <div class="card">
-              <dl class="kv" id="rKv"></dl>
-              <div class="actions wrap">
-                <button class="btn" id="expCsv" type="button" data-i18n="exportCsv">CSV</button>
-                <button class="btn" id="expGeo" type="button" data-i18n="exportGeo">GeoJSON</button>
-                <button class="btn" id="expPng" type="button" data-i18n="exportPng">Report PNG</button>
-                <button class="btn" id="copyLink" type="button" data-i18n="copyLink">Copy link</button>
-                <button class="btn primary" id="saveSiteBtn" type="button" data-i18n="saveSite">Save as monitored site</button>
-              </div>
-            </div>
+          <div class="thumbs">
+            <figure><canvas id="cBefore"></canvas><figcaption id="capBefore"></figcaption></figure>
+            <figure><canvas id="cAfter"></canvas><figcaption id="capAfter"></figcaption></figure>
+            <figure><canvas id="cChange"></canvas><figcaption data-i18n="layerChange">What changed</figcaption></figure>
           </div>
-          <div class="card hot">
-            <h3 data-i18n="hotspots">Change hotspots</h3>
-            <p class="muted" id="rHotEmpty" data-i18n="hotspotsEmpty">No clusters of change found.</p>
-            <ol class="hotlist" id="rHot"></ol>
+          <div class="actions wrap">
+            <button class="btn primary big-btn" id="saveSiteBtn" type="button" data-i18n="saveSite">Keep an eye on this place</button>
+            <button class="btn big-btn" id="copyLink" type="button" data-i18n="copyLink">Copy link</button>
           </div>
+          <div class="card">
+            <div class="bars" id="rBars"></div>
+            <div class="conf" id="rConf"></div>
+          </div>
+          <details class="fold card"><summary data-i18n="moreNums">More numbers</summary>
+            <div class="readout">
+              <div class="big" id="rChanged">—</div>
+              <div><span data-i18n="changed">Changed area</span> · <b id="rChangedPct">—</b> <span data-i18n="changedOfValid">of clear pixels</span></div>
+              <div class="infra"><span data-i18n="infra">Newly built</span> <b id="rInfra">—</b></div>
+            </div>
+            <div class="hot"><h3 data-i18n="hotspots">Biggest patches</h3>
+              <p class="muted" id="rHotEmpty" data-i18n="hotspotsEmpty">None found.</p>
+              <ol class="hotlist" id="rHot"></ol></div>
+            <dl class="kv" id="rKv"></dl>
+            <div class="actions wrap">
+              <button class="btn" id="expPng" type="button" data-i18n="exportPng">Report PNG</button>
+              <button class="btn" id="expCsv" type="button" data-i18n="exportCsv">CSV</button>
+              <button class="btn" id="expGeo" type="button" data-i18n="exportGeo">GeoJSON</button>
+            </div>
+          </details>
         </div>
       </section>
     </div>
@@ -208,28 +204,24 @@
     <div class="view" id="view-sites" hidden>
       <div class="fleethead">
         <div>
-          <h2 class="h-xl" data-i18n="fleetTitle">Fleet</h2>
-          <p class="muted" data-i18n="fleetSub">Every energy site you watch, with its latest satellite check.</p>
+          <h2 class="h-xl" data-i18n="fleetTitle">My places</h2>
+          <p class="say" id="fleetSay" hidden></p>
         </div>
-        <div class="actions wrap">
-          <button class="btn primary" id="checkAllBtn" type="button" data-i18n="checkAll">Check all due</button>
-          <button class="btn" id="fleetReport" type="button" data-i18n="fleetReport">Fleet report</button>
-          <button class="btn" id="shareSites" type="button" data-i18n="shareList">Share list</button>
-          <details class="more" id="exportMenu"><summary class="btn" data-i18n="exportMenu">Export</summary><div class="menu">
-            <button type="button" id="exportSites" data-i18n="exportJsonBtn">Backup (JSON)</button>
+        <div class="actions">
+          <button class="btn primary" id="checkAllBtn" type="button" data-i18n="checkAll">Update all</button>
+          <details class="more" id="exportMenu"><summary class="btn dots" data-i18n-aria="moreActions" aria-label="More actions">⋯</summary><div class="menu">
+            <button type="button" id="shareSites" data-i18n="shareList">Share</button>
+            <button type="button" id="fleetReport" data-i18n="fleetReport">Full report</button>
+            <button type="button" id="importBtn" data-i18n="importBtn">Import</button>
+            <button type="button" id="exportSites" data-i18n="exportJsonBtn">Backup</button>
             <button type="button" id="exportFleetCsv" data-i18n="exportCsvBtn">Table (CSV)</button>
             <button type="button" id="exportFleetGeo" data-i18n="exportGeoBtn">Map (GeoJSON)</button>
           </div></details>
-          <label class="btn" for="importFile"><span data-i18n="importBtn">Import sites</span></label>
-          <input type="file" id="importFile" accept=".json,.geojson,.csv,.txt,application/json,application/geo+json,text/csv" class="sr">
+          <input type="file" id="importFile" accept=".json,.geojson,.csv,.txt,application/json,application/geo+json,text/csv" class="sr" tabindex="-1" data-i18n-aria="importBtn" aria-label="Import">
         </div>
       </div>
-      <div class="kpis" id="kpis"></div>
       <p class="note" id="recheckNote" hidden></p>
       <p class="muted" id="sitesMsg" role="status"></p>
-      <label class="autocheck" id="autoCheckRow" hidden><input type="checkbox" id="autoCheck"> <span data-i18n="autoCheck">Check due sites automatically when I open GridSight, and notify me of alerts</span></label>
-      <label class="autocheck" id="dueRow" hidden><span data-i18n="dueEvery">A site is due for a new check every</span> <select id="dueDays"><option value="7">7</option><option value="14">14</option><option value="30">30</option></select></label>
-      <div class="card feed" id="feedCard" hidden><h3 data-i18n="feedTitle">Recent activity</h3><ol class="feed" id="feed"></ol></div>
       <div class="onboard card" id="sitesEmpty">
         <h3 data-i18n="onboardTitle">Build your fleet in three steps</h3>
         <ol class="steps3">
@@ -238,8 +230,8 @@
           <li><b>3</b><span data-i18n="onboard3">Come back any time and press “Check all due” — sites over their threshold light up.</span></li>
         </ol>
         <div class="actions wrap">
-          <button class="btn primary" id="starterFleet" type="button" data-i18n="starterFleet">Add an example fleet</button>
-          <a class="btn" href="#analyze" data-i18n="navAnalyze">Inspect</a>
+          <a class="btn primary big-btn" href="#analyze" data-i18n="onboardGo">Find a place</a>
+          <button class="btn big-btn" id="starterFleet" type="button" data-i18n="starterFleet">Add an example fleet</button>
         </div>
       </div>
       <div class="fleetfilter" id="siteFilterField" hidden>
@@ -253,6 +245,12 @@
       </div>
       <ul class="sites" id="sitesList"></ul>
       <button class="btn showmore" id="moreSites" type="button" hidden></button>
+      <details class="fold card" id="fleetFold" hidden><summary data-i18n="numsSettings">Numbers and settings</summary>
+        <div class="kpis" id="kpis"></div>
+      <label class="autocheck" id="autoCheckRow" hidden><input type="checkbox" id="autoCheck"> <span data-i18n="autoCheck">Check due sites automatically when I open GridSight, and notify me of alerts</span></label>
+      <label class="autocheck" id="dueRow" hidden><span data-i18n="dueEvery">A site is due for a new check every</span> <select id="dueDays"><option value="7">7</option><option value="14">14</option><option value="30">30</option></select></label>
+      <div class="feed" id="feedCard" hidden><h3 data-i18n="feedTitle">Recent activity</h3><ol class="feed" id="feed"></ol></div>
+      </details>
     </div>
 
     <!-- SITE DOSSIER -->
@@ -260,15 +258,17 @@
       <a class="back" href="#sites" data-i18n="backFleet">← Fleet</a>
       <div class="fleethead">
         <div><h2 class="h-xl" id="dsName">—</h2><p class="muted" id="dsMeta"></p></div>
-        <div class="actions wrap" id="dsActions">
-          <button class="btn primary" type="button" data-dact="check" data-i18n="checkNow">Check now</button>
-          <button class="btn" type="button" data-dact="open" data-i18n="navAnalyze">Inspect</button>
-          <button class="btn" type="button" data-dact="report" data-i18n="report">Report</button>
-          <button class="btn" type="button" data-dact="edit" data-i18n="editSite">Edit</button>
+        <div class="actions" id="dsActions">
+          <button class="btn primary" type="button" data-dact="check" data-i18n="checkNow">Update</button>
+          <details class="more"><summary class="btn dots" data-i18n-aria="moreActions" aria-label="More actions">⋯</summary><div class="menu">
+            <button type="button" data-dact="open" data-i18n="openInMap">Compare other dates</button>
+            <button type="button" data-dact="report" data-i18n="report">Report</button>
+            <button type="button" data-dact="edit" data-i18n="editSite">Edit</button>
+          </div></details>
         </div>
       </div>
       <p class="muted" id="dsMsg" role="status"></p>
-      <div class="kpis" id="dsKpis"></div>
+      <div class="card dshero"><div id="dsThumb"></div><p class="say" id="dsSay"></p></div>
       <section class="card buildcard" id="buildCard" aria-labelledby="bdTitle">
         <div class="bdhead"><h3 id="bdTitle" data-i18n="bdTitle">Construction timeline</h3><button class="btn" id="bdRun" type="button" data-i18n="bdBuild">Build timeline</button></div>
         <p class="bdtext" id="bdText"></p>
@@ -285,11 +285,11 @@
           </div>
         </div>
       </section>
-      <div class="dossier">
-        <div class="card"><h3 data-i18n="dsHistory">Change history</h3><div id="dsChart" class="dschart"></div></div>
-        <div class="card"><h3 data-i18n="dsLatest">Latest change map</h3><div id="dsThumb"></div></div>
-      </div>
-      <div class="card"><div class="scroll" tabindex="0" role="region" data-i18n-aria="dsHistory" aria-label="Change history"><table class="tbl" id="dsTable"></table></div></div>
+      <details class="fold card" id="dsFold"><summary data-i18n="histMore">Past updates and numbers</summary>
+        <div class="kpis" id="dsKpis"></div>
+        <div id="dsChart" class="dschart"></div>
+        <div class="scroll" tabindex="0" role="region" data-i18n-aria="dsHistory" aria-label="Change history"><table class="tbl" id="dsTable"></table></div>
+      </details>
     </div>
 
     <!-- TRENDS -->
@@ -297,18 +297,19 @@
       <h2 data-i18n="seriesTitle">Monthly trend</h2>
       <p class="muted" data-i18n="seriesHelp">One clear scene per month.</p>
       <div class="grid2">
-        <div class="field"><label for="sSource" data-i18n="source">Data source</label>
-          <select id="sSource"><option value="optical" data-i18n="srcOptical">Optical</option><option value="radar" data-i18n="srcRadar">Radar</option></select></div>
         <div class="field"><label for="sFrom" data-i18n="from">From</label><input type="month" id="sFrom"></div>
         <div class="field"><label for="sTo" data-i18n="to">To</label><input type="month" id="sTo"></div>
-        <div class="field"><label for="sPts" data-i18n="points">Max points</label><input type="number" id="sPts" min="3" max="24" value="12"></div>
-        <div class="field"><label for="sCloud" data-i18n="maxCloud">Max cloud cover (%)</label><input type="number" id="sCloud" min="0" max="100" value="40"></div>
       </div>
       <div class="actions">
         <button class="btn primary" id="seriesBtn" type="button" data-i18n="runSeries">Build trend</button>
         <button class="btn ghost" id="seriesCancel" type="button" hidden data-i18n="cancel">Cancel</button>
-        <button class="btn" id="seriesCsv" type="button" disabled data-i18n="exportSeriesCsv">Trend CSV</button>
       </div>
+      <details class="fold"><summary data-i18n="advOpen">More options</summary><div class="grid2">
+        <div class="field"><label for="sSource" data-i18n="source">Data source</label>
+          <select id="sSource"><option value="optical" data-i18n="srcOptical">Optical</option><option value="radar" data-i18n="srcRadar">Radar</option></select></div>
+        <div class="field"><label for="sPts" data-i18n="points">Max points</label><input type="number" id="sPts" min="3" max="24" value="12"></div>
+        <div class="field"><label for="sCloud" data-i18n="maxCloud">Max cloud cover (%)</label><input type="number" id="sCloud" min="0" max="100" value="40"></div>
+      </div><div class="actions"><button class="btn" id="seriesCsv" type="button" disabled data-i18n="exportSeriesCsv">Trend CSV</button></div></details>
       <div class="progress" id="sProgress" hidden><div class="bar"><i id="sProgBar"></i></div><span id="sProgText"></span></div>
       <p class="error" id="seriesError" role="alert" hidden></p>
       <div class="card timelapse" id="tlCard" hidden>
@@ -331,12 +332,12 @@
   <form method="dialog" id="siteForm">
     <h2 id="siteDlgTitle" data-i18n="saveSite">Save as monitored site</h2>
     <div class="field"><label for="fName" data-i18n="siteName">Name</label><input id="fName" required maxlength="80"></div>
-    <div class="grid2">
-      <div class="field"><label for="fType" data-i18n="siteType">Type</label><select id="fType"></select></div>
-      <div class="field"><label for="fThr" data-i18n="threshold">Alert when change ≥ (%)</label><input id="fThr" type="number" min="0.5" max="100" step="0.5" value="5"></div>
-    </div>
+    <div class="field"><label for="fType" data-i18n="siteType">Type</label><select id="fType"></select></div>
+    <details class="fold"><summary data-i18n="advOpen">More options</summary>
+    <div class="field"><label for="fThr" data-i18n="threshold">Alert when change ≥ (%)</label><input id="fThr" type="number" min="0.5" max="100" step="0.5" value="5"></div>
     <div class="field"><label for="fBase" data-i18n="baseline">Baseline date</label><input id="fBase" type="date"></div>
     <div class="field"><label for="fNotes" data-i18n="notes">Notes</label><textarea id="fNotes" rows="3" maxlength="1000"></textarea></div>
+    </details>
     <div class="actions">
       <button class="btn primary" value="save" data-i18n="save">Save</button>
       <button class="btn ghost" value="cancel" formnovalidate data-i18n="cancel">Cancel</button>

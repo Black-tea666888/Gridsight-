@@ -1,19 +1,19 @@
 /*
-VOICE   field engineer's survey sheet: bright, exact, confident
-IDEA    an inspection report pinned under a full-width site map
-PICTURE the map band and the change overlay; results as a three-panel dashboard
-COLOUR  white paper, ink, cobalt for controls, signal orange for change
-TYPE    Schibsted Grotesk headings, IBM Plex Sans text, Plex Mono for figures
+VOICE   a friendly guide: one question at a time, plain words, no jargon
+IDEA    pick a place, press one button, see what is new
+PICTURE the photos lead; numbers and settings stay folded until asked for
+COLOUR  pale blue page, white cards, cobalt for the one main action, orange for "something new"
+TYPE    Schibsted Grotesk headings, IBM Plex Sans for everything else
 */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #0b0d17);
-  --panel: light-dark(#ffffff, #141726);
-  --soft: light-dark(#eef1ff, #1b2036);
+  --bg: light-dark(#f3f5fd, #0b0d17);
+  --panel: light-dark(#ffffff, #171b2c);
+  --soft: light-dark(#e8ecfd, #232a45);
   --field: light-dark(#ffffff, #10131f);
   --ink: light-dark(#0d0f1c, #eef0fa);
   --muted: light-dark(#4d5470, #a3a9c4);
-  --line: light-dark(#d6daea, #2a2f48);
+  --line: light-dark(#dfe3f3, #2a2f48);
   --cobalt: light-dark(#1f3cff, #7d8fff);
   --on-cobalt: light-dark(#ffffff, #0b0d17);
   --alarm: #ff5a1f;
@@ -21,6 +21,9 @@ TYPE    Schibsted Grotesk headings, IBM Plex Sans text, Plex Mono for figures
   --alarm-ink: light-dark(#c2410c, #ff8a5c); /* orange text on page backgrounds */
   --ok: light-dark(#0f7a4f, #4fd39a);
   --focus: var(--cobalt);
+  --num: "IBM Plex Sans", system-ui, sans-serif;
+  --lift: 0 1px 2px rgb(20 30 80 / .05), 0 6px 20px rgb(20 30 80 / .06);
+  --nav: 0px;
 }
 :root[data-theme=light] { color-scheme: light }
 :root[data-theme=dark] { color-scheme: dark }
@@ -49,7 +52,7 @@ small { font-size: 13px }
 .tabs a { padding: 10px 12px; text-decoration: none; color: var(--ink); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 3px solid transparent }
 .tabs a:hover { color: var(--cobalt) }
 .tabs a[aria-current=page] { border-bottom-color: var(--alarm); color: var(--cobalt) }
-.badge { background: var(--alarm-fill); color: #fff; border-radius: 99px; font: 600 12px/20px "IBM Plex Mono", monospace; padding: 0 7px }
+.badge { background: var(--alarm-fill); color: #fff; border-radius: 99px; font: 600 12px/20px var(--num); padding: 0 7px }
 .top .btn.ghost { border-color: var(--ink) }
 .langsel { width: auto; min-height: 40px; border-radius: 999px; border: 1.5px solid var(--ink); padding: 6px 30px 6px 14px; font-weight: 600; font-size: 14px }
 
@@ -64,7 +67,7 @@ small { font-size: 13px }
 .seg { background: var(--panel); border: 1.5px solid var(--ink); border-radius: 999px; padding: 6px 12px; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 500; min-height: 36px }
 .seg input[type=range] { width: 90px }
 .mapstat { position: absolute; z-index: 500; left: 56px; top: 12px; background: var(--alarm-fill); color: #fff; padding: 10px 14px; border-radius: 10px; font: 600 13px/1.3 "IBM Plex Sans", sans-serif; box-shadow: 0 6px 18px rgb(0 0 0 / .18) }
-.mapstat b { display: block; font: 600 26px/1.05 "IBM Plex Mono", monospace }
+.mapstat b { display: block; font: 600 26px/1.05 var(--num) }
 .mapstat.blink-before { background: var(--cobalt) }
 .tooltoggle { display: none }
 @media (max-width: 600px) {
@@ -79,7 +82,7 @@ small { font-size: 13px }
 /* cards */
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px }
 .card { background: var(--panel); border: 1.5px solid var(--line); border-radius: 14px; padding: 18px 20px }
-.num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--cobalt); color: var(--on-cobalt); font: 600 14px "IBM Plex Mono", monospace; flex: none }
+.num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--cobalt); color: var(--on-cobalt); font: 600 14px var(--num); flex: none }
 
 /* fields */
 .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 }
@@ -118,8 +121,8 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .hotlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px }
 .hotlist button { width: 100%; text-align: left; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: 500 13px "IBM Plex Sans", sans-serif; cursor: pointer; min-height: 44px }
 .hotlist button:hover { border-color: var(--cobalt) }
-.hotlist .rk { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 600 12px "IBM Plex Mono", monospace }
-.hotlist b { font: 600 13px "IBM Plex Mono", monospace; white-space: nowrap }
+.hotlist .rk { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 600 12px var(--num) }
+.hotlist b { font: 600 13px var(--num); white-space: nowrap }
 
 /* progress & errors */
 .progress { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-top: 12px }
@@ -132,11 +135,11 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .striphead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px }
 .stripnav { display: flex; align-items: center; gap: 6px }
 .stripnav .chip { min-height: 30px; padding: 0 10px; font-size: 15px }
-.mono { font: 500 12px "IBM Plex Mono", monospace; white-space: nowrap }
+.mono { font: 500 12px var(--num); white-space: nowrap }
 .stripbox { position: relative; height: 104px; margin-top: 6px; touch-action: none; cursor: ew-resize; user-select: none }
 .stripbox svg { position: absolute; inset: 0; width: 100%; height: 100% }
 .stripload { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--field) 70%, transparent) }
-.stripinfo { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); font-family: "IBM Plex Mono", monospace }
+.stripinfo { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); font-family: var(--num) }
 .stripinfo b { color: var(--ink) }
 
 /* quick dates, summary, toast action */
@@ -160,8 +163,8 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 @media (max-width: 1100px) { .dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } .dash > :nth-child(2) { grid-column: 1 / -1; order: -1 } }
 @media (max-width: 680px) { .dash { grid-template-columns: 1fr } }
 .readout { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 8px }
-.big { font: 600 clamp(34px, 5vw, 50px)/1.05 "IBM Plex Mono", monospace; color: var(--alarm-ink); white-space: nowrap; letter-spacing: -0.03em }
-.readout b { font-family: "IBM Plex Mono", monospace }
+.big { font: 600 clamp(34px, 5vw, 50px)/1.05 var(--num); color: var(--alarm-ink); white-space: nowrap; letter-spacing: -0.03em }
+.readout b { font-family: var(--num) }
 .readout .infra { margin-top: 6px; font-size: 13px; color: var(--muted) }
 .readout .infra b { color: var(--ink) }
 .conf { margin-top: 10px; font-size: 13px }
@@ -175,15 +178,15 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .barrow .sw { width: 12px; height: 12px; border-radius: 50% }
 .barrow .track { grid-column: 2 / 4; height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden }
 .barrow .track i { display: block; height: 100% }
-.barrow b { font: 500 13px "IBM Plex Mono", monospace; white-space: nowrap }
+.barrow b { font: 500 13px var(--num); white-space: nowrap }
 .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 13px; margin: 0 }
 .kv dt { color: var(--muted) }
-.kv dd { margin: 0; font-family: "IBM Plex Mono", monospace; font-size: 12.5px; overflow-wrap: anywhere }
+.kv dd { margin: 0; font-family: var(--num); font-size: 12.5px; overflow-wrap: anywhere }
 .thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
 .thumbs figure { margin: 0 }
 .thumbs canvas { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--soft); border-radius: 10px; image-rendering: pixelated; display: block; border: 1.5px solid var(--line) }
 .thumbs figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.3 }
-.thumbs figcaption b { display: block; font: 500 12px "IBM Plex Mono", monospace; color: var(--ink) }
+.thumbs figcaption b { display: block; font: 500 12px var(--num); color: var(--ink) }
 
 /* fleet */
 .h-xl { font: 800 clamp(28px, 4vw, 40px)/1.05 "Schibsted Grotesk", sans-serif; letter-spacing: -0.02em; margin: 0 0 4px; display: block }
@@ -192,7 +195,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin-bottom: 18px }
 .kpi { background: var(--panel); border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px }
 .kpi span { font-size: 13px; color: var(--muted); font-weight: 500 }
-.kpi b { font: 600 clamp(26px, 3.2vw, 34px)/1.1 "IBM Plex Mono", monospace; letter-spacing: -0.03em }
+.kpi b { font: 600 clamp(26px, 3.2vw, 34px)/1.1 var(--num); letter-spacing: -0.03em }
 .kpi b i { font-style: normal; font-size: 0.5em; color: var(--muted) }
 .kpi small { font-size: 12px; color: var(--muted) }
 .kpi.kpi-hot { background: var(--alarm-fill); border-color: var(--alarm-fill); color: #fff }
@@ -200,7 +203,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .onboard h3 { font: 800 22px/1.2 "Schibsted Grotesk", sans-serif; margin: 0 0 12px }
 .steps3 { list-style: none; padding: 0; margin: 0 0 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px }
 .steps3 li { display: flex; gap: 12px; align-items: start }
-.steps3 b { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--cobalt); color: var(--on-cobalt); font: 600 15px "IBM Plex Mono", monospace }
+.steps3 b { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--cobalt); color: var(--on-cobalt); font: 600 15px var(--num) }
 .sites { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px }
 .site { background: var(--panel); border: 1.5px solid var(--line); border-radius: 14px; padding: 14px; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; transition: box-shadow .3s, border-color .3s }
 .site.st-alert { border-color: var(--alarm); border-width: 2px }
@@ -217,7 +220,7 @@ input[type=checkbox], input[type=radio] { min-height: 0; width: auto; accent-col
 .site .status.bad { color: var(--alarm-ink) }
 .nums { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px }
 .nums div { display: flex; flex-direction: column }
-.nums b { font: 600 16px "IBM Plex Mono", monospace }
+.nums b { font: 600 16px var(--num) }
 .nums small { font-size: 11.5px; color: var(--muted) }
 .spark { width: 100%; height: 34px; display: block; margin-top: 6px; color: var(--cobalt) }
 .site .actions { margin: 10px 0 0; flex-wrap: wrap }
@@ -235,8 +238,8 @@ body[data-view=site] .maptools, body[data-view=site] .mapstat, body[data-view=si
 ol.feed { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px }
 ol.feed a { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 10px; border-radius: 10px; text-decoration: none; color: var(--ink); min-height: 44px }
 ol.feed a:hover { background: var(--soft) }
-ol.feed time { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted) }
-ol.feed b { font: 600 13px "IBM Plex Mono", monospace; white-space: nowrap }
+ol.feed time { font: 500 12px var(--num); color: var(--muted) }
+ol.feed b { font: 600 13px var(--num); white-space: nowrap }
 ol.feed .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 8px; background: var(--cobalt) }
 ol.feed .dot.alert { background: var(--alarm) }
 .autocheck { display: flex; gap: 10px; align-items: center; margin: 0 0 14px; font-size: 14px; font-weight: 500 }
@@ -257,14 +260,14 @@ body[data-view=sites] .maptools, body[data-view=sites] .mapstat, body[data-view=
 .scroll { overflow-x: auto }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px }
 .tbl th, .tbl td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap }
-.tbl td { font-family: "IBM Plex Mono", monospace; font-size: 12.5px }
+.tbl td { font-family: var(--num); font-size: 12.5px }
 .tbl th:first-child, .tbl td:first-child { text-align: left }
 
 .timelapse { margin: 16px 0 }
 .timelapse h3 { font: 600 17px/1.2 "Schibsted Grotesk", sans-serif; margin: 0 0 10px }
 .tlrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
 .tlrow input[type=range] { flex: 1; min-width: 140px; min-height: 0; padding: 0; border: 0; accent-color: var(--cobalt) }
-.tllabel { font: 600 15px "IBM Plex Mono", monospace; min-width: 70px }
+.tllabel { font: 600 15px var(--num); min-width: 70px }
 
 /* phone: Inspect becomes a full-screen map with a draggable bottom sheet */
 .sheetgrab { display: none }
@@ -292,7 +295,7 @@ body[data-view=sites] .maptools, body[data-view=sites] .mapstat, body[data-view=
 
 /* command palette */
 .cmdk { gap: 8px; min-height: 40px; padding: 0 12px }
-.kbd { font: 600 11.5px "IBM Plex Mono", monospace; padding: 2px 6px; border-radius: 6px; border: 1.5px solid var(--line); color: var(--muted) }
+.kbd { font: 600 11.5px var(--num); padding: 2px 6px; border-radius: 6px; border: 1.5px solid var(--line); color: var(--muted) }
 dialog.cmd { width: min(640px, 94vw); padding: 0; margin-top: 12vh; overflow: hidden }
 .cmd input { border: 0; border-bottom: 1.5px solid var(--line); border-radius: 0; font-size: 18px; padding: 18px 20px; min-height: 60px; background: var(--panel) }
 .cmd input:focus-visible { outline: none }
@@ -326,7 +329,7 @@ dialog::backdrop { background: rgb(13 15 28 / .5) }
 /* long fleet lists and map clusters */
 .showmore { display: flex; margin: 18px auto 0 }
 .cluster { display: grid; place-items: center; border-radius: 50%; background: #1f3cff; color: #fff; border: 2.5px solid #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .35); cursor: pointer }
-.cluster b { font: 600 13px/1 "IBM Plex Mono", monospace }
+.cluster b { font: 600 13px/1 var(--num) }
 .cluster.st-alert { background: var(--alarm-fill) }
 .cluster.st-due { background: #8a5a00 }
 .cluster.st-new { background: #565d7a }
@@ -343,7 +346,7 @@ dialog::backdrop { background: rgb(13 15 28 / .5) }
 .bdgrid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start }
 .bdstage { margin: 0 }
 .bdstage canvas { width: 100%; height: auto; display: block; border-radius: 12px; image-rendering: pixelated }
-.bdstage figcaption { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font: 600 15px "IBM Plex Mono", monospace }
+.bdstage figcaption { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font: 600 15px var(--num) }
 .bdside { display: grid; gap: 12px }
 .bdside .autocheck { margin: 0 }
 .bpt { cursor: pointer }
@@ -353,3 +356,137 @@ dialog::backdrop { background: rgb(13 15 28 / .5) }
 @media (max-width: 800px) { .bdgrid { grid-template-columns: 1fr } }
 .note { border: 1.5px solid var(--cobalt); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; max-width: 80ch }
 .kpi.kpi-hot span, .kpi.kpi-hot small, .kpi.kpi-hot b i { color: #fff }
+
+/* ---- calm layer: soft cards, big friendly buttons, one main action per page ---- */
+body { font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: break-word }
+.top { border-bottom: 0; background: var(--panel); box-shadow: var(--lift); padding-block: 10px }
+.mapwrap { border-bottom: 0 }
+.panel { max-width: 1100px }
+.card, .kpi, .site { border: 0; border-radius: 20px; box-shadow: var(--lift) }
+.btn { border: 0; border-radius: 14px; min-height: 46px; font-size: 15px; background: var(--soft); color: var(--ink) }
+.btn:hover { background: color-mix(in srgb, var(--soft), var(--cobalt) 12%) }
+.btn.primary { background: var(--cobalt); color: var(--on-cobalt) }
+.btn.ghost { background: transparent; color: var(--cobalt) }
+.btn.big-btn { min-height: 56px; border-radius: 16px; font-size: 17px }
+.btn:active, .chip:active { transform: scale(.98) }
+.btn.dots { width: 46px; padding: 0; justify-content: center; font-size: 20px }
+.site .btn { min-height: 44px; font-size: 15px; padding: 0 18px } .site .btn.dots { padding: 0; width: 44px }
+input:not([type=checkbox], [type=radio], [type=range]), select, textarea { border-radius: 14px; border-color: var(--line); min-height: 48px; font-size: 16px }
+.top .langsel { min-height: 40px; border-width: 1.5px; border-color: var(--line) }
+
+/* navigation */
+.tabs { align-items: center; gap: 6px }
+.tabs > a, .tabs > .more > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; font-weight: 600; color: var(--ink); cursor: pointer }
+.tabs > a:hover, .tabs > .more > summary:hover { background: var(--soft) }
+.tabs > a[aria-current=page] { background: var(--soft); color: var(--cobalt) }
+.tabs .ti { flex: none }
+.more .menu { border: 0; border-radius: 16px; padding: 8px; min-width: 220px; box-shadow: 0 12px 40px rgb(10 16 50 / .22) }
+.more .menu button, .more .menu > a { display: flex; align-items: center; font: 500 16px "IBM Plex Sans", system-ui, sans-serif; min-height: 46px; padding: 0 14px; border: 0; border-radius: 10px; color: var(--ink); text-decoration: none; width: 100% }
+.more .menu > a:hover, .more .menu > a:focus-visible { background: var(--soft) }
+.menulang { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 4px 14px }
+.menulang .langsel { width: auto }
+
+/* folded extras */
+.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 600; color: var(--cobalt) }
+.fold > summary::-webkit-details-marker { display: none }
+.fold > summary::after { content: ""; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translate(-3px, -3px); margin-inline: 12px 4px }
+.fold[open] > summary::after { transform: rotate(-135deg) }
+.fold.card { padding-block: 8px } .fold.card[open] { padding-bottom: 20px }
+.fold .kpi { box-shadow: none; background: var(--soft) } .fold .kpi.kpi-hot { background: var(--alarm-fill) }
+.fold .kpi b { font-size: 24px }
+#fleetFold { margin-top: 20px }
+.fold .feed { margin-top: 14px } .fold h3 { font-size: 17px; margin: 18px 0 8px }
+
+/* ask card */
+.ask { max-width: 640px; margin: 0 auto 22px }
+.ask h2 { font-size: 21px; margin: 4px 0 10px }
+.ask .field { margin: 0 0 10px }
+.picks { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin-bottom: 20px !important }
+.when { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 }
+.when .chip { min-height: 48px; border: 0; border-radius: 14px; font-size: 15.5px }
+.dateline { margin: 8px 0 14px; color: var(--muted); font-size: 14px; min-height: 1.5em }
+.ask .actions { margin: 0 0 6px }
+.ask .fold { margin-top: 4px }
+
+/* result: sentence, photos, then details */
+.result { max-width: 900px; margin: 0 auto }
+.summary, .say { font: 600 clamp(20px, 2.6vw, 27px)/1.4 "Schibsted Grotesk", system-ui, sans-serif; margin: 0 0 16px; max-width: 34em; text-wrap: pretty }
+.fleethead .say { font-size: 17px; font-weight: 500; font-family: "IBM Plex Sans", system-ui, sans-serif; margin: 4px 0 0; color: var(--muted) }
+.result .thumbs { gap: 12px } .thumbs canvas { border: 0; border-radius: 16px }
+.thumbs figcaption { font-size: 14px; margin-top: 8px } .thumbs figcaption b { font-size: 14px; font-weight: 600 }
+.result .actions { margin: 18px 0 } .result .card { margin-top: 14px }
+.barrow b { font-size: 15px } .big { font-size: 34px }
+.conf { margin-top: 14px }
+.mapstat { border-radius: 16px }
+.seg { border: 0; box-shadow: var(--lift) } .tooltoggle { background: var(--panel) !important }
+
+/* places */
+.fleethead { align-items: center }
+.fleethead .actions { flex-wrap: nowrap; align-items: center }
+.site { grid-template-columns: 116px minmax(0, 1fr); padding: 14px; gap: 16px; align-items: start }
+.site.st-alert { border: 0; box-shadow: 0 0 0 2px var(--alarm), var(--lift) }
+.site .thumb { width: 116px; height: 116px; border: 0; border-radius: 14px }
+.site .thumb.ph { display: grid; place-items: center; background: var(--soft); color: var(--cobalt) }
+.thumblink { display: block }
+.site .sbody > .chip { display: inline-block; margin-bottom: 6px; min-height: 0; cursor: default; border: 0; font-size: 13px }
+.site h3 { font-size: 18px; display: block; margin: 0 0 4px }
+.site .status { font-size: 15px; font-weight: 400; margin: 0; color: var(--muted) } .site .status.bad { color: var(--ink); font-weight: 500 }
+.site .actions { margin-top: 12px; flex-wrap: nowrap }
+.onboard { max-width: 640px; margin: 0 auto; padding: 26px } .onboard h3 { font-size: 26px } .steps3 { grid-template-columns: 1fr; margin-bottom: 20px } .steps3 li { align-items: center; font-size: 17px }
+
+/* one place */
+.dshero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; margin-bottom: 16px }
+.dshero .say { margin: 0 } .dshero img { width: 180px; height: 180px; object-fit: cover; border-radius: 16px; image-rendering: pixelated; display: block }
+.dshero:has(#dsThumb[hidden]) { grid-template-columns: 1fr }
+.bdstage canvas { border-radius: 16px }
+
+a.btn { text-decoration: none }
+body:not(.has-result):not([data-view=trends]) :is(.tooltoggle, .maptools) { display: none !important }
+.fleethead > div:first-child { flex: 1 1 auto } .fleethead > .actions { flex: none; margin: 0 }
+#rSummary { scroll-margin-top: 40px }
+@media (max-width: 600px) {
+  .tabs > .more, .tabs > .more > summary { width: 100% }
+  :root { --nav: calc(62px + env(safe-area-inset-bottom)) }
+  body { padding-bottom: var(--nav) }
+  body[data-view=analyze] { padding-bottom: 0 }
+  .top { padding: 8px 16px; min-height: 48px; box-shadow: none }
+  .tabs { position: fixed; z-index: 1100; left: 0; right: 0; bottom: 0; width: auto; height: var(--nav); margin: 0; padding: 0 8px env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--panel); box-shadow: 0 -4px 20px rgb(20 30 80 / .1); overflow: visible; order: 0 }
+  .tabs > a, .tabs > .more > summary { flex-direction: column; justify-content: center; gap: 3px; padding: 0; font-size: 12.5px; min-height: 58px; position: relative; color: var(--muted) }
+  .tabs > a[aria-current=page] { background: none; color: var(--cobalt) }
+  .tabs > a:hover, .tabs > .more > summary:hover { background: none }
+  .tabs .badge { position: absolute; top: 4px; left: calc(50% + 8px); font-size: 11px; line-height: 18px; padding: 0 6px }
+  #navMore .menu { top: auto; bottom: calc(100% + 10px); right: 4px }
+  body[data-view=analyze] .mapwrap { bottom: calc(var(--sheet, 45dvh) + var(--nav) - 18px) }
+  body[data-view=analyze] .panel { bottom: var(--nav); border-top: 0; background: var(--panel); box-shadow: 0 -8px 28px rgb(20 30 80 / .14) }
+  body[data-view=analyze] .sheetgrab { background: var(--panel); height: 24px; margin-bottom: 2px }
+  .ask { box-shadow: none; padding: 0; background: none; border-radius: 0 }
+  .ask h2 { font-size: 19px; margin: 2px 0 8px } .picks { margin-bottom: 14px !important }
+  body[data-view=analyze] .result .card { box-shadow: none; background: var(--soft) }
+  body[data-view=analyze] .result .fold.card { background: none; padding-inline: 0 }
+  .result .thumbs { grid-template-columns: 1fr 1fr } .result .thumbs figure:last-child { grid-column: 1 / -1; order: -1 }
+  .site { grid-template-columns: 84px minmax(0, 1fr); gap: 14px } .site .thumb { width: 84px; height: 84px }
+  body[data-view=sites] .mapwrap, body[data-view=site] .mapwrap { height: 30vh; min-height: 200px }
+  .fleethead { flex-wrap: nowrap; align-items: start } .fleethead .h-xl { font-size: 26px } .fleethead .btn { white-space: nowrap }
+  body[data-view=site] .fleethead { flex-wrap: wrap }
+  .dshero img { width: 104px; height: 104px } .dshero { gap: 14px; padding: 14px } .dshero .say { font-size: 18px }
+  .toast { bottom: calc(var(--nav) + 14px); width: max-content }
+  .onboard { padding: 20px } .onboard .btn { width: 100% }
+}
+.polybar { position: absolute; z-index: 600; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; gap: 8px; width: max-content }
+.polybar .btn { box-shadow: 0 4px 16px rgb(10 16 50 / .3) } .polybar .btn:disabled { opacity: 1; filter: grayscale(.7) }
+
+.top { z-index: 1200 } .mapwrap { isolation: isolate }
+.fold .kpis { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px }
+.chartbox:has(+ #seriesEmpty:not([hidden])) { display: none }
+.leaflet-control-attribution a { text-decoration: underline }
+dialog { border: 0 !important; border-radius: 22px !important }
+.readout .infra { border: 0; }
+.kv { margin-top: 18px }
+.plainbox { background: var(--panel); border-radius: 20px; box-shadow: var(--lift); padding: 4px 22px 10px; margin: 0 0 28px }
+@media (max-width: 600px) {
+  .tabs.plain { position: static; display: flex; width: auto; height: auto; box-shadow: none; margin-inline-start: auto; padding: 0; background: none }
+  .tabs.plain > a { flex-direction: row; font-size: 15px; min-height: 44px; padding: 0 12px }
+  body:has(.tabs.plain) { padding-bottom: 0 }
+}
+@media (max-width: 440px) { .fleethead { flex-wrap: wrap } .fleethead > div:first-child { flex: 1 1 170px } }
+@media (max-width: 360px) { .dshero { grid-template-columns: 1fr } .dshero img { width: 100%; height: 160px } .panel { overflow-x: clip } }

@@ -12,6 +12,7 @@ CASES = [("radar", "Topaz control radar", 3), ("radar", "Benban radar", 1), ("ra
 def run_case(page, source, label, preset):
     page.goto(BASE + "/index.html")
     page.wait_for_selector("#preset option:nth-child(2)", state="attached")
+    page.evaluate("document.querySelectorAll('details.fold').forEach((d) => { d.open = true; })")
     page.select_option("#preset", str(preset))
     page.select_option("#source", source)
     try:

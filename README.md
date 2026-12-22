@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/Black-tea666888/Gridsight-/actions/workflows/test.yml/badge.svg)](https://github.com/Black-tea666888/Gridsight-/actions/workflows/test.yml)
 
-Satellite change monitoring for energy sites — solar farms, wind farms, power plants, substations and large construction sites — anywhere in the world.
+See what got built, from space. Pick any place on Earth, press one button, and GridSight compares two free satellite photos and tells you what is new.
 
 GridSight compares two free Sentinel-2 images of the same area, maps what changed at 10 m resolution, and keeps a watch list of monitored sites with alerts and history. It runs entirely in the browser: no server, no account, no cost.
 

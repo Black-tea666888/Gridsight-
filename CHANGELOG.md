@@ -1,6 +1,13 @@
 # Changelog
 
 ## 2026-12-22
+- Upgrade 40: a much simpler interface.
+  - One main action per page. Finding a place needs a search box, a choice of 1, 2 or 5 years ago, and one button; the other fields are under "More options".
+  - Results start with a sentence ("About 97 hectares was newly built, about 140 football pitches") and the photos. Figures, exports and hotspots are under "More numbers".
+  - Everyday words instead of technical ones, in all four languages. Examples have Chinese names.
+  - Phones get a bottom tab bar with three tabs; saved places show one sentence and one button each.
+  - Drawing an area brings the map into view and puts Finish and Cancel on it.
+  - Nothing was removed: every earlier feature is still there, folded away.
 - Upgrade 39: closer start dates and quieter radar.
   - The construction timeline reads up to three more scenes inside the interval where building began. On real data the start narrowed from about eight months to two or three: TSMC Arizona to March–May 2021, Benban to August–November 2018.
   - Radar mode averages up to three passes on each side and uses a 3.5 dB limit. In a test against optical results, averaging alone cut false change on the Topaz control from 21% to 13% while finding more of Benban (81% to 88%).

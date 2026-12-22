@@ -20,12 +20,15 @@
 <body>
 <header class="top">
   <a class="brand" href="index.html#analyze"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="6" fill="currentColor"/><path d="M6 22h20M6 16h20M6 10h20" stroke="var(--panel)" stroke-width="2"/><circle cx="21" cy="16" r="4" fill="var(--alarm)"/></svg><span><b>GridSight</b></span></a>
-  <nav class="tabs"><a href="index.html#analyze">← App</a></nav>
+  <nav class="tabs plain"><a href="index.html#analyze">← App</a></nav>
   <button class="btn ghost" id="langBtn" type="button">中文</button>
 </header>
 <main class="doc">
 <article lang-block="en">
-  <h1>Method and limits</h1>
+  <h1>How it works</h1>
+  <div class="plainbox"><h2>The short version</h2>
+  <p>Satellites photograph every place on Earth every few days, and the photos are free. GridSight picks a clear photo from each of your two dates, lines them up and colours the spots that look different. Orange means something was probably built.</p>
+  <p>It can be wrong. Seasons, wet ground and thin cloud can look like change, and anything smaller than a few houses is hard to see. Use it to notice things, not as proof.</p></div>
   <p>GridSight compares two Sentinel-2 Level-2A scenes of the same area and classifies each 10&nbsp;m pixel by how its surface changed. Everything runs in your browser; no imagery or site data is sent to a GridSight server.</p>
   <h2>Data</h2>
   <p>Scenes come from the free public catalogues of Element&nbsp;84 Earth Search (AWS) and, as a fallback, Microsoft Planetary Computer. For each date GridSight searches a window of ± days, keeps scenes that fully cover the area under the cloud limit, and picks the one with the least cloud closest to the requested date. Because catalogue cloud cover is measured per 110 km tile, GridSight then checks how clear the scene is over your area and, if less than 70% is clear, tries up to two more candidates and keeps the clearest. Both dates must use the same UTM zone.</p>
@@ -68,8 +71,11 @@
   <p class="muted">Contains modified Copernicus Sentinel data processed in the browser.</p>
 </article>
 <article lang-block="zh">
-  <h1>方法與限制</h1>
-  <p>GridSight 比對同一範圍的兩張 Sentinel-2 Level-2A 影像，並依地表變化為每個 10 公尺像素分類。所有運算都在你的瀏覽器裡進行，影像與場站資料不會傳到 GridSight 的伺服器。</p>
+  <h1>怎麼算的</h1>
+  <div class="plainbox"><h2>簡單說</h2>
+  <p>衛星每隔幾天就會拍到地球上的每個地方，照片是免費的。GridSight 從你選的兩個日期各挑一張清楚的照片，對齊後把不一樣的地方塗上顏色。橘色代表那裡很可能蓋了東西。</p>
+  <p>它可能會看錯。季節、潮濕的地面和薄雲都可能像是變化，比幾棟房子還小的東西也很難看見。適合用來發現線索，不能當作證明。</p></div>
+  <p>GridSight 比對同一範圍的兩張 Sentinel-2 Level-2A 影像，並依地表變化為每個 10 公尺像素分類。所有運算都在你的瀏覽器裡進行，影像與地點資料不會傳到 GridSight 的伺服器。</p>
   <h2>資料</h2>
   <p>影像來自 Element 84 Earth Search（AWS）的免費公開目錄，失敗時改用 Microsoft Planetary Computer。每個日期會在 ± 天的區間內搜尋，只保留完整涵蓋範圍且低於雲量上限的影像，再選雲量最少、最接近指定日期的一張。由於目錄的雲量是以 110 公里圖幅計算，GridSight 會再檢查範圍內的清晰程度，若不到 70% 清晰，最多再試兩張候選影像並保留最清晰的一張。兩個日期必須落在同一個 UTM 分區。</p>
   <h2>處理流程</h2>
@@ -86,9 +92,9 @@
   </table>
   <p>低靈敏度把所有門檻乘以 1.5，高靈敏度乘以 0.6。</p>
   <h2>光電板（測試版）</h2>
-  <p>新建像素若明顯比周圍變暗，或在水面上短波紅外遠亮於近紅外，就標為疑似光電板。這是實驗性規則：柏油與深色屋頂也會通過，所以發電容量估計只適用於你確定是光電的場站。「之前」就已存在的光電板不會標示，因為單張影像無法可靠分辨它和深色土壤。</p>
+  <p>新建像素若明顯比周圍變暗，或在水面上短波紅外遠亮於近紅外，就標為疑似光電板。這是實驗性規則：柏油與深色屋頂也會通過，所以發電容量估計只適用於你確定是光電的地點。「之前」就已存在的光電板不會標示，因為單張影像無法可靠分辨它和深色土壤。</p>
   <h2>施工進度時間軸</h2>
-  <p>在場站頁面，GridSight 會讀取基準日到今天之間最多十張清晰影像（Sentinel-2，最多 480 × 480 像素），檢視每個像素的完整歷史，找出最明顯的轉折點。轉折夠大（≥ 0.22；之前只有基準影像時為 0.30）、至少是該像素季節起伏的兩倍，而且之後既不是植被也不是水，才算蓋好。原本是綠地的需要之後四個日期確認，其他需要兩個；更新的變化列為尚未確認。孤立像素會剔除。接著會在動工區間內再多讀最多三張影像，縮小動工日期範圍。時間的精細度取決於影像間隔；低於範圍 1% 的面積會回報為沒有持續施工；施工中一直變動的地面可能日期偏晚或漏掉，所以忙碌工地的總面積通常偏低。</p>
+  <p>在地點頁面，GridSight 會讀取基準日到今天之間最多十張清晰影像（Sentinel-2，最多 480 × 480 像素），檢視每個像素的完整歷史，找出最明顯的轉折點。轉折夠大（≥ 0.22；之前只有基準影像時為 0.30）、至少是該像素季節起伏的兩倍，而且之後既不是植被也不是水，才算蓋好。原本是綠地的需要之後四個日期確認，其他需要兩個；更新的變化列為尚未確認。孤立像素會剔除。接著會在動工區間內再多讀最多三張影像，縮小動工日期範圍。時間的精細度取決於影像間隔；低於範圍 1% 的面積會回報為沒有持續施工；施工中一直變動的地面可能日期偏晚或漏掉，所以忙碌工地的總面積通常偏低。</p>
   <h2>規則如何驗證</h2>
   <p>2026 年 12 月 22 日以 12 個地點的真實影像測試。時間軸結果：埃及 Benban 約 2,770 公頃，2018 年 8 月到 11 月間動工，2020 年 2 月前後趨於穩定；加州 Topaz（基準日前已完工）判定沒有持續施工。以粗網格取樣，愛荷華與義大利農田、撒哈拉沙漠和加州風場都在約 1% 以下。只比較兩個日期較不可靠：誤判的「新建」面積通常為 1–10%，某些季節組合會到 20–25%。重要的判斷請用時間軸。</p>
   <h2>雷達模式（Sentinel-1）</h2>
@@ -98,12 +104,12 @@
   <h2>可信度</h2>
   <p>每個結果都會標示高／中／低可信度並列出原因：清晰範圍太少、兩個日期在一年中相差超過 40 或 75 天（季節性植被與太陽角度）、變化大多是植被、雷達斑點雜訊，或範圍太小。</p>
   <h2>監測與警示</h2>
-  <p>監測場站會拿基準日期與最近 30 天內最清晰的影像比對。若新建像素（雷達模式為變化像素）占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。季節性植被不會觸發警示。場站與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
+  <p>監測地點會拿基準日期與最近 30 天內最清晰的影像比對。若新建像素（雷達模式為變化像素）占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。季節性植被不會觸發警示。地點與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
   <h2>限制</h2>
   <ul>
     <li>10 公尺像素無法分辨單一光電板、風機或小型建物；小於約 0.1 公頃的變化不可靠。</li>
     <li>季節性植被、作物週期、土壤乾濕與太陽角度都會造成假變化，盡量比對同一季節。</li>
-    <li>如果整個範圍幾乎都蓋滿，部分變化會被當成整張影像的共同變化。請在場站周圍留一些沒有變動的土地。</li>
+    <li>如果整個範圍幾乎都蓋滿，部分變化會被當成整張影像的共同變化。請在地點周圍留一些沒有變動的土地。</li>
     <li>場景分類沒抓到的薄雲與霧霾可能被當成變化。</li>
     <li>地圖疊圖以線性方式拉伸到範圍上，位置可能偏差一到兩個像素。</li>
     <li>結果僅供初步篩查，不能作為測量、工程、保險或法律證據。</li>
