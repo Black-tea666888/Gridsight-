@@ -15,6 +15,10 @@ export function lastCheck(site) {
   return site.history.length ? site.history[site.history.length - 1] : null;
 }
 
+/** What thresholds and charts follow: share of the area newly built; radar and old checks have only total change. */
+export const levelOf = (h) => h?.builtPct ?? h?.changedPct;
+export const levelName = (h) => (h?.builtPct != null ? 'builtShare' : 'changed');
+
 export function siteStatus(site, due) {
   if (!lastCheck(site)) return 'new';
   if (site.alert) return 'alert';
@@ -48,7 +52,7 @@ export function fleetKpis(sites, now = Date.now(), dueDays = 7) {
 export function fleetOrder(sites, kpis) {
   const rank = { alert: 0, due: 1, new: 2, ok: 3 };
   return [...sites].sort((a, b) => (rank[kpis.statuses[a.id]] - rank[kpis.statuses[b.id]])
-    || ((lastCheck(b)?.changedPct ?? -1) - (lastCheck(a)?.changedPct ?? -1))
+    || ((levelOf(lastCheck(b)) ?? -1) - (levelOf(lastCheck(a)) ?? -1))
     || a.name.localeCompare(b.name));
 }
 
@@ -106,7 +110,7 @@ export function fleetRows(sites, kpis) {
       threshold: s.threshold, baseline_date: s.baselineDate || '',
       last_check: s.lastCheckedAt ? String(s.lastCheckedAt).slice(0, 10) : '',
       before_date: c?.before || '', after_date: c?.after || '',
-      changed_pct: r2(c?.changedPct), changed_ha: r2(c?.changedHa), infrastructure_ha: r2(c?.infraHa ?? c?.changedHa),
+      built_pct: r2(c?.builtPct), changed_pct: r2(c?.changedPct), changed_ha: r2(c?.changedHa), infrastructure_ha: r2(c?.infraHa ?? c?.changedHa),
       new_pv_ha: c ? r2(pv) : '', est_new_mw_low: c ? r2(mw.lo) : '', est_new_mw_high: c ? r2(mw.hi) : '',
       checks: s.history.length, notes: s.notes || '',
     };

@@ -351,3 +351,4 @@ dialog::backdrop { background: rgb(13 15 28 / .5) }
 .bdlegend i { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #1f3cff, #7a2bd6, #d0337f, #ff5a1f, #ffc53d) }
 .pixelated { image-rendering: pixelated }
 @media (max-width: 800px) { .bdgrid { grid-template-columns: 1fr } }
+.note { border: 1.5px solid var(--cobalt); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; max-width: 80ch }

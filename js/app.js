@@ -1,17 +1,17 @@
 // GridSight UI. Core logic lives in ./core (pure, unit-tested).
-import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa } from './core/geo.js';
+import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, ringBbox, validRing, ringAreaHa, polygonMask } from './core/geo.js';
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
 import { confidence, downsampleRgba, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
-import { SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './core/store.js';
+import { METHOD, SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './core/store.js';
 import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
-import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
-import { timelineDates, onsetMap, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
+import { fleetKpis, fleetOrder, capacityMw, lastCheck, levelOf, levelName, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
+import { timelineDates, detectBuilt, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
 import { putFrames, getFrames, pruneFrames } from './frames.js';
 import { defaultBaseline, baselineFor, sortSites, clusterPoints, worstStatus } from './core/portfolio.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
@@ -533,7 +533,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         [t('validPx'), `${fmt(s.validPct, 0)}% · ${fmt(s.validHa, 0)} ha`],
         [t('ndvi'), `${fmt(s.ndviBefore, 3)} → ${fmt(s.ndviAfter, 3)}`],
         [t('ndbi'), `${fmt(s.ndbiBefore, 3)} → ${fmt(s.ndbiAfter, 3)}`],
-        [t('pvStat'), `${fmt(s.pvHa, 1)} ha · ${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
+        [t('pvStat'), `${t('pvNew')} ${fmt(s.newPvHa, 1)} ha`],
         ...(s.newPvHa >= 1 ? [[t('estCapacity'), `≈ ${fmt(capacityMw(s.newPvHa).mid, 0)} MW (${fmt(capacityMw(s.newPvHa).lo, 0)}–${fmt(capacityMw(s.newPvHa).hi, 0)})`]] : []),
       ]),
       ...(r.polygon ? [[t('drawPolygon'), `${fmt(ringAreaHa(r.polygon), 1)} ha`]] : []),
@@ -762,16 +762,17 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       infraHa: round(r.stats.infraHa ?? r.stats.changedHa, 2), newPvHa: round(r.stats.newPvHa ?? 0, 2),
       thumb: r === state.result ? thumbFrom($('cChange')) : null,
       before: r.before.date, after: r.after.date, beforeId: r.before.id, afterId: r.after.id,
+      ...(r.stats.infraPct != null ? { builtPct: round(r.stats.infraPct, 3) } : {}), v: METHOD,
       changedPct: round(r.stats.changedPct, 3), changedHa: round(r.stats.changedHa, 2), validPct: round(r.stats.validPct, 1),
-      built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold, 40, site.ackPct),
+      built: round(r.stats.byClassHa.built ?? r.stats.byClassHa.radarUp ?? 0, 2), mode: r.mode || 'optical', alert: shouldAlert(r.stats, site.threshold, 40, site.recheck ? null : site.ackPct),
     };
   }
 
   function sparkline(hist) {
-    const pts = hist.filter((h) => Number.isFinite(h.changedPct)).slice(-20);
+    const pts = hist.filter((h) => Number.isFinite(levelOf(h))).slice(-20);
     if (pts.length < 2) return '';
-    const max = Math.max(1, ...pts.map((p) => p.changedPct));
-    const d = pts.map((p, i) => `${(i / (pts.length - 1)) * 100},${34 - (p.changedPct / max) * 30}`).join(' ');
+    const max = Math.max(1, ...pts.map((p) => levelOf(p)));
+    const d = pts.map((p, i) => `${(i / (pts.length - 1)) * 100},${34 - (levelOf(p) / max) * 30}`).join(' ');
     return `<svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
   }
 
@@ -786,6 +787,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function renderSites() {
     const all = store.sites;
     const k = fleetKpis(all, Date.now(), dueDays());
+    const old = all.filter((x) => x.recheck).length;
+    $('recheckNote').hidden = !old; $('recheckNote').textContent = t('recheckNote', { n: old });
     $('sitesEmpty').hidden = all.length > 0;
     $('siteFilterField').hidden = all.length < 4;
     $('kpis').hidden = all.length === 0;
@@ -818,7 +821,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       const size = bboxSizeKm(s.bbox);
       const thumb = last?.thumb ? `<img class="thumb" src="${esc(last.thumb)}" alt="" loading="lazy">` : `<div class="thumb ph" aria-hidden="true"></div>`;
       const nums = last ? `<div class="nums">
-          <div><b>${esc(fmt(last.changedPct, 1))}%</b><small>${esc(t('changed'))}</small></div>
+          <div><b>${esc(fmt(levelOf(last), 1))}%</b><small>${esc(t(levelName(last)))}</small></div>
           <div><b>${esc(fmt(last.infraHa ?? last.changedHa, 1))} ha</b><small>${esc(t('kpiInfra'))}</small></div>
           ${last.newPvHa ? `<div><b>≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))} MW</b><small>${esc(t('kpiMw'))}</small></div>` : ''}
           ${pace(s)}
@@ -828,7 +831,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         <div class="sbody">
           <h3><a href="#site?id=${encodeURIComponent(s.id)}"><span>${esc(s.name)}</span></a><span class="chip st-${st}">${esc(t(stLabel[st]))}</span></h3>
           <div class="meta">${esc(t('types.' + s.type))} · ${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${esc(t('baseline'))} ${esc(s.baselineDate || '—')} · ${esc(t('lastCheck'))} ${esc(s.lastCheckedAt ? s.lastCheckedAt.slice(0, 10) : t('never'))}</div>
-          ${s.alert && last ? `<div class="status bad">${esc(t('alertOn'))}: ${fmt(last.changedPct, 1)}% ≥ ${fmt(s.threshold, 1)}%</div>` : ''}
+          ${s.alert && last ? `<div class="status bad">${esc(t('alertOn'))}: ${fmt(levelOf(last), 1)}% ≥ ${fmt(s.threshold, 1)}%</div>` : ''}
           ${nums}${sparkline(s.history)}
           ${s.notes ? `<div class="meta">${esc(s.notes)}</div>` : ''}
           <div class="actions">
@@ -855,7 +858,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('feed').innerHTML = feed.map(({ site: s2, check: c }) => `<li><a href="#site?id=${encodeURIComponent(s2.id)}">
       <time>${esc(String(c.checkedAt).slice(0, 10))}</time>
       <span><i class="dot${c.alert ? ' alert' : ''}"></i>${esc(s2.name)}</span>
-      <b>${esc(fmt(c.infraHa ?? c.changedHa, 1))} ha · ${esc(fmt(c.changedPct, 1))}%</b></a></li>`).join('');
+      <b>${esc(fmt(c.infraHa ?? c.changedHa, 1))} ha · ${esc(fmt(levelOf(c), 1))}%</b></a></li>`).join('');
     state.fleetShown = matched;
     drawFleetMarkers(k);
     if (!$('view-sites').hidden) showFleetMap(state.fitFleet);
@@ -1234,7 +1237,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('dsName').innerHTML = `${esc(site.name)} <span class="chip st-${st}">${esc(t(stLabel[st]))}</span>`;
     $('dsMeta').textContent = `${t('types.' + site.type)} · ${fmt(size.w, 1)} × ${fmt(size.h, 1)} km · ${t('baseline')} ${site.baselineDate || '—'}${site.notes ? ' · ' + site.notes : ''}`;
     $('dsKpis').innerHTML = [
-      kpiTile(t('changed'), last ? `${esc(fmt(last.changedPct, 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
+      kpiTile(t(last ? levelName(last) : 'builtShare'), last ? `${esc(fmt(levelOf(last), 1))}<i> %</i>` : '—', '', site.alert ? 'kpi-hot' : ''),
       kpiTile(t('kpiInfra'), last ? `${esc(fmt(last.infraHa ?? last.changedHa, 1))}<i> ha</i>` : '—'),
       kpiTile(t('kpiMw'), last?.newPvHa ? `≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))}<i> MW</i>` : '—'),
       kpiTile(t('threshold2'), `${esc(fmt(site.threshold, 1))}<i> %</i>`, site.ackPct != null ? t('nextAlertAt', { pct: fmt(nextAlertPct(site.threshold, site.ackPct), 1) }) : ''),
@@ -1243,8 +1246,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('dsChart').innerHTML = site.history.length ? historySvg(site.history, site.threshold, 720, 220) : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
     $('dsThumb').innerHTML = last?.thumb ? `<img src="${esc(last.thumb)}" alt="">` : `<p class="muted">${esc(t('dsNoHistory'))}</p>`;
     const rows = [...site.history].reverse();
-    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('changed'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th></th></tr></thead><tbody>` +
-      rows.map((h) => `<tr><td>${esc(String(h.checkedAt || '').slice(0, 10))}</td><td>${esc(h.before || '')}</td><td>${esc(h.after || '')}</td><td>${esc(fmt(h.changedPct, 2))}%</td><td>${esc(fmt(h.infraHa ?? h.changedHa, 1))} ha</td><td>${esc(fmt(h.validPct, 0))}%</td><td>${h.alert ? '●' : ''}</td></tr>`).join('') + '</tbody>' : '';
+    $('dsTable').innerHTML = rows.length ? `<thead><tr><th>${esc(t('lastCheck'))}</th><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('builtShare'))}</th><th>${esc(t('kpiInfra'))}</th><th>${esc(t('validPx'))}</th><th></th></tr></thead><tbody>` +
+      rows.map((h) => `<tr><td>${esc(String(h.checkedAt || '').slice(0, 10))}</td><td>${esc(h.before || '')}</td><td>${esc(h.after || '')}</td><td>${esc(fmt(levelOf(h), 2))}%</td><td>${esc(fmt(h.infraHa ?? h.changedHa, 1))} ha</td><td>${esc(fmt(h.validPct, 0))}%</td><td>${h.alert ? '●' : ''}</td></tr>`).join('') + '</tbody>' : '';
     dossierLayer.clearLayers();
     const shape = site.polygon ? L.polygon(site.polygon.map(([lon, lat]) => [lat, lon])) : L.rectangle([[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]]);
     shape.setStyle({ color: st === 'alert' ? '#ff5a1f' : '#1f3cff', weight: 3, fillOpacity: 0.08 }).addTo(dossierLayer);
@@ -1319,9 +1322,11 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('bdRun').addEventListener('click', () => {
     const site = store.getSite(dossierId());
     if (!site) return;
-    if (bd.run) { if (bd.run.id === site.id) { bd.run.ctrl.abort(); state.abort?.abort(); } else toast(t('busyRunning')); return; }
+    if (bd.run) { if (bd.run.id === site.id) { bd.run.ctrl.abort(); } else toast(t('busyRunning')); return; }
     if (busy()) return;
-    makeBuild(site).catch((e) => { $('bdError').textContent = friendlyError(e); $('bdError').hidden = false; });
+    makeBuild(site).catch((e) => {
+      if (e instanceof CancelledError) return;
+      $('bdError').textContent = friendlyError(e); $('bdError').hidden = false; });
   });
   async function makeBuild(site) {
     const today = ymd(new Date()), baseline = baselineFor(site, today), dates = timelineDates(baseline, today);
@@ -1332,41 +1337,37 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const ctrl = new AbortController();
     bd.run = { id: site.id, ctrl }; state.batch = ctrl; // counts as the one running analysis
     renderBuild(site);
-    const rows = []; let grid = null, base = null, pixelHa = 0, lastErr = null;
-    reader.keepScenes = new Map();
+    const got = []; let base = null, lastErr = null;
     try {
+      await ensureGeoTIFF();
       const gap = (Date.parse(dates[1]) - Date.parse(dates[0])) / 864e5;
-      const r = await runChecks(dates, async (d) => {
-        let x;
+      const all = [baseline, ...dates], win = Math.max(15, Math.min(30, Math.floor(gap / 2)));
+      const show = (i, d, f = 0) => { if (dossierId() === site.id) progress('b', t('bdStep', { i: i + 1, n: all.length, d }), (i + f) / all.length); };
+      const r = await runChecks(all, async (d) => {
+        const i = all.indexOf(d); let bands = 0, x;
         try {
-          x = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: d, windowDays: Math.max(15, Math.min(30, Math.floor(gap / 2))), maxCloud: clampNum($('cloud').value, 0, 100, 30), mode: site.mode });
-        } catch (e) {
-          if (e instanceof CancelledError) throw e;
-          lastErr = e;
-          return { ok: !!e.code && e.code !== 'serviceDown' }; // no clear scene near this date: go on with the next
-        }
-        // Only the baseline scene is worth keeping between dates.
-        for (const key of reader.keepScenes.keys()) if (!key.includes(`|${x.before.id}|`)) reader.keepScenes.delete(key);
-        const sig = `${x.grid.epsg}|${x.width}x${x.height}|${x.before.id}`;
-        if (grid && grid !== sig) return { ok: true };
-        if (x.after.date <= (rows.at(-1)?.date || x.before.date)) return { ok: true };
-        grid = sig; base = x.before.date;
-        pixelHa = ((x.grid.projBbox[2] - x.grid.projBbox[0]) / x.width) * ((x.grid.projBbox[3] - x.grid.projBbox[1]) / x.height) / 1e4;
-        const small = downsampleRgba(imgOf(x, x.afterBands), x.width, x.height, 480);
-        rows.push({ date: x.after.date, classes: x.classes, w: x.width, h: x.height, url: canvasFrom(small.rgba, small.width, small.height).toDataURL('image/jpeg', 0.8) });
+          x = await pipeline.sceneNear({ bbox: site.bbox, date: d, windowDays: i ? win : 45, like: base, signal: ctrl.signal, onBand: () => show(i, d, Math.min(0.95, ++bands / 6)) });
+        } catch (e) { lastErr = e; if (!i) ctrl.abort(e); return { ok: false }; }
+        if (!x) { if (!i) { lastErr = Object.assign(new Error('noBefore'), { code: 'noBefore' }); ctrl.abort(); } return { ok: true }; } // cloudy date: go on with the next
+        if (got.length && x.date <= got.at(-1).date) return { ok: true };
+        const small = downsampleRgba(trueColor(x.bands, x.grid.width, x.grid.height), x.grid.width, x.grid.height, 480);
+        const { green, red, nir, swir } = x.bands;
+        got.push({ date: x.date, green, red, nir, swir, valid: x.valid, url: canvasFrom(small.rgba, small.width, small.height).toDataURL('image/jpeg', 0.8) });
+        base ||= { ...x, bands: null, valid: null };
         return { ok: true };
-      }, { signal: ctrl.signal, onProgress: (i, n, d) => { if (dossierId() === site.id) progress('b', t('bdStep', { i: i + 1, n, d }), i / n); } });
-      if (r.stopped === 'user') return;
-      if (r.stopped === 'failures' && lastErr) throw lastErr;
-      if (rows.length < 4) { fail(t('bdFail', { n: rows.length })); return; }
-      const onset = onsetMap(rows.map((x) => x.classes), site.mode === 'radar' ? 6 : 1);
-      const ds = rows.map((x) => x.date), curve = buildCurve(onset, ds, pixelHa);
-      const s = shrinkMap(onset, rows[0].w, rows[0].h, 320);
-      const areaHa = rows[0].classes.reduce((v, c) => v + (c === 254 ? 0 : 1), 0) * pixelHa;
-      await putFrames(site.id, { dates: ds, urls: rows.map((x) => x.url) });
-      if (store.getSite(site.id)) store.updateSite(site.id, { build: { baseline: base, dates: ds, ...curve, areaHa: Math.round(areaHa), mode: site.mode, madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
+      }, { signal: ctrl.signal, onProgress: (i, n, d) => show(i, d) });
+      if (lastErr && (!got.length || r.stopped === 'failures')) throw lastErr;
+      if (r.stopped) return;
+      if (got.length < 5) { fail(t('bdFail', { n: got.length })); return; }
+      const { width: w, height: h, projBbox: q } = base.grid, pixelHa = ((q[2] - q[0]) / w) * ((q[3] - q[1]) / h) / 1e4;
+      const onset = detectBuilt(got, w, h);
+      let area = w * h;
+      if (site.polygon) { const mask = polygonMask(site.polygon, site.bbox, w, h); area = 0; for (let i = 0; i < mask.length; i++) if (mask[i]) area++; else onset[i] = 0; }
+      const later = got.slice(1), ds = later.map((x) => x.date), s = shrinkMap(onset, w, h, 320);
+      await putFrames(site.id, { dates: ds, urls: later.map((x) => x.url) });
+      if (store.getSite(site.id)) store.updateSite(site.id, { build: { baseline: got[0].date, dates: ds, ...buildCurve(onset, ds, pixelHa), areaHa: Math.round(area * pixelHa), madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
     } finally {
-      reader.keepScenes = null; bd.run = null; state.batch = null; $('progress').hidden = true;
+      bd.run = null; state.batch = null; $('progress').hidden = true;
       if (dossierId() === site.id && document.body.dataset.view === 'site') renderDossier();
     }
   }

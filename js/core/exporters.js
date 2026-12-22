@@ -36,6 +36,7 @@ export function resultRow(site, result) {
     changed_pct: r3(s.changedPct),
     changed_ha: r3(s.changedHa),
     infrastructure_ha: r3(s.infraHa),
+    infrastructure_pct: r3(s.infraPct),
     built_or_panel_ha: r3(s.byClassHa.built),
     vegetation_loss_ha: r3(s.byClassHa.vegLoss),
     vegetation_gain_ha: r3(s.byClassHa.vegGain),

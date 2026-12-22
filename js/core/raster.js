@@ -17,13 +17,13 @@ export class RasterReader {
   }
 
   /** Projected grid for an item: same CRS as the item, enclosing the lon/lat bbox. */
-  gridFor(item, bbox, epsgOverride) {
+  gridFor(item, bbox, epsgOverride, maxSide = this.maxSide) {
     const epsg = epsgOverride || itemEpsg(item);
     if (!epsg) throw new Error('Scene has no projection information');
     const def = utmProjString(epsg);
     const fwd = (p) => this.proj4('EPSG:4326', def, p);
     const pb = projectBbox(bbox, fwd);
-    const g = gridSize(pb, this.pixelM, this.maxSide);
+    const g = gridSize(pb, this.pixelM, maxSide);
     return { epsg, projBbox: pb, ...g };
   }
 
@@ -77,15 +77,6 @@ export class RasterReader {
    * raw0 flag array (1 where the source pixel was no data).
    */
   async readScene(provider, item, grid, onBand) {
-    const key = `${provider.id}|${item.id}|${grid.projBbox.join()}|${grid.width}x${grid.height}`;
-    const kept = this.keepScenes?.get(key);
-    if (kept) { onBand?.('kept'); return kept; }
-    const out = await this.readSceneBands(provider, item, grid, onBand);
-    this.keepScenes?.set(key, out);
-    return out;
-  }
-
-  async readSceneBands(provider, item, grid, onBand) {
     const out = { width: grid.width, height: grid.height };
     const n = grid.width * grid.height;
     out.raw0 = new Uint8Array(n);

@@ -23,7 +23,7 @@ export const CLASS_COLORS = {
   7: [0, 150, 200],
 };
 
-export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2, darken: 0.05 };
+export const DEFAULT_THRESHOLDS = { magnitude: 0.08, ndvi: 0.15, ndbi: 0.1, ndwi: 0.2 };
 
 // SCL classes treated as invalid: 0 no data, 1 saturated, 3 cloud shadow, 8/9 cloud, 10 cirrus, 11 snow.
 const BAD_SCL = new Set([0, 1, 3, 8, 9, 10, 11]);
@@ -58,49 +58,81 @@ export function indices(b) {
   return { ndvi, ndbi, ndwi };
 }
 
-/** Classify one pixel's change from before (a) to after (b). */
-export function classifyPixel(a, b, t = DEFAULT_THRESHOLDS) {
-  const dr = b.red - a.red, dn = b.nir - a.nir, ds = b.swir - a.swir;
-  const mag = Math.sqrt(dr * dr + dn * dn + ds * ds);
-  const dNdvi = b.ndvi - a.ndvi;
-  const dNdbi = b.ndbi - a.ndbi;
-  const dNdwi = b.ndwi - a.ndwi;
-  if (mag < t.magnitude && Math.abs(dNdvi) < t.ndvi && Math.abs(dNdwi) < t.ndwi) return CLASSES.NONE;
+/** Log reflectance; the small floor keeps dark water from producing huge ratios. */
+const lg = (v) => Math.log(Math.max(0, v) + 0.03);
+
+/**
+ * What changed across the whole scene between two dates: haze, sun angle, a dry or green season.
+ * Median log change per band (red, NIR, SWIR), capped so a mostly built-over area cannot hide itself,
+ * and whether the after date falls in a green season.
+ */
+export function sceneShift(before, after, va, vb, cap = 0.3) {
+  const n = before.red.length, step = Math.max(1, Math.floor(n / 20000));
+  const d = [[], [], []], nv = [];
+  for (let i = 0; i < n; i += step) {
+    if (!va[i] || !vb[i]) continue;
+    d[0].push(lg(after.red[i]) - lg(before.red[i])); d[1].push(lg(after.nir[i]) - lg(before.nir[i])); d[2].push(lg(after.swir[i]) - lg(before.swir[i]));
+    nv.push(nd(after.nir[i], after.red[i]));
+  }
+  const at = (a, p) => { if (!a.length) return 0; a.sort((x, y) => x - y); return a[Math.floor(p * (a.length - 1))]; };
+  return { shift: d.map((a) => Math.max(-cap, Math.min(cap, at(a, 0.5)))), green: at(nv, 0.5) > 0.35 };
+}
+
+const NO_SHIFT = { shift: [0, 0, 0], green: true };
+
+/** Change of a pixel relative to the whole scene: overall size and mean (negative = got darker). */
+export function relativeChange(a, b, shift = NO_SHIFT.shift) {
+  const r = lg(b.red) - lg(a.red) - shift[0], n = lg(b.nir) - lg(a.nir) - shift[1], s = lg(b.swir) - lg(a.swir) - shift[2];
+  return { size: Math.sqrt((r * r + n * n + s * s) / 3), mean: (r + n + s) / 3 };
+}
+
+/**
+ * Classify one pixel's change from before (a) to after (b).
+ * Rules were checked on real Sentinel-2 pixels from 12 sites (deserts, farmland, solar parks, fabs);
+ * see methods.html. `ctx` comes from sceneShift.
+ */
+export function classifyPixel(a, b, t = DEFAULT_THRESHOLDS, ctx = NO_SHIFT) {
+  const D = 0.25 * (t.magnitude / DEFAULT_THRESHOLDS.magnitude);
+  const { size } = relativeChange(a, b, ctx.shift);
+  const dNdvi = b.ndvi - a.ndvi, dNdwi = b.ndwi - a.ndwi;
+  const wetA = (a.mndwi ?? -1) > 0, wetB = (b.mndwi ?? -1) > 0;
+  if (size >= D && !wetB && b.ndvi <= 0.3) {
+    // Bare fields look built outside the growing season, so losing vegetation only counts when the scene is green.
+    const fromGreen = b.ndvi < 0.22 && b.ndbi > -0.1 && ctx.green;
+    // Ground that was under water: panels are far brighter in SWIR than in NIR, wet mud is not.
+    const ok = wetA ? b.swir > b.nir * 1.2 : a.ndvi < 0.3 || fromGreen;
+    if (ok) return CLASSES.BUILT;
+  }
   if (Math.abs(dNdwi) >= t.ndwi && (a.ndwi > 0 || b.ndwi > 0)) return CLASSES.WATER;
-  if (dNdbi >= t.ndbi && dNdvi <= -t.ndvi * 0.5) return CLASSES.BUILT;
-  // A bare or sparse surface turning clearly darker (sand or soil → panels, asphalt, roofs).
-  // Ratio indices are unreliable here: darkening alone can push NDVI up without any vegetation.
-  const dBright = (dr + dn + ds) / 3;
-  if (dBright <= -t.darken && b.ndvi < 0.35 && a.ndvi < 0.35) return CLASSES.BUILT;
-  // Vegetation classes need real vegetation on the relevant date.
   if (dNdvi <= -t.ndvi && a.ndvi >= 0.3) return CLASSES.VEG_LOSS;
   if (dNdvi >= t.ndvi && b.ndvi >= 0.35) return CLASSES.VEG_GAIN;
-  return mag >= t.magnitude ? CLASSES.OTHER : CLASSES.NONE;
+  const mag = Math.hypot(b.red - a.red, b.nir - a.nir, b.swir - a.swir);
+  return size >= D && mag >= t.magnitude ? CLASSES.OTHER : CLASSES.NONE;
+}
+
+/**
+ * Experimental: does newly built ground look like solar panels? Panels are darker than the soil they cover,
+ * or, over water, flat in red/NIR with bright SWIR. Only meaningful for pixels classed as built.
+ */
+export function isPanel(a, b, ctx = NO_SHIFT) {
+  if (b.ndvi >= 0.22) return false;
+  return relativeChange(a, b, ctx.shift).mean <= -0.12 || (b.nir < b.red * 1.05 && b.swir > b.nir * 1.4);
 }
 
 /**
  * Compare two co-registered scenes.
  * before/after: { red, green, blue, nir, swir, scl?, raw0 } typed arrays of equal length.
- * Returns class array plus summary statistics.
+ * Returns class array plus summary statistics. infraHa / infraPct count new built surface only.
  */
-/**
- * Experimental solar-panel test for one pixel (surface reflectance). PV arrays read as dark, non-vegetated
- * surfaces: moderate-to-low brightness, little vegetation signal, SWIR not far above NIR. Tuned on
- * Sentinel-2 L2A over desert solar parks, where panels mixed with gaps average about 0.10–0.20.
- */
-export function isPV(b, i) {
-  const r = b.red[i], n = b.nir[i], s = b.swir[i];
-  const bright = (r + n + s) / 3;
-  return bright > 0.03 && bright < 0.2 && nd(n, r) < 0.3 && s <= n * 1.6;
-}
-
 export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts = {}) {
   const n = before.red.length;
   const aoi = opts.aoiMask || null;
   const pv = new Uint8Array(n);
-  let pvN = 0, newPvN = 0, inside = 0;
+  let newPvN = 0, inside = 0;
   const ia = indices(before), ib = indices(after);
   const va = validMask(before.scl, before), vb = validMask(after.scl, after);
+  const ctx = sceneShift(before, after, va, vb);
+  const px = (b, ix, i) => ({ red: b.red[i], nir: b.nir[i], swir: b.swir[i], ndvi: ix.ndvi[i], ndbi: ix.ndbi[i], ndwi: ix.ndwi[i], mndwi: nd(b.green[i], b.swir[i]) });
   const cls = new Uint8Array(n);
   const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
   let sumA = 0, sumB = 0, sumBa = 0, sumBb = 0, valid = 0;
@@ -108,12 +140,9 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     if (aoi && !aoi[i]) { cls[i] = CLASSES.OUTSIDE; continue; }
     inside++;
     if (!va[i] || !vb[i]) { cls[i] = CLASSES.INVALID; counts[255]++; continue; }
-    if (isPV(after, i)) { const isNew = !isPV(before, i); pv[i] = isNew ? 2 : 1; pvN++; if (isNew) newPvN++; }
-    const c = classifyPixel(
-      { red: before.red[i], nir: before.nir[i], swir: before.swir[i], ndvi: ia.ndvi[i], ndbi: ia.ndbi[i], ndwi: ia.ndwi[i] },
-      { red: after.red[i], nir: after.nir[i], swir: after.swir[i], ndvi: ib.ndvi[i], ndbi: ib.ndbi[i], ndwi: ib.ndwi[i] },
-      t,
-    );
+    const a = px(before, ia, i), b = px(after, ib, i);
+    const c = classifyPixel(a, b, t, ctx);
+    if (c === CLASSES.BUILT && isPanel(a, b, ctx)) { pv[i] = 2; newPvN++; }
     cls[i] = c;
     counts[c]++;
     valid++;
@@ -132,8 +161,8 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
       changedHa: (changed * pixelAreaM2) / 1e4,
       validHa: (valid * pixelAreaM2) / 1e4,
       byClassHa: { built: ha(1), vegLoss: ha(2), vegGain: ha(3), water: ha(4), other: ha(5) },
-      infraHa: ha(1) + ha(4) + ha(5),
-      pvHa: (pvN * pixelAreaM2) / 1e4,
+      infraHa: ha(1),
+      infraPct: valid ? (counts[1] / valid) * 100 : 0,
       newPvHa: (newPvN * pixelAreaM2) / 1e4,
       ndviBefore: valid ? sumA / valid : null,
       ndviAfter: valid ? sumB / valid : null,
@@ -202,9 +231,9 @@ function stretch(v, lo, hi) {
   return Math.round(Math.pow(g, 0.85) * 255);
 }
 
-/** Alert decision for a monitored site. */
+/** Alert decision for a monitored site: share of the area newly built (radar: share changed). */
 export function shouldAlert(stats, thresholdPct, minValidPct = 40, ackPct = null) {
-  return stats.validPct >= minValidPct && stats.changedPct >= nextAlertPct(thresholdPct, ackPct);
+  return stats.validPct >= minValidPct && (stats.infraPct ?? stats.changedPct) >= nextAlertPct(thresholdPct, ackPct);
 }
 
 /**

@@ -1,6 +1,6 @@
 // Construction timeline: when was each patch of ground built, how fast, and has it stopped?
-// Every date is compared with the same baseline. A pixel counts from the first date after which it
-// STAYS built, so ploughed fields, dry seasons and stray cloud do not add up as construction.
+// Looks at each pixel's whole history, so ploughed fields, dry seasons and stray cloud do not add up as
+// construction: only a lasting step that stands out from the pixel's own seasonal swing counts.
 // Pure functions.
 
 const DAY = 864e5, MONTH = 30.44;
@@ -20,22 +20,68 @@ export function timelineDates(baseline, today) {
   return Array.from({ length: n }, (_, i) => iso(a + ((b - a) * (i + 1)) / n));
 }
 
+const lg = (v) => Math.log(Math.max(0, v) + 0.03);
+/** Tuned on real pixels from 12 sites (see methods.html). */
+export const RULES = { step: 0.22, firstStep: 0.3, noise: 2, ndviMax: 0.33, ndviMean: 0.25, wet: 0.3, cap: 0.35 };
+
 /**
- * Per-pixel build date. `stack` is one class array per date (oldest first); `built` the class that means
- * new structures; codes >= 254 are unknown (cloud, outside the polygon).
- * Returns Uint8Array: 0 = not built, k = built from date k (1-based). The last date is unconfirmed by design.
+ * Find the date each pixel changed for good. scenes[0] is the baseline; each has green, red, nir, swir and a
+ * valid mask. Every pixel's whole history is split at its best break: the step must be large, larger than its
+ * own seasonal ups and downs, and what follows must be neither vegetation nor water.
+ * Returns Uint8Array: 0 = not built, k = built from date k (1-based); the last index also holds changes seen
+ * too few times to confirm.
  */
-export function onsetMap(stack, built = 1) {
-  const n = stack[0]?.length || 0, T = stack.length, out = new Uint8Array(n);
-  for (let p = 0; p < n; p++) {
-    let seen = 0, hits = 0, onset = 0;
-    for (let k = T - 1; k >= 0; k--) { // walk back from the newest date
-      const c = stack[k][p];
-      if (c >= 254) continue;
-      seen++;
-      if (c === built) { hits++; if (hits / seen >= 0.75) onset = k + 1; } else if (seen === 1) break; // not built in the newest view
+export function detectBuilt(scenes, width, height, rules = RULES) {
+  const T = scenes.length, n = width * height, B = ['red', 'nir', 'swir'], LAST = T - 1;
+  const step = Math.max(1, Math.floor(n / 8000));
+  const shift = scenes.map((s, k) => B.map((b) => {
+    if (!k) return 0;
+    const a = [];
+    for (let i = 0; i < n; i += step) if (s.valid[i] && scenes[0].valid[i]) a.push(lg(s[b][i]) - lg(scenes[0][b][i]));
+    if (!a.length) return 0;
+    a.sort((x, y) => x - y);
+    return Math.max(-rules.cap, Math.min(rules.cap, a[a.length >> 1]));
+  }));
+  const raw = new Uint8Array(n), x = new Float64Array(T * 3), nv = new Float64Array(T), wet = new Uint8Array(T), at = new Int32Array(T);
+  for (let i = 0; i < n; i++) {
+    let m = 0;
+    for (let k = 0; k < T; k++) {
+      const s = scenes[k];
+      if (!s.valid[i]) continue;
+      for (let b = 0; b < 3; b++) x[m * 3 + b] = lg(s[B[b]][i]) - shift[k][b];
+      nv[m] = (s.nir[i] - s.red[i]) / (s.nir[i] + s.red[i] + 1e-6);
+      wet[m] = s.green[i] > s.swir[i] ? 1 : 0;
+      at[m++] = k;
     }
-    out[p] = onset;
+    if (m < 4) continue;
+    let c = 0, size = 0, sse = Infinity;
+    for (let q = 1; q < m; q++) {
+      let d = 0, e = 0;
+      for (let b = 0; b < 3; b++) {
+        let a = 0, z = 0;
+        for (let j = 0; j < q; j++) a += x[j * 3 + b];
+        for (let j = q; j < m; j++) z += x[j * 3 + b];
+        a /= q; z /= m - q; d += (z - a) ** 2;
+        for (let j = 0; j < m; j++) e += (x[j * 3 + b] - (j < q ? a : z)) ** 2;
+      }
+      if (e < sse) { sse = e; c = q; size = Math.sqrt(d / 3); }
+    }
+    const after = m - c, noise = Math.sqrt(sse / 3 / Math.max(1, m - 2));
+    if (size < (c === 1 ? rules.firstStep : rules.step) || size < rules.noise * noise) continue;
+    let hi = 0, mean = 0, w = 0, greenBefore = false;
+    for (let j = c; j < m; j++) { if (nv[j] > rules.ndviMax) hi++; mean += nv[j] / after; w += wet[j]; }
+    for (let j = 0; j < c; j++) if (nv[j] > 0.4) greenBefore = true;
+    if (hi > after * 0.2 || mean > rules.ndviMean || w > after * rules.wet) continue;
+    raw[i] = after < 2 || (greenBefore && after < 4) ? LAST : at[c];
+  }
+  // Drop specks: a built pixel needs at least two built neighbours.
+  const out = new Uint8Array(n);
+  for (let y = 0; y < height; y++) for (let q = 0; q < width; q++) {
+    const i = y * width + q;
+    if (!raw[i]) continue;
+    let near = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && y + dy >= 0 && y + dy < height && q + dx >= 0 && q + dx < width && raw[i + dy * width + dx]) near++;
+    if (near >= 2) out[i] = raw[i];
   }
   return out;
 }
@@ -57,7 +103,7 @@ export function describeBuild(b) {
   const n = b?.dates?.length || 0;
   if (n < 4) return { state: 'few' };
   const total = b.ha[n - 1];
-  if (total < Math.max(1, 0.003 * (b.areaHa || 0))) return { state: 'none', total };
+  if (total < Math.max(1, 0.01 * (b.areaHa || 0))) return { state: 'none', total };
   const at = [b.baseline, ...b.dates], v = [0, ...b.ha];
   const rate = (i, j) => (v[j] - v[i]) / Math.max(0.5, (ms(at[j]) - ms(at[i])) / DAY / MONTH);
   let peak = 0, peakAt = 1;

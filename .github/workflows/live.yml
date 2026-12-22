@@ -7,8 +7,6 @@ on:
 jobs:
   live:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { site: [bhadla, benban, noor, topaz, alta, qigu, changhua, micron, tsmcaz, iowa, sahara, po] } }
-    env: { SITE: '${{ matrix.site }}' }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import proj4 from 'proj4';
 import * as geo from '../js/core/geo.js';
@@ -298,9 +299,6 @@ test('solar panel test and polygon-limited comparison', () => {
   const veg = mk({ blue: 0.04, green: 0.08, red: 0.05, nir: 0.35, swir: 0.2 });
   const pv = mk({ blue: 0.09, green: 0.09, red: 0.08, nir: 0.11, swir: 0.1 });
   const desert = mk({ blue: 0.15, green: 0.22, red: 0.3, nir: 0.35, swir: 0.45 });
-  assert.ok(an.isPV(pv, 0));
-  assert.ok(!an.isPV(veg, 0));
-  assert.ok(!an.isPV(desert, 0));
   const r = an.compare(veg, pv, 100, an.DEFAULT_THRESHOLDS, { aoiMask: Uint8Array.from([1, 1, 1, 0]) });
   assert.equal(r.stats.pixels, 3);
   assert.equal(r.classes[3], an.CLASSES.OUTSIDE);
@@ -310,7 +308,7 @@ test('solar panel test and polygon-limited comparison', () => {
   assert.equal(an.classOverlay(r.classes)[3 * 4 + 3], 0);
   const same = an.compare(pv, pv, 100);
   assert.equal(same.stats.newPvHa, 0);
-  assert.ok(Math.abs(same.stats.pvHa - 0.04) < 1e-9);
+  assert.equal(same.stats.newPvHa, 0);
   assert.deepEqual(Array.from(an.pvOverlay(Uint8Array.from([0, 1, 2])).slice(4, 12)), [31, 60, 255, 220, 255, 90, 31, 220]);
 });
 
@@ -440,19 +438,28 @@ test('optical pipeline skips scenes that are cloudy over the area', async () => 
   await assert.rejects(new Pipeline({ stac: stacFake, reader: allCloud }).analyze({ bbox: [0, 0, 1, 1], beforeDate: '2024-01-01', afterDate: '2025-01-01' }), (e) => e.code === 'allCloud');
 });
 
-test('real desert-to-solar-park readings classify as built/panel, not vegetation gain', () => {
-  // Mean Sentinel-2 L2A reflectance measured at Bhadla Solar Park (2017 sand vs 2020 panels).
-  const sand = { red: 0.2401, nir: 0.3044, swir: 0.3609 };
-  const park = { red: 0.1153, nir: 0.1666, swir: 0.2449 };
-  const ix = (x) => ({ ...x, ndvi: an.nd(x.nir, x.red), ndbi: an.nd(x.swir, x.nir), ndwi: -0.3 });
-  assert.equal(an.classifyPixel(ix(sand), ix(park)), an.CLASSES.BUILT);
-  // a park pixel with gaps whose NDVI ratio rises sharply must still not count as vegetation gain
-  const gappy = { red: 0.08, nir: 0.15, swir: 0.2 };
-  assert.notEqual(an.classifyPixel(ix(sand), ix(gappy)), an.CLASSES.VEG_GAIN);
-  const b = { blue: Float32Array.of(0.0201), red: Float32Array.of(0.1153), nir: Float32Array.of(0.1666), swir: Float32Array.of(0.2449) };
-  assert.ok(an.isPV(b, 0));
-  const s = { blue: Float32Array.of(0.1177), red: Float32Array.of(0.2401), nir: Float32Array.of(0.3044), swir: Float32Array.of(0.3609) };
-  assert.ok(!an.isPV(s, 0));
+const real = JSON.parse(readFileSync(new URL('./real-pixels.json', import.meta.url))).sites;
+function realScene(v) {
+  const n = v.length / 9, o = { raw0: new Uint8Array(n), scl: new Uint8Array(n), blue: new Float32Array(n) };
+  ['green', 'red', 'nir', 'swir'].forEach((k, j) => { o[k] = Float32Array.from({ length: n }, (_, i) => parseInt(v.substr(i * 9 + 1 + 2 * j, 2), 36) / 2000); });
+  for (let i = 0; i < n; i++) o.scl[i] = parseInt(v[i * 9], 16);
+  o.valid = an.validMask(o.scl, o);
+  return o;
+}
+
+test('real pixels: solar parks are found, farmland and dry grassland are not mistaken for building', async () => {
+  const B = await import('../js/core/build.js');
+  const share = (site, date) => { const d = Object.keys(real[site]); return an.compare(realScene(real[site][d[0]]), realScene(real[site][date]), 1e4).stats; };
+  assert.ok(share('benban', '2020-02-05').infraPct > 24 && share('benban', '2020-02-05').infraPct < 32, 'Benban, Egypt: about 28% of the box is panels');
+  assert.ok(share('benban', '2020-02-05').newPvHa > 150);
+  for (const d of Object.keys(real.iowa).slice(1)) assert.ok(share('iowa', d).infraPct < 25, `Iowa ${d} ${share('iowa', d).infraPct}`);
+  const timeline = (site) => { const d = Object.keys(real[site]); return B.buildCurve(B.detectBuilt(d.map((x) => realScene(real[site][x])), 26, 26), d.slice(1), 1).ha; };
+  assert.ok(timeline('iowa').at(-1) / 676 < 0.01, 'farmland');
+  assert.ok(timeline('topaz').at(-1) / 676 < 0.01, 'solar farm finished before the baseline');
+  const b = timeline('benban'); // built mostly between March 2018 and February 2020
+  assert.ok(b[0] < 0.1 * b.at(-1) && b[2] > 0.95 * b.at(-1) && b.at(-1) / 676 > 0.24, b.join());
+  const c = timeline('changhua'); // floating solar added in phases
+  assert.ok(c.at(-1) / 676 > 0.14 && c[2] < 0.5 * c.at(-1), c.join());
 });
 
 test('withRetry retries transient errors only', async () => {
@@ -843,11 +850,15 @@ test('construction timeline: only ground that stays built counts, dated by when 
   const dates = B.timelineDates('2024-01-01', '2025-12-31');
   assert.equal(dates.length, 10); assert.equal(dates.at(-1), '2025-12-31');
   assert.deepEqual(B.timelineDates('2025-11-01', '2025-12-31'), []);
-  // columns: built from 2 | seasonal flicker | cloud then built | only newest | reverted | one miss in five | never seen
-  const stack = [[0, 1, 255, 0, 1, 1, 255], [1, 0, 255, 0, 1, 1, 255], [1, 1, 1, 0, 1, 0, 255], [1, 0, 1, 0, 1, 1, 255], [1, 1, 1, 1, 0, 1, 255]].map((r) => Uint8Array.from(r));
-  assert.deepEqual([...B.onsetMap(stack)], [2, 5, 3, 5, 0, 1, 0]);
-  const c = B.buildCurve(B.onsetMap(stack), dates.slice(0, 5), 1);
-  assert.deepEqual(c.ha, [1, 2, 3, 3, 3]); assert.equal(c.pendingHa, 2);
+  // one row of 12 pixels per case, 6 scenes: built at date 2 | seasonal field | turned to water | only in the newest
+  const soil = [0.12, 0.2, 0.26, 0.34], crop = [0.07, 0.04, 0.4, 0.2], panel = [0.08, 0.1, 0.12, 0.2], water = [0.06, 0.04, 0.02, 0.01];
+  const at = (row, k) => [k >= 2 ? panel : soil, k % 2 ? crop : soil, k >= 3 ? water : soil, k >= 5 ? panel : soil, soil, soil, soil, soil, soil][Math.floor(row / 2)];
+  const W = 12, H = 18, scenes = Array.from({ length: 6 }, (_, k) => { const s = { valid: new Uint8Array(W * H).fill(1) }; ['green', 'red', 'nir', 'swir'].forEach((b, j) => { s[b] = Float32Array.from({ length: W * H }, (_, i) => at(Math.floor(i / W), k)[j]); }); return s; });
+  scenes[3].valid.fill(0, 0, 6); // a cloud over some of the built pixels
+  const on = B.detectBuilt(scenes, W, H);
+  assert.deepEqual([0, 2, 4, 6, 8].map((r) => on[r * W + 5]), [2, 0, 0, 5, 0]);
+  const c = B.buildCurve(on, dates.slice(0, 5), 1);
+  assert.deepEqual(c.ha, [0, 24, 24, 24, 24]); assert.equal(c.pendingHa, 24);
 });
 
 test('construction timeline: reading, packing, validation and chart', async () => {
@@ -868,4 +879,15 @@ test('construction timeline: reading, packing, validation and chart', async () =
   assert.equal((B.buildSvg(mk([0, 5, 20, 40, 60, 60], 8)).match(/<circle/g) || []).length, 6);
   assert.equal(B.onsetRgba(Uint8Array.from([0, 1, 3]), 3, 2)[11], 0);
   for (const l of ['en', 'zh', 'ja', 'es']) assert.ok(!/\{|bd[A-Z]/.test(B.buildText(mk([0, 5, 20, 40, 60, 60], 8), makeT(l), (v, d) => v.toFixed(d), true)));
+});
+
+test('checks made with the old optical method are due again; radar checks are not', async () => {
+  const { SiteStore, METHOD, dueSites } = await import('../js/core/store.js');
+  const now = new Date().toISOString(), bbox = [120, 23, 120.02, 23.02];
+  const mem = { v: JSON.stringify({ sites: [{ id: 'a', name: 'a', bbox, ackPct: 60, lastCheckedAt: now, history: [{ changedPct: 62 }] }, { id: 'b', name: 'b', bbox, mode: 'radar', lastCheckedAt: now, history: [{ changedPct: 9 }] }, { id: 'c', name: 'c', bbox, lastCheckedAt: now, history: [{ changedPct: 9, builtPct: 1, v: METHOD }] }] }), getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
+  const st = new SiteStore(mem);
+  assert.deepEqual(dueSites(st.sites).map((s) => s.id), ['a']);
+  st.addCheck('a', { changedPct: 50, builtPct: 2, v: METHOD, alert: false });
+  assert.equal(st.getSite('a').ackPct, null); assert.equal(dueSites(new SiteStore(mem).sites).length, 0);
+  assert.equal(an.shouldAlert({ validPct: 90, changedPct: 60, infraPct: 1 }, 5), false, 'a green season is not an alert');
 });

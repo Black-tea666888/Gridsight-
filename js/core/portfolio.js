@@ -2,7 +2,7 @@
 // Pure functions.
 
 import { bboxAreaHa } from './geo.js';
-import { lastCheck } from './fleet.js';
+import { lastCheck, levelOf } from './fleet.js';
 
 /** Same calendar day one year earlier: compares like season with like season. */
 export function defaultBaseline(todayYmd) {
@@ -22,7 +22,7 @@ export function sortSites(sites, sort = 'priority') {
   const out = [...sites];
   if (sort === 'name') return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const v = {
-    change: (s) => lastCheck(s)?.changedPct ?? -1,
+    change: (s) => levelOf(lastCheck(s)) ?? -1,
     infra: (s) => lastCheck(s)?.infraHa ?? lastCheck(s)?.changedHa ?? -1,
     area: (s) => bboxAreaHa(s.bbox),
   }[sort];

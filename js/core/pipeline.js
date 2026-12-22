@@ -2,7 +2,7 @@
 
 import { dateWindow, monthInterval, monthSteps, PROVIDER_ORDER, sameOrbit } from './stac.js';
 import { itemEpsg, polygonMask, validRing } from './geo.js';
-import { analyzePair, analyzeRadarPair, sceneSummary, radarSummary, radarImage, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
+import { validMask, analyzePair, analyzeRadarPair, sceneSummary, radarSummary, radarImage, trueColor, downsampleRgba, DEFAULT_THRESHOLDS } from './analysis.js';
 
 export class CancelledError extends Error {
   constructor() { super('Cancelled'); this.name = 'CancelledError'; }
@@ -144,6 +144,29 @@ export class Pipeline {
       beforeBands: ra, afterBands: rb, classes, pv: null, stats, rawHotspots, thresholdDb,
       polygon: aoiMask ? polygon : null, alternatives: { before: a.items.length, after: b.items.length },
     };
+  }
+
+  /**
+   * Clearest usable scene near a date, read on a small grid. For construction timelines.
+   * `like` is the first scene returned for the same area: later scenes stay in its projection and catalogue.
+   * Returns null when nothing near the date is clear enough.
+   */
+  async sceneNear({ bbox, date, windowDays = 30, maxCloud = 50, like = null, minClear = 80, floor = 35, maxTries = 3, maxSide = 480, signal, onBand = () => {} }) {
+    const check = () => { if (signal?.aborted) throw new CancelledError(); };
+    const r = await this.stac.search(bbox, dateWindow(date, windowDays), maxCloud, date, like ? [like.providerId] : undefined);
+    check();
+    const epsg = like?.epsg ?? (r.items[0] && itemEpsg(r.items[0]));
+    this.reader.signHref = (pv, h) => this.stac.signHref(pv, h);
+    let best = null;
+    for (const it of r.items.filter((x) => itemEpsg(x) === epsg).slice(0, maxTries)) {
+      const grid = like?.grid || this.reader.gridFor(it, bbox, epsg, maxSide);
+      const bands = await this.reader.readScene(r.provider, it, grid, () => { check(); onBand(); });
+      const valid = validMask(bands.scl, bands);
+      const clear = (valid.reduce((v, x) => v + x, 0) / valid.length) * 100;
+      if (!best || clear > best.clear) best = { ...sceneInfo(it, r.provider), providerId: r.provider.id, grid, bands, valid, clear };
+      if (clear >= minClear) break;
+    }
+    return best && best.clear >= floor ? best : null;
   }
 
   /** Monthly series of mean indices. opts: { bbox, from, to, maxCloud, maxPoints, onPoint, signal } */
