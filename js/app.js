@@ -3,7 +3,7 @@ import { distinctPlaces, rankSuggestions, bboxFromCenter, bboxCenter, validBbox,
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { readAhead, Pipeline, CancelledError } from './core/pipeline.js';
-import { confidence, downsampleRgba, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
+import { patches, confidence, downsampleRgba, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
 import { METHOD, SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './core/store.js';
@@ -348,9 +348,18 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   $('clearRecent').addEventListener('click', () => { store.clearRecent(); renderRecent(); });
 
   // ---------- presets & search ----------
+  const EXAMPLE_ORDER = [8, 9, 5, 1, 6, 0, 7, 2, 4, 3]; // the best-known places first
+  $('examples').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-p]');
+    if (!b) return;
+    $('preset').value = b.dataset.p; $('preset').dispatchEvent(new Event('change'));
+    if (!state.abort && !state.batch) $('runBtn').click(); // picking an example is already the question
+  });
   function renderPresets() {
     $('preset').innerHTML = `<option value="">${esc(t('presetPick'))}</option>` +
       PRESETS.map((p, i) => `<option value="${i}">${esc(presetName(p, lang))}</option>`).join('');
+    const short = (p) => presetName(p, lang).split(',')[0].replace(/\s*[(（].*$/, '');
+    $('examples').innerHTML = EXAMPLE_ORDER.map((i) => `<button class="chip" type="button" data-p="${i}">${esc(short(PRESETS[i]))}</button>`).join('');
   }
   // The name of the current area. It is forgotten as soon as the area moves.
   const named = { key: '', name: '' };
@@ -370,7 +379,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       return name;
     } catch { return ''; }
   }
-  $('preset').addEventListener('change', (e) => {
+  $('preset').addEventListener('change', (e) => { // set by the example buttons and the command palette
     const p = PRESETS[e.target.value];
     if (!p) return;
     $('side').value = String(p.side);
@@ -378,7 +387,6 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (p.before) $('dBefore').value = p.before;
     if (p.after) $('dAfter').value = p.after;
     nameArea(presetName(p, lang));
-    if (e.isTrusted && !state.abort && !state.batch) $('runBtn').click(); // picking an example is already the question
   });
   $('side').addEventListener('change', () => {
     if (!state.bbox) return;
@@ -608,9 +616,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (!r) return;
     const s = r.stats;
     $('resultEmpty').hidden = true; $('resultBody').hidden = false;
-    $('rChanged').textContent = `${fmt(s.changedHa, 1)} ha`;
+    $('rChanged').textContent = shortHa(s.changedHa);
     $('rChangedPct').textContent = `${fmt(s.changedPct, 1)}%`;
-    $('rInfra').textContent = `${fmt(s.infraHa, 1)} ha`;
+    $('rInfra').textContent = shortHa(s.infraHa);
     const cf = confidence(r);
     $('rConf').innerHTML = `${esc(t('conf.title'))}<span class="lvl ${cf.level}">${esc(t('conf.' + cf.level))}</span>` +
       (cf.reasons.length ? `<ul>${cf.reasons.map((k) => `<li>${esc(t('conf.' + k))}</li>`).join('')}</ul>` : '');
@@ -651,7 +659,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('capBefore').innerHTML = `${esc(t('before'))}<b>${esc(monthOf(r.before.date))}</b>`;
     $('capChange').innerHTML = `<b>${esc(t('layerChange'))}</b>`;
     $('capAfter').innerHTML = `${esc(t('after'))}<b>${esc(monthOf(r.after.date))}</b>`;
-    renderHotspots();
+    renderHotspots(); renderSpots();
     $('rSummary').hidden = false;
     const v = r.mode === 'radar' ? s.changedHa : s.infraHa, big = r.mode === 'radar' ? s.changedPct >= 1 : s.infraPct >= 0.5;
     $('rHero').hidden = !big;
@@ -681,6 +689,30 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const v = r.mode === 'radar' ? r.stats.changedHa : r.stats.infraHa;
     $('mapStat').innerHTML = `<b>${esc(fmt(v, v < 10 ? 1 : 0))} ${esc(t('haWord'))}</b>${esc(t(r.mode === 'radar' ? 'changed' : 'builtShare'))}`;
   }
+  /** The largest new patches, before and after side by side, with a way to see each in finer imagery. */
+  function renderSpots() {
+    const r = state.result, w = r.width, h = r.height, cellHa = r.stats.validHa / Math.max(1, r.stats.pixels * r.stats.validPct / 100);
+    r.spots ||= r.mode === 'radar' ? [] : patches(r.classes, w, 1).filter((p) => p.length * cellHa >= 0.15).sort((a, b) => b.length - a.length).slice(0, 3).map((p) => {
+      let x0 = w, x1 = 0, y0 = h, y1 = 0;
+      for (const i of p) { const x = i % w, y = (i - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const side = Math.min(w, h, Math.max(28, Math.round(1.5 * Math.max(x1 - x0, y1 - y0) + 8))), at = (a, b, max) => Math.max(0, Math.min(max - side, Math.round((a + b) / 2 - side / 2)));
+      const [lon, lat] = linearLonLat(r.bbox)((x0 + x1) / 2, (y0 + y1) / 2, w, h);
+      return { x: at(x0, x1, w), y: at(y0, y1, h), side, ha: p.length * cellHa, lat, lon };
+    });
+    $('spots').hidden = !r.spots.length;
+    $('spotList').innerHTML = r.spots.map((p, i) => `<article class="spot"><div class="pair"><figure><canvas data-i="${i}" data-c="cBefore"></canvas><figcaption>${esc(t('before'))}</figcaption></figure><figure><canvas data-i="${i}" data-c="cAfter"></canvas><figcaption>${esc(t('after'))}</figcaption></figure></div>
+      <div class="cap"><b>${esc(shortHa(p.ha))}</b><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/@${p.lat.toFixed(5)},${p.lon.toFixed(5)},17z/data=!3m1!1e3">${esc(t('seeClose'))}</a></div></article>`).join('');
+    $('spotList').querySelectorAll('canvas').forEach((c) => {
+      const p = r.spots[c.dataset.i]; c.width = c.height = 320; c.setAttribute('role', 'img'); c.setAttribute('aria-label', t(c.dataset.c === 'cBefore' ? 'before' : 'after'));
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage($(c.dataset.c), p.x, p.y, p.side, p.side, 0, 0, 320, 320);
+    });
+    // A quiet year is not a dead end: offer a longer look.
+    const years = (Date.parse(r.after.date) - Date.parse(r.before.date)) / 315576e5;
+    $('tryFive').hidden = !(r.mode !== 'radar' && r.stats.infraPct < 0.5 && years < 4);
+    $('tryFive').textContent = t('tryFive');
+  }
+  $('tryFive').addEventListener('click', () => { document.querySelector('[data-q="5"]').click(); $('runBtn').click(); });
+
   function renderHotspots() {
     const r = state.result;
     if (!r.hotspots) {
@@ -971,7 +1003,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
       kpiTile(t('kpiSites'), esc(fmt(k.count, 0)), `${fmt(k.checked, 0)} ✓`),
       kpiTile(t('kpiAlerts'), esc(fmt(k.alerts, 0)), '', k.alerts ? 'kpi-hot' : ''),
       kpiTile(t('kpiDue'), esc(fmt(k.due, 0))),
-      kpiTile(t('kpiInfra'), `${esc(fmt(k.infraHa, 0))}<i> ha</i>`),
+      kpiTile(t('kpiInfra'), `${esc(fmt(k.infraHa, 0))}<i> ${esc(t('haWord'))}</i>`),
       kpiTile(t('kpiMw'), `≈ ${esc(fmt(k.mw.mid, 0))}<i> MW</i>`, `${fmt(k.mw.lo, 0)}–${fmt(k.mw.hi, 0)} MW · ${t('mwNote')}`),
     ].join('');
     const stLabel = { alert: 'stAlert', due: 'stDue', new: 'stNew', ok: 'stOk' };

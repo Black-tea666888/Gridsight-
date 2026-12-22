@@ -97,7 +97,8 @@
         <div class="found" id="found" role="status" hidden></div>
         <div class="field picks">
           <button class="btn" id="locBtn" type="button" data-i18n="myLocation">My location</button>
-          <label for="preset" class="sr" data-i18n="presets">Examples</label><select id="preset"></select>
+          <select id="preset" hidden aria-hidden="true" tabindex="-1"></select>
+          <div class="rail" id="examples" role="group" data-i18n-aria="presets" aria-label="Examples"></div>
         </div>
         <h2 data-i18n="datesTitle">Compared with when?</h2>
         <div class="chips when" id="dateChips" role="group" aria-label="Quick dates" data-i18n-aria="quickDates">
@@ -205,6 +206,8 @@
             <button class="btn primary big-btn" id="saveSiteBtn" type="button" data-i18n="saveSite">Keep an eye on this place</button>
             <button class="btn big-btn" id="copyLink" type="button" data-i18n="copyLink">Copy link</button>
           </div>
+          <button class="btn primary big-btn" id="tryFive" type="button" hidden></button>
+          <section id="spots" hidden><h2 data-i18n="spotsTitle">What is new, up close</h2><div class="spots" id="spotList"></div></section>
           <div class="card">
             <div class="bars" id="rBars"></div>
             <div class="conf" id="rConf"></div>

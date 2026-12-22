@@ -144,9 +144,13 @@ def main():
         page.click("#capBefore"); page.wait_for_timeout(1800)
         assert page.get_attribute("#stage", "data-s") == "0", "picking a photo stops the loop"
         assert page.locator(".scan").count() == 0, "scan beam is removed afterwards"
-        ha = float(changed.replace(" ha", "").replace(",", ""))
+        ha = float(changed.replace(" hectares", "").replace(",", ""))
         assert 85 <= ha <= 115, f"expected ~100 ha changed, got {ha}"
         assert "New buildings or panels" in bars
+        assert page.locator(".spot").count() == 1 and page.is_hidden("#tryFive")
+        href = page.get_attribute(".spot a", "href"); assert "google.com/maps/@" in href and "noopener" in page.get_attribute(".spot a", "rel"), href
+        px = page.evaluate("[...document.querySelectorAll('.spot canvas')].map(c => [...c.getContext('2d').getImageData(160,160,1,1).data].join())")
+        assert px[0] != px[1], "the close-up shows a difference"
         assert page.evaluate("getComputedStyle(document.getElementById('proFold')).display") == "block"
         valid = page.evaluate("window.__gridsight.state.result.stats.validPct")
         assert 85 < valid < 100, f"cloud corner should be masked, valid={valid}"

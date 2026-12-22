@@ -2,6 +2,12 @@
 
 ## 2026-12-23
 
+### Upgrade 56: see what is new, up close
+- The three largest new patches get their own before/after close-up, with a button that opens the same spot in Google Maps' finer imagery (its photo date may differ).
+- When a year brought nothing new, one button looks back five years instead.
+- Examples are a swipeable row of buttons in place of a dropdown list.
+- Every figure under "More numbers" uses the everyday unit word.
+
 ### Upgrade 55: construction history that is clearer about what is sure
 - The last step of a place's history added area that only the newest photo shows to the "built" figure (TSMC Arizona: 383 ha shown, 225 ha confirmed). The two are now written separately.
 - "See how it was built" and monthly change use the clearest date in each period instead of the nearest, and load up to three dates at a time.
