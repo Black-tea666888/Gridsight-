@@ -141,6 +141,7 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
   // And one from about two months before the first: ground that already looked like this then is not new.
   const early = opts.earlier || null;
   const ie = early && indices(early), ve = early && validMask(early.scl, early), ctx0 = early && sceneShift(early, after, ve, vb);
+  const doubt = new Uint8Array(n);
   const cls = new Uint8Array(n);
   const counts = { 8: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 255: 0 };
   let sumA = 0, sumB = 0, sumBa = 0, sumBb = 0, valid = 0;
@@ -150,7 +151,7 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     if (!va[i] || !vb[i]) { cls[i] = CLASSES.INVALID; counts[255]++; continue; }
     const a = px(before, ia, i), b = px(after, ib, i);
     let c = classifyPixel(a, b, t, ctx);
-    if (c === CLASSES.BUILT && early && ve[i] && classifyPixel(px(early, ie, i), b, t, ctx0) !== CLASSES.BUILT) c = CLASSES.OTHER;
+    if (c === CLASSES.BUILT && early && ve[i] && classifyPixel(px(early, ie, i), b, t, ctx0) !== CLASSES.BUILT) { if (opts.width) doubt[i] = 1; else c = CLASSES.OTHER; }
     if (c === CLASSES.BUILT && third && vc[i] && classifyPixel(a, px(third, ic, i), t, ctx2) !== CLASSES.BUILT) c = CLASSES.MAYBE;
     if (c === CLASSES.BUILT && isPanel(a, b, ctx)) { pv[i] = 2; newPvN++; }
     cls[i] = c;
@@ -159,11 +160,17 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     sumA += ia.ndvi[i]; sumB += ib.ndvi[i];
     sumBa += ia.ndbi[i]; sumBb += ib.ndbi[i];
   }
-  // A few lone pixels are as likely roof glare or a shadow as a new building: they count as other change.
+  // Judge connected patches, not single pixels. A patch smaller than ~600 m² is as likely roof glare or a shadow
+  // as a new building, and a patch that mostly fails the earlier-photo test is not new: both count as other change.
   if (opts.width) {
-    for (const i of smallPatches(cls, opts.width, CLASSES.BUILT, Math.round(MIN_BUILT_M2 / pixelAreaM2))) {
-      cls[i] = CLASSES.OTHER; counts[1]--; counts[CLASSES.OTHER]++;
-      if (pv[i]) { pv[i] = 0; newPvN--; }
+    const min = Math.round(MIN_BUILT_M2 / pixelAreaM2);
+    for (const patch of patches(cls, opts.width, CLASSES.BUILT)) {
+      let fails = 0; for (const i of patch) fails += doubt[i];
+      if (patch.length >= min && fails * 2 <= patch.length) continue;
+      for (const i of patch) {
+        cls[i] = CLASSES.OTHER; counts[1]--; counts[CLASSES.OTHER]++;
+        if (pv[i]) { pv[i] = 0; newPvN--; }
+      }
     }
   }
   const ha = (c) => (counts[c] * pixelAreaM2) / 1e4;
@@ -474,10 +481,9 @@ export function confidence(result) {
 }
 
 export const MIN_BUILT_M2 = 600;
-/** Pixels of class `c` in 8-connected patches smaller than `min` pixels. */
-export function smallPatches(cls, width, c, min) {
+/** 8-connected patches of class `c`, each a list of pixel indices. */
+export function patches(cls, width, c) {
   const out = [], n = cls.length, seen = new Uint8Array(n);
-  if (min < 2) return out;
   for (let s = 0; s < n; s++) {
     if (cls[s] !== c || seen[s]) continue;
     const patch = [s]; seen[s] = 1;
@@ -489,9 +495,14 @@ export function smallPatches(cls, width, c, min) {
         seen[j] = 1; patch.push(j);
       }
     }
-    if (patch.length < min) for (const i of patch) out.push(i);
+    out.push(patch);
   }
   return out;
+}
+
+/** Pixels of class `c` in patches smaller than `min` pixels. */
+export function smallPatches(cls, width, c, min) {
+  return min < 2 ? [] : patches(cls, width, c).filter((p) => p.length < min).flat();
 }
 
 /** Cloud masks miss the thin edge: treat everything within ~50 m of a real cloud (at least 0.5 ha) as cloud too.
