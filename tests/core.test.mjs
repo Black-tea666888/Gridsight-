@@ -836,3 +836,35 @@ test('importer keeps a baseline column, including our own CSV export', async () 
   const { parseSitesFile } = await import('../js/core/importer.js');
   assert.equal(parseSitesFile('name,lat,lon,baseline_date\nA,23,120,2024-05-01\n', 'a.csv').sites[0].baselineDate, '2024-05-01');
 });
+
+test('construction timeline: only ground that stays built counts, dated by when it began', async () => {
+  const B = await import('../js/core/build.js');
+  const dates = B.timelineDates('2024-01-01', '2025-12-31');
+  assert.equal(dates.length, 10); assert.equal(dates.at(-1), '2025-12-31');
+  assert.deepEqual(B.timelineDates('2025-11-01', '2025-12-31'), []);
+  // columns: built from 2 | seasonal flicker | cloud then built | only newest | reverted | one miss in five | never seen
+  const stack = [[0, 1, 255, 0, 1, 1, 255], [1, 0, 255, 0, 1, 1, 255], [1, 1, 1, 0, 1, 0, 255], [1, 0, 1, 0, 1, 1, 255], [1, 1, 1, 1, 0, 1, 255]].map((r) => Uint8Array.from(r));
+  assert.deepEqual([...B.onsetMap(stack)], [2, 5, 3, 5, 0, 1, 0]);
+  const c = B.buildCurve(B.onsetMap(stack), dates.slice(0, 5), 1);
+  assert.deepEqual(c.ha, [1, 2, 3, 3, 3]); assert.equal(c.pendingHa, 2);
+});
+
+test('construction timeline: reading, packing, validation and chart', async () => {
+  const B = await import('../js/core/build.js');
+  const mk = (ha, pendingHa = 0) => ({ baseline: '2024-01-01', dates: ['2024-04-01', '2024-07-01', '2024-10-01', '2025-01-01', '2025-04-01', '2025-07-01'], ha, pendingHa, areaHa: 400 });
+  const up = B.describeBuild(mk([0, 5, 20, 40, 60, 60], 8));
+  assert.equal(up.state, 'growing'); assert.equal(up.startFrom, '2024-07-01'); assert.equal(up.startTo, '2024-10-01');
+  assert.ok(up.recent > 5 && up.recent < 8, up.recent);
+  const lv = B.describeBuild(mk([10, 40, 60, 60, 60, 60])); assert.equal(lv.state, 'level'); assert.equal(lv.levelAt, '2024-10-01');
+  assert.equal(B.describeBuild(mk([0, 0, 0.2, 0.3, 0.3, 0.3])).state, 'none');
+  assert.equal(B.describeBuild({ dates: ['a'] }).state, 'few');
+  const m = Uint8Array.from({ length: 900 }, (_, i) => (i % 97 < 40 ? (i % 11) : 0));
+  assert.deepEqual([...B.unpackMap(B.packMap(m), 900)], [...m]);
+  assert.equal(B.shrinkMap(m, 30, 30, 10).map.length, 100);
+  assert.ok(B.normalizeBuild({ ...mk([0, 1, 2, 3, 4, 4]), w: 30, h: 30, map: B.packMap(m) }).map);
+  assert.equal(B.normalizeBuild({ ...mk([0, 1, 2, 3, 4, 4]), w: 30, h: 30, map: '"><img>' }).map, '');
+  assert.equal(B.normalizeBuild({ ...mk([0, 1]) }), null);
+  assert.equal((B.buildSvg(mk([0, 5, 20, 40, 60, 60], 8)).match(/<circle/g) || []).length, 6);
+  assert.equal(B.onsetRgba(Uint8Array.from([0, 1, 3]), 3, 2)[11], 0);
+  for (const l of ['en', 'zh', 'ja', 'es']) assert.ok(!/\{|bd[A-Z]/.test(B.buildText(mk([0, 5, 20, 40, 60, 60], 8), makeT(l), (v, d) => v.toFixed(d), true)));
+});

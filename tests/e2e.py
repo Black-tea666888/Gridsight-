@@ -380,6 +380,39 @@ def main():
         assert len(set(steps)) == 4 and page.is_hidden("#tour")
         assert page.evaluate("JSON.parse(localStorage.getItem('gridsight.v1')).settings.toured") is True
 
+        # construction timeline: looks back from the baseline, finds when building began, survives a reload
+        def dated(route):
+            body = json.loads(route.request.post_data or "{}")
+            if "fields" in body:
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({"features": []})); return
+            a, z = [datetime.date.fromisoformat(x[:10]) for x in body["datetime"].split("/")]
+            mid = (a + (z - a) / 2).isoformat()
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"type": "FeatureCollection", "features": [item(("after_" if mid >= "2022" else "before_") + mid, mid)]}))
+        c4 = b.new_context(viewport={"width": 390, "height": 844}, locale="en-US")
+        p4 = c4.new_page()
+        p4.on("pageerror", lambda e: errors.append("timeline: " + str(e)))
+        p4.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
+        p4.route("https://earth-search.aws.element84.com/v1/search", dated)
+        p4.goto(BASE + "/index.html#sites")
+        p4.click("#starterFleet"); p4.locator(".site h3 a", has_text="Qigu").click()
+        p4.wait_for_selector("#bdRun")
+        assert p4.is_hidden("#bdBody")
+        p4.click("#bdRun"); p4.wait_for_function("document.getElementById('bdRun').textContent === 'Cancel'")
+        p4.click("#bdRun"); p4.wait_for_function("document.getElementById('bdRun').textContent === 'Build timeline'", timeout=20000)
+        p4.click("#bdRun"); p4.wait_for_selector("#bdBody", state="visible", timeout=90000)
+        said = p4.text_content("#bdText"); print("timeline:", said)
+        assert re.search(r"Building began between (2020|2021)-\d\d-\d\d and 2022-", said) and "levelled off" in said, said
+        assert p4.locator("#bdChart circle").count() >= 8
+        p4.goto(BASE + "/index.html#sites"); p4.reload(); p4.locator(".site h3 a", has_text="Qigu").click()
+        p4.wait_for_function("document.getElementById('bdCanvas').width > 200")
+        p4.wait_for_timeout(500)
+        late = p4.text_content("#bdHa"); p4.focus("#bdRange"); p4.keyboard.press("Home")
+        assert p4.text_content("#bdHa") == "0.0 ha built" and late != "0.0 ha built", (late, p4.text_content("#bdHa"))
+        p4.click("#bdPlay"); p4.wait_for_function("document.getElementById('bdPlay').textContent === 'Play' && document.getElementById('bdRange').value === document.getElementById('bdRange').max", timeout=20000)
+        assert p4.evaluate("document.documentElement.scrollWidth") <= 390
+        p4.locator("#buildCard").screenshot(path="tests/out_timeline.png")
+        c4.close()
+
         # fleet: example fleet, KPIs, map markers, check a site → thumbnail + numbers
         c3 = b.new_context(viewport={"width": 1300, "height": 1000}, locale="en-US")
         p3 = c3.new_page()

@@ -1,6 +1,7 @@
 // Monitored sites stored in the browser (localStorage), with versioned schema and import/export.
 
 import { validBbox, validRing } from './geo.js';
+import { normalizeBuild } from './build.js';
 
 export const STORE_KEY = 'gridsight.v1';
 export const SITE_TYPES = ['solar', 'wind', 'hydro', 'thermal', 'nuclear', 'substation', 'storage', 'construction', 'other'];
@@ -98,9 +99,14 @@ export class SiteStore {
     if (i < 0) return null;
     const prev = this.state.sites[i];
     const next = normalizeSite({ ...prev, ...patch, id });
-    // A new threshold, baseline or area measures change differently, so a dismissed level no longer applies.
-    if (next && (next.threshold !== prev.threshold || next.baselineDate !== prev.baselineDate || next.mode !== prev.mode
-      || next.bbox.join() !== prev.bbox.join() || JSON.stringify(next.polygon) !== JSON.stringify(prev.polygon))) next.ackPct = null;
+    if (next) {
+      const moved = next.baselineDate !== prev.baselineDate || next.mode !== prev.mode
+        || next.bbox.join() !== prev.bbox.join() || JSON.stringify(next.polygon) !== JSON.stringify(prev.polygon);
+      // A new threshold, baseline or area measures change differently, so a dismissed level no longer applies.
+      if (moved || next.threshold !== prev.threshold) next.ackPct = null;
+      // The construction timeline belongs to the old baseline and area.
+      if (moved && !patch.build) next.build = null;
+    }
     if (!next) throw new Error('Invalid site');
     this.state.sites[i] = next;
     this.save();
@@ -188,6 +194,7 @@ export function normalizeSite(s) {
     alert: !!s.alert,
     ackPct: Number.isFinite(Number(s.ackPct)) && s.ackPct !== null && s.ackPct !== '' ? Number(s.ackPct) : null,
     history: Array.isArray(s.history) ? s.history.slice(-MAX_HISTORY) : [],
+    build: normalizeBuild(s.build),
   };
 }
 
@@ -202,6 +209,7 @@ export function compactSites(sites, keep, dropThumbs = false) {
     if (!Array.isArray(s.history)) continue;
     if (s.history.length > keep) s.history = s.history.slice(-keep);
     if (dropThumbs) for (const h of s.history) delete h.thumb;
+    if (dropThumbs && s.build) s.build.map = '';
   }
 }
 

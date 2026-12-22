@@ -77,6 +77,15 @@ export class RasterReader {
    * raw0 flag array (1 where the source pixel was no data).
    */
   async readScene(provider, item, grid, onBand) {
+    const key = `${provider.id}|${item.id}|${grid.projBbox.join()}|${grid.width}x${grid.height}`;
+    const kept = this.keepScenes?.get(key);
+    if (kept) { onBand?.('kept'); return kept; }
+    const out = await this.readSceneBands(provider, item, grid, onBand);
+    this.keepScenes?.set(key, out);
+    return out;
+  }
+
+  async readSceneBands(provider, item, grid, onBand) {
     const out = { width: grid.width, height: grid.height };
     const n = grid.width * grid.height;
     out.raw0 = new Uint8Array(n);

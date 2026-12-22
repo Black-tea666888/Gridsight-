@@ -333,3 +333,21 @@ dialog::backdrop { background: rgb(13 15 28 / .5) }
 @media (max-width: 600px) { .filterrow { flex-wrap: wrap } .filterrow input { flex: 1 1 100% } .filterrow select { flex: 1 1 0; width: 0 } }
 .site h3 .chip, #dsName .chip { min-height: 0; cursor: default; white-space: nowrap }
 .site h3 .chip:hover { border-color: var(--line) }
+
+/* construction timeline */
+.buildcard { margin-bottom: 16px }
+.bdhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px }
+.bdhead h3 { font: 600 clamp(19px, 2.4vw, 24px)/1.2 "Schibsted Grotesk", sans-serif; margin: 0 }
+.bdtext { font: 500 clamp(16px, 1.8vw, 18px)/1.5 "IBM Plex Sans", sans-serif; margin: 10px 0 14px; max-width: 72ch }
+.bdtext.muted { font-size: 15px; font-weight: 400 }
+.bdgrid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start }
+.bdstage { margin: 0 }
+.bdstage canvas { width: 100%; height: auto; display: block; border-radius: 12px; image-rendering: pixelated }
+.bdstage figcaption { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font: 600 15px "IBM Plex Mono", monospace }
+.bdside { display: grid; gap: 12px }
+.bdside .autocheck { margin: 0 }
+.bpt { cursor: pointer }
+.bdlegend { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 13px; color: var(--muted) }
+.bdlegend i { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #1f3cff, #7a2bd6, #d0337f, #ff5a1f, #ffc53d) }
+.pixelated { image-rendering: pixelated }
+@media (max-width: 800px) { .bdgrid { grid-template-columns: 1fr } }

@@ -268,6 +268,22 @@
       </div>
       <p class="muted" id="dsMsg" role="status"></p>
       <div class="kpis" id="dsKpis"></div>
+      <section class="card buildcard" id="buildCard" aria-labelledby="bdTitle">
+        <div class="bdhead"><h3 id="bdTitle" data-i18n="bdTitle">Construction timeline</h3><button class="btn" id="bdRun" type="button" data-i18n="bdBuild">Build timeline</button></div>
+        <p class="bdtext" id="bdText"></p>
+        <p class="error" id="bdError" role="alert" hidden></p>
+        <div class="progress" id="bProgress" hidden><div class="bar"><i id="bProgBar"></i></div><span id="bProgText"></span></div>
+        <div class="bdgrid" id="bdBody" hidden>
+          <figure class="bdstage"><canvas id="bdCanvas" role="img" data-i18n-aria="bdImage" aria-label="Satellite view of the site on the selected date"></canvas>
+            <figcaption><b id="bdDate">—</b><span id="bdHa"></span></figcaption></figure>
+          <div class="bdside">
+            <div id="bdChart"></div>
+            <div class="tlrow"><button class="btn primary" id="bdPlay" type="button" data-i18n="bdPlay">Play</button><input type="range" id="bdRange" min="1" max="2" value="2" data-i18n-aria="bdDate" aria-label="Timeline date"></div>
+            <div class="bdlegend"><span data-i18n="bdFirst">Built first</span><i></i><span data-i18n="bdLast">Built last</span></div>
+            <label class="autocheck"><input type="checkbox" id="bdTint" checked> <span data-i18n="bdTint">Show build dates</span></label>
+          </div>
+        </div>
+      </section>
       <div class="dossier">
         <div class="card"><h3 data-i18n="dsHistory">Change history</h3><div id="dsChart" class="dschart"></div></div>
         <div class="card"><h3 data-i18n="dsLatest">Latest change map</h3><div id="dsThumb"></div></div>

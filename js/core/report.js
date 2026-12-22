@@ -1,6 +1,7 @@
 // Printable one-page report for a monitored site. Pure: returns an HTML string.
 
 import { bboxSizeKm, ringAreaHa } from './geo.js';
+import { buildSvg, buildText } from './build.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,6 +77,7 @@ ${site.notes ? `<dt>${esc(t('notes'))}</dt><dd>${esc(site.notes)}</dd>` : ''}
 </dl>
 ${status}${imgs}
 ${historySvg(site.history, site.threshold)}
+${site.build ? `<h3>${esc(t('bdTitle'))}</h3><p>${esc(buildText(site.build, t, num, site.type === 'solar'))}</p>${buildSvg(site.build)}` : ''}
 ${rows ? `<table><thead><tr><th>${esc(t('before'))}</th><th>${esc(t('after'))}</th><th>${esc(t('changed'))}</th><th>${esc(t('kpiInfra'))} ha</th><th>${esc(t('built'))} ha</th><th>${esc(t('validPx'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : ''}`;
 }
 

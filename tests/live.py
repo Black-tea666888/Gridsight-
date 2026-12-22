@@ -39,6 +39,24 @@ def run_case(page, source, label, preset):
 
 
 
+TIMELINES = [(0, "Bhadla (built 2015-2020)"), (8, "TSMC Arizona (from 2021)"), (3, "Topaz control (built 2014)"), (5, "Qigu, Taiwan (cloudy)")]
+
+
+def run_timeline(b, preset, label):
+    """Construction timeline on a real site, through the same button a visitor presses."""
+    page = b.new_page(viewport={"width": 1300, "height": 900})
+    page.goto(BASE + "/index.html#sites")
+    page.evaluate("""async (i) => { const { PRESETS } = await import('./js/presets.js'); const { bboxFromCenter } = await import('./js/core/geo.js'); const p = PRESETS[i];
+        const s = window.__gridsight.store.addSite({ name: p.name, type: p.type, bbox: bboxFromCenter(p.lat, p.lon, p.side), threshold: 5, baselineDate: p.before }); location.hash = '#site?id=' + s.id; }""", preset)
+    page.wait_for_selector("#bdRun", state="visible")
+    page.click("#bdRun")
+    page.wait_for_function("!document.querySelector('#bdBody').hidden || !document.querySelector('#bdError').hidden", timeout=420000)
+    d = page.evaluate("() => { const { map, ...x } = window.__gridsight.store.sites[0].build || {}; return { ...x, mapKB: Math.round((map || '').length / 1024) }; }")
+    err = page.evaluate("document.querySelector('#bdError').hidden ? '' : document.querySelector('#bdError').textContent")
+    print(f"::notice title=timeline {label}::{page.text_content('#bdText')} {err} | {json.dumps(d)}")
+    page.close()
+
+
 def main():
     ok = True
     with sync_playwright() as p:
@@ -53,6 +71,12 @@ def main():
                 ok = run_case(page, source, label, preset) and ok
             except Exception as e:  # noqa: BLE001
                 print(f"::error title={label}::{type(e).__name__}: {e}")
+                ok = False
+        for preset, label in TIMELINES:
+            try:
+                run_timeline(b, preset, label)
+            except Exception as e:  # noqa: BLE001
+                print(f"::error title=timeline {label}::{type(e).__name__}: {str(e)[:300]}")
                 ok = False
         for l in [x for x in logs if x.startswith(("warning", "error"))][-8:]:
             print(f"::warning title=console::{l[:900]}")

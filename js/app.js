@@ -3,7 +3,7 @@ import { bboxFromCenter, bboxCenter, validBbox, parseBboxString, bboxSizeKm, rin
 import { StacClient, ymd } from './core/stac.js';
 import { RasterReader } from './core/raster.js';
 import { Pipeline, CancelledError } from './core/pipeline.js';
-import { confidence, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
+import { confidence, downsampleRgba, trueColor, radarImage, classOverlay, pvOverlay, CLASS_COLORS, DEFAULT_THRESHOLDS, shouldAlert, nextAlertPct, hotspots, analyzePair, analyzeRadarPair } from './core/analysis.js';
 import { toCsv, resultRow, seriesRows, toGeoJson, linearLonLat, safeFileName } from './core/exporters.js';
 import { parseSitesFile } from './core/importer.js';
 import { SiteStore, SITE_TYPES, DUE_CHOICES, encodeShare, decodeShare } from './core/store.js';
@@ -11,6 +11,8 @@ import { makeT, detectLang, LANGS } from './core/i18n.js';
 import { PRESETS } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
+import { timelineDates, onsetMap, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
+import { putFrames, getFrames, pruneFrames } from './frames.js';
 import { defaultBaseline, baselineFor, sortSites, clusterPoints, worstStatus } from './core/portfolio.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
 import { fuzzy, highlight } from './core/fuzzy.js';
@@ -778,6 +780,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   function kpiTile(label, value, sub = '', tone = '') {
     return `<div class="kpi ${tone}"><span>${esc(label)}</span><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   }
+  const pace = (s) => { const d = s.build && describeBuild(s.build); return d?.state === 'growing' ? `<div><b>+${esc(fmt(d.recent, 1))}</b><small>${esc(t('bdPace'))}</small></div>` : ''; };
   const PAGE = 24;
   state.listLimit = PAGE;
   function renderSites() {
@@ -818,6 +821,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
           <div><b>${esc(fmt(last.changedPct, 1))}%</b><small>${esc(t('changed'))}</small></div>
           <div><b>${esc(fmt(last.infraHa ?? last.changedHa, 1))} ha</b><small>${esc(t('kpiInfra'))}</small></div>
           ${last.newPvHa ? `<div><b>≈ ${esc(fmt(capacityMw(last.newPvHa).mid, 0))} MW</b><small>${esc(t('kpiMw'))}</small></div>` : ''}
+          ${pace(s)}
         </div>` : '';
       return `<li class="site st-${st}" data-id="${esc(s.id)}">
         ${thumb}
@@ -1037,6 +1041,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     return r;
   }
   $('checkAllBtn').addEventListener('click', () => {
+    if (bd.run) { busy(); return; }
     if (state.batch) { state.batch.abort(); state.abort?.abort(); return; }
     checkBatch().catch(() => {});
   });
@@ -1244,12 +1249,127 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const shape = site.polygon ? L.polygon(site.polygon.map(([lon, lat]) => [lat, lon])) : L.rectangle([[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]]);
     shape.setStyle({ color: st === 'alert' ? '#ff5a1f' : '#1f3cff', weight: 3, fillOpacity: 0.08 }).addTo(dossierLayer);
     if (!map.hasLayer(dossierLayer)) dossierLayer.addTo(map);
-    map.fitBounds(shape.getBounds(), { padding: [40, 40], maxZoom: 15 });
+    if (renderDossier.fitted !== site.id + site.bbox) map.fitBounds(shape.getBounds(), { padding: [40, 40], maxZoom: 15 });
+    renderDossier.fitted = site.id + site.bbox;
+    bd.layer = null;
+    renderBuild(site);
   }
   $('dsActions').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-dact]');
     if (b) siteAction(b.dataset.dact, dossierId(), b);
   });
+
+  // ---------- construction timeline ----------
+  const bd = { id: null, map: null, frames: null, k: 0, timer: null, run: null, layer: null };
+  const canvasFrom = (rgba, w, h) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0); return c; };
+  function renderBuild(site) {
+    if (bd.id !== site.id) { stopBuildPlay(); Object.assign(bd, { id: site.id, map: null, frames: null, k: 0, made: null }); $('bdError').hidden = true; }
+    const b = site.build, running = bd.run?.id === site.id;
+    if (!running) $('bProgress').hidden = true;
+    $('bdRun').textContent = t(running ? 'cancel' : b ? 'bdRebuild' : 'bdBuild');
+    $('bdRun').classList.toggle('primary', !b && !running);
+    $('bdText').textContent = b ? buildText(b, t, fmt, site.type === 'solar') : t('bdHelp');
+    $('bdText').classList.toggle('muted', !b);
+    $('bdBody').hidden = !b;
+    if (!b) return;
+    if (bd.made !== b) {
+      bd.made = b; bd.k = b.dates.length; bd.frames = null;
+      bd.map = b.map ? unpackMap(b.map, b.w * b.h) : null;
+      getFrames(site.id).then(async (f) => {
+        if (bd.made !== b || !f || f.dates?.join() !== b.dates.join()) return;
+        const imgs = await Promise.all(f.urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; })));
+        if (bd.made === b) { bd.frames = imgs; drawBuild(); }
+      });
+    }
+    $('bdRange').max = String(b.dates.length);
+    drawBuild();
+  }
+  function drawBuild() {
+    const site = store.getSite(bd.id), b = site?.build;
+    if (!b || document.body.dataset.view !== 'site') return;
+    const k = bd.k, n = b.dates.length, c = $('bdCanvas'), g = c.getContext('2d'), img = bd.frames?.[k - 1];
+    c.width = img?.width || b.w || 320; c.height = img?.height || b.h || 320;
+    c.style.background = 'var(--soft)';
+    g.imageSmoothingEnabled = false;
+    if (img) g.drawImage(img, 0, 0);
+    const tint = bd.map ? canvasFrom(onsetRgba(bd.map, n, k, img ? 150 : 255), b.w, b.h) : null;
+    if (tint && $('bdTint').checked) g.drawImage(tint, 0, 0, c.width, c.height);
+    if (bd.layer) { dossierLayer.removeLayer(bd.layer); bd.layer = null; }
+    if (tint && $('bdTint').checked) bd.layer = L.imageOverlay(tint.toDataURL(), [[site.bbox[1], site.bbox[0]], [site.bbox[3], site.bbox[2]]], { opacity: 0.8, className: 'pixelated' }).addTo(dossierLayer);
+    const ha = b.ha[k - 1] + (k === n ? b.pendingHa : 0);
+    $('bdRange').value = String(k);
+    $('bdRange').setAttribute('aria-valuetext', b.dates[k - 1]);
+    $('bdDate').textContent = b.dates[k - 1];
+    $('bdHa').textContent = t('bdBuilt', { ha: fmt(ha, ha < 10 ? 1 : 0) });
+    $('bdChart').innerHTML = buildSvg(b, { W: Math.max(300, Math.round($('bdChart').clientWidth) || 560), H: 210, cursor: k, label: esc(t('bdTitle')) });
+  }
+  function stopBuildPlay() { clearInterval(bd.timer); bd.timer = null; $('bdPlay').textContent = t('bdPlay'); }
+  $('bdPlay').addEventListener('click', () => {
+    if (bd.timer) { stopBuildPlay(); return; }
+    const n = store.getSite(bd.id)?.build?.dates.length;
+    if (!n) return;
+    if (bd.k >= n) bd.k = 0;
+    const step = () => { bd.k++; drawBuild(); if (bd.k >= n) stopBuildPlay(); };
+    bd.timer = setInterval(step, 900); $('bdPlay').textContent = t('bdPause'); step();
+  });
+  $('bdRange').addEventListener('input', () => { stopBuildPlay(); bd.k = Number($('bdRange').value); drawBuild(); });
+  $('bdTint').addEventListener('change', drawBuild);
+  $('bdChart').addEventListener('click', (e) => { const p = e.target.closest('.bpt'); if (p) { stopBuildPlay(); bd.k = Number(p.dataset.k); drawBuild(); } });
+  window.addEventListener('resize', () => { if (document.body.dataset.view === 'site' && !$('bdBody').hidden) drawBuild(); });
+  $('bdRun').addEventListener('click', () => {
+    const site = store.getSite(dossierId());
+    if (!site) return;
+    if (bd.run) { if (bd.run.id === site.id) { bd.run.ctrl.abort(); state.abort?.abort(); } else toast(t('busyRunning')); return; }
+    if (busy()) return;
+    makeBuild(site).catch((e) => { $('bdError').textContent = friendlyError(e); $('bdError').hidden = false; });
+  });
+  async function makeBuild(site) {
+    const today = ymd(new Date()), baseline = baselineFor(site, today), dates = timelineDates(baseline, today);
+    $('bdError').hidden = true;
+    const fail = (msg) => { if (dossierId() === site.id) { $('bdError').textContent = msg; $('bdError').hidden = false; } };
+    if (!dates.length) { fail(t('bdRecent')); return; }
+    if (navigator.onLine === false) { fail(t('offline')); return; }
+    const ctrl = new AbortController();
+    bd.run = { id: site.id, ctrl }; state.batch = ctrl; // counts as the one running analysis
+    renderBuild(site);
+    const rows = []; let grid = null, base = null, pixelHa = 0, lastErr = null;
+    reader.keepScenes = new Map();
+    try {
+      const gap = (Date.parse(dates[1]) - Date.parse(dates[0])) / 864e5;
+      const r = await runChecks(dates, async (d) => {
+        let x;
+        try {
+          x = await runAnalysis({ bbox: site.bbox, polygon: site.polygon, beforeDate: baseline, afterDate: d, windowDays: Math.max(15, Math.min(30, Math.floor(gap / 2))), maxCloud: clampNum($('cloud').value, 0, 100, 30), mode: site.mode });
+        } catch (e) {
+          if (e instanceof CancelledError) throw e;
+          lastErr = e;
+          return { ok: !!e.code && e.code !== 'serviceDown' }; // no clear scene near this date: go on with the next
+        }
+        // Only the baseline scene is worth keeping between dates.
+        for (const key of reader.keepScenes.keys()) if (!key.includes(`|${x.before.id}|`)) reader.keepScenes.delete(key);
+        const sig = `${x.grid.epsg}|${x.width}x${x.height}|${x.before.id}`;
+        if (grid && grid !== sig) return { ok: true };
+        if (x.after.date <= (rows.at(-1)?.date || x.before.date)) return { ok: true };
+        grid = sig; base = x.before.date;
+        pixelHa = ((x.grid.projBbox[2] - x.grid.projBbox[0]) / x.width) * ((x.grid.projBbox[3] - x.grid.projBbox[1]) / x.height) / 1e4;
+        const small = downsampleRgba(imgOf(x, x.afterBands), x.width, x.height, 480);
+        rows.push({ date: x.after.date, classes: x.classes, w: x.width, h: x.height, url: canvasFrom(small.rgba, small.width, small.height).toDataURL('image/jpeg', 0.8) });
+        return { ok: true };
+      }, { signal: ctrl.signal, onProgress: (i, n, d) => { if (dossierId() === site.id) progress('b', t('bdStep', { i: i + 1, n, d }), i / n); } });
+      if (r.stopped === 'user') return;
+      if (r.stopped === 'failures' && lastErr) throw lastErr;
+      if (rows.length < 4) { fail(t('bdFail', { n: rows.length })); return; }
+      const onset = onsetMap(rows.map((x) => x.classes), site.mode === 'radar' ? 6 : 1);
+      const ds = rows.map((x) => x.date), curve = buildCurve(onset, ds, pixelHa);
+      const s = shrinkMap(onset, rows[0].w, rows[0].h, 320);
+      const areaHa = rows[0].classes.reduce((v, c) => v + (c === 254 ? 0 : 1), 0) * pixelHa;
+      await putFrames(site.id, { dates: ds, urls: rows.map((x) => x.url) });
+      if (store.getSite(site.id)) store.updateSite(site.id, { build: { baseline: base, dates: ds, ...curve, areaHa: Math.round(areaHa), mode: site.mode, madeAt: today, w: s.width, h: s.height, map: packMap(s.map) } });
+    } finally {
+      reader.keepScenes = null; bd.run = null; state.batch = null; $('progress').hidden = true;
+      if (dossierId() === site.id && document.body.dataset.view === 'site') renderDossier();
+    }
+  }
 
   // ---------- auto-check on open ----------
   $('dueDays').addEventListener('change', () => { store.setSetting('dueDays', Number($('dueDays').value)); renderSites(); });
@@ -1273,7 +1393,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     const tab = v === 'site' ? 'sites' : v;
     document.querySelectorAll('.tabs a[data-view]').forEach((a) => { if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     document.body.dataset.view = v;
-    if (v !== 'site') map.removeLayer(dossierLayer);
+    if (v !== 'site') { map.removeLayer(dossierLayer); stopBuildPlay(); renderDossier.fitted = null; }
     if (v === 'site') {
       for (const k of Object.keys(overlays)) overlays[k] && map.removeLayer(overlays[k]);
       [aoi, aoiPoly, fleetLayer].forEach((l) => map.removeLayer(l));
@@ -1548,6 +1668,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  setTimeout(() => pruneFrames(store.sites.map((s) => s.id)), 4000);
   setTimeout(() => autoCheckDue().catch(() => {}), 1500);
   if (!store.settings.toured && !location.hash.includes('share=') && !navigator.webdriver) setTimeout(startTour, 900);
   window.__gridsight = { state, store, pipeline };
