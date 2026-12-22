@@ -794,3 +794,24 @@ test('scene coverage handles scenes that cross the antimeridian', () => {
   assert.ok(Math.abs(stac.coverage({ bbox: [179.95, -17.5, -179.5, -16] }, aoi) - 0.375) < 1e-9);
   assert.equal(stac.coverage({ bbox: [170, -17.5, 175, -16] }, aoi), 0);
 });
+
+test('CSV keeps formula-like text as text, and the importer reads it back', async () => {
+  const { parseSitesFile } = await import('../js/core/importer.js');
+  assert.equal(ex.csvEscape('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
+  assert.equal(ex.csvEscape('+1 solar'), "'+1 solar");
+  assert.equal(ex.csvEscape('@sum'), "'@sum");
+  assert.equal(ex.csvEscape('-cmd'), "'-cmd");
+  assert.equal(ex.csvEscape('-12.5'), '-12.5');
+  assert.equal(ex.csvEscape(-12.5), '-12.5');
+  assert.equal(ex.csvEscape('Bhadla'), 'Bhadla');
+  const csv = ex.toCsv([{ name: '=1+1 farm', latitude: 23.5, longitude: 120.5 }]);
+  assert.ok(csv.includes("'=1+1 farm"));
+  assert.equal(parseSitesFile(csv, 'f.csv').sites[0].name, '=1+1 farm');
+});
+
+test('history chart points carry date and value tooltips', async () => {
+  const { historySvg } = await import('../js/core/report.js');
+  const svg = historySvg([{ changedPct: 2.345, after: '2026-11-01' }, { changedPct: 7, after: '2026-12-01', alert: true }], 5);
+  assert.ok(svg.includes('<title>2026-11-01: 2.3%</title>'), svg);
+  assert.ok(svg.includes('<title>2026-12-01: 7.0%</title>'));
+});

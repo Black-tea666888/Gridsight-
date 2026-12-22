@@ -17,7 +17,7 @@ export function historySvg(history, threshold, W = 640, H = 200) {
   const x = (i) => pad.l + (pts.length === 1 ? (W - pad.l - pad.r) / 2 : (i / (pts.length - 1)) * (W - pad.l - pad.r));
   const y = (v) => H - pad.b - (v / max) * (H - pad.t - pad.b);
   const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.changedPct).toFixed(1)}`).join(' ');
-  const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.changedPct).toFixed(1)}" r="4" fill="${p.alert ? '#ff5a1f' : '#1f3cff'}"/>`).join('');
+  const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.changedPct).toFixed(1)}" r="4" fill="${p.alert ? '#ff5a1f' : '#1f3cff'}"><title>${esc(p.after || String(p.checkedAt || '').slice(0, 10))}: ${num(p.changedPct, 1)}%</title></circle>`).join('');
   const ty = y(threshold).toFixed(1);
   const labels = pts.map((p, i) => (i === 0 || i === pts.length - 1 ? `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${pts.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}" font-size="11" fill="#4d5470">${esc(p.after || '')}</text>` : '')).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Changed area per check">

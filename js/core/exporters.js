@@ -7,7 +7,10 @@ const CLASS_NAMES = { 1: 'built_or_panel', 2: 'vegetation_loss', 3: 'vegetation_
 
 export function csvEscape(v) {
   if (v == null) return '';
-  const s = String(v);
+  let s = String(v);
+  // Spreadsheets run a cell that starts with = + - @ as a formula. Site names can come from other
+  // people's files and links, so text that would be read as a formula is kept as text with a leading '.
+  if (typeof v === 'string' && (/^[=+@\t\r]/.test(s) || /^-[^\d.]/.test(s))) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

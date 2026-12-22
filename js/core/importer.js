@@ -77,7 +77,8 @@ function fromCsv(text) {
   const hasPt = ix.lat >= 0 && ix.lon >= 0;
   const hasB = ix.west >= 0 && ix.south >= 0 && ix.east >= 0 && ix.north >= 0;
   if (!hasPt && !hasB) throw new Error('CSV needs lat/lon or west/south/east/north columns');
-  const get = (r, k) => (ix[k] >= 0 ? (r[ix[k]] ?? '').trim() : '');
+  // A leading ' that GridSight (or a spreadsheet) added to keep text from running as a formula is dropped.
+  const get = (r, k) => (ix[k] >= 0 ? (r[ix[k]] ?? '').trim().replace(/^'(?=[=+@-])/, '') : '');
   const sites = []; let skipped = 0;
   rows.slice(1).forEach((r, i) => {
     let bbox = null;

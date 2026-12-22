@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-22
+- Upgrade 36: safer spreadsheet exports. Site names come from imported files and shared links, and a name starting with = + - or @ would run as a formula when a CSV export is opened in Excel or Google Sheets. Such text is now kept as text (with a leading '), and GridSight removes that mark again when the file is imported. The change-history chart on site pages and reports also shows each check's date and value when you hover or tap a point.
+
 ## 2026-12-21
 - Upgrade 35: only one analysis runs at a time. Starting a site check, "Check all due" or Run while another check was running used to start a second one in parallel: they fought over the result panel, and Cancel / Stop could only stop one of them. Now GridSight says another check is still running. Also: switching language during "Check all due" no longer turns the Stop button back into "Check all due".
 - Upgrade 34: the fleet map follows the list filters — only the sites shown are marked, and picking a status or type zooms the map to them. Areas next to the 180° meridian (Fiji, Chukotka, the Aleutians) no longer lose scenes whose footprint crosses it.
