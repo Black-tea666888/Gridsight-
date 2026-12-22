@@ -14,6 +14,8 @@
   .doc table { border-collapse: collapse; width: 100%; font-size: 14px }
   .doc td, .doc th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top }
   .doc code { background: var(--field); padding: 1px 5px; border-radius: 4px }
+  .doc .tech { margin-top: 28px } .doc .tech h2 { font-size: 18px }
+  @media (max-width: 600px) { .top { flex-wrap: nowrap; gap: 8px } .top .tabs { margin-inline-start: auto } .top .langsel { width: auto; flex: none } }
   .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-inline-end: 6px }
   [lang-block] { display: none } html[lang=en] [lang-block=en], html[lang=ja] [lang-block=ja], html[lang=es] [lang-block=es], html[lang=zh-Hant] [lang-block=zh] { display: block }
 </style>
@@ -22,7 +24,7 @@
 <body>
 <header class="top">
   <a class="brand" href="index.html#analyze"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><clipPath id="bm"><rect width="32" height="32" rx="7"/></clipPath><g clip-path="url(#bm)"><rect width="32" height="32" rx="0" fill="#131c52"/><path d="M0 32V24.5a25 25 0 0 1 32 0V32z" fill="#5b73ff"/><path d="M16 9 12.2 20.4h7.6z" fill="#ff8a5c" fill-opacity=".55"/><path d="M8.5 6h5v3.5h-5zM18.5 6h5v3.5h-5z" fill="#b8c4ff"/><rect x="14.2" y="5" width="3.6" height="5.5" rx="1" fill="#fff"/><circle cx="16" cy="20" r="2.6" fill="#ff8a5c"/></g></svg><span><b>GridSight</b></span></a>
-  <nav class="tabs plain"><a href="index.html#analyze">← App</a></nav>
+  <nav class="tabs plain"><a href="index.html#analyze"><span id="backLbl">← App</span></a></nav>
   <label class="sr" for="langPick">Language</label><select id="langPick" class="langsel"><option value="en">English</option><option value="zh">中文</option><option value="ja">日本語</option><option value="es">Español</option></select>
 </header>
 <main class="doc">
@@ -31,6 +33,17 @@
   <div class="plainbox"><h2>The short version</h2>
   <p>Satellites photograph every place on Earth every few days, and the photos are free. GridSight picks a clear photo from each of your two dates, lines them up and colours the spots that look different. Orange means something was probably built.</p>
   <p>It can be wrong. Seasons, wet ground and thin cloud can look like change, and anything smaller than a few houses is hard to see. Use it to notice things, not as proof.</p></div>
+  <h2>Limits</h2>
+  <ul>
+    <li>10&nbsp;m pixels cannot resolve single panels, turbines or small buildings; changes under about 0.1&nbsp;ha are unreliable.</li>
+    <li>Seasonal vegetation, crop cycles, wet/dry soil and sun angle cause false changes. Compare the same season where possible.</li>
+    <li>If nearly the whole area was built over, part of the change is mistaken for a scene-wide shift. Leave some unchanged land around the site.</li>
+    <li>Thin cloud and haze that the scene classification misses can appear as change.</li>
+    <li>The map overlay is stretched linearly over the area; positions can be off by a pixel or two.</li>
+    <li>Results are screening indicators, not survey, engineering, insurance or legal evidence.</li>
+  </ul>
+  <p class="muted">Contains modified Copernicus Sentinel data processed in the browser.</p>
+  <details class="fold card tech"><summary>Technical details</summary>
   <p>GridSight compares two Sentinel-2 Level-2A scenes of the same area and classifies each 10&nbsp;m pixel by how its surface changed. Everything runs in your browser; no imagery or place data is sent to a GridSight server. Searching for a place, or looking up its name, asks the public OpenStreetMap services Photon and Nominatim, and map pictures come from Esri, OpenStreetMap or CARTO.</p>
   <h2>Data</h2>
   <p>Scenes come from the free public catalogues of Element&nbsp;84 Earth Search (AWS) and, as a fallback, Microsoft Planetary Computer. For each date GridSight searches a window of ± days, keeps scenes that fully cover the area under the cloud limit, and picks the one with the least cloud closest to the requested date. Because catalogue cloud cover is measured per 110 km tile, GridSight then checks how clear the scene is over your area and, if less than 70% is clear, tries up to two more candidates and keeps the clearest. Both dates must use the same UTM zone.</p>
@@ -62,22 +75,24 @@
   <p>Each result gets a High / Medium / Low rating with reasons: little clear area, dates more than 40 or 75 days apart in the year (seasonal vegetation and sun angle), change that is mostly vegetation, radar speckle, or a very small area.</p>
   <h2>Monitoring and alerts</h2>
   <p>A monitored site compares its baseline date with the newest clear scene in the last 30 days. If the newly built share of clear pixels (in radar mode, the changed share) reaches the site's threshold and at least 40% of pixels are clear, the site is flagged. Seasonal vegetation does not trigger alerts. Sites and history are stored only in this browser; use Export backup to keep or move them. Alerts appear when you open GridSight — there are no emails or push notifications.</p>
-  <h2>Limits</h2>
-  <ul>
-    <li>10&nbsp;m pixels cannot resolve single panels, turbines or small buildings; changes under about 0.1&nbsp;ha are unreliable.</li>
-    <li>Seasonal vegetation, crop cycles, wet/dry soil and sun angle cause false changes. Compare the same season where possible.</li>
-    <li>If nearly the whole area was built over, part of the change is mistaken for a scene-wide shift. Leave some unchanged land around the site.</li>
-    <li>Thin cloud and haze that the scene classification misses can appear as change.</li>
-    <li>The map overlay is stretched linearly over the area; positions can be off by a pixel or two.</li>
-    <li>Results are screening indicators, not survey, engineering, insurance or legal evidence.</li>
-  </ul>
-  <p class="muted">Contains modified Copernicus Sentinel data processed in the browser.</p>
+  </details>
 </article>
 <article lang-block="zh">
   <h1>怎麼算的</h1>
   <div class="plainbox"><h2>簡單說</h2>
   <p>衛星每隔幾天就會拍到地球上的每個地方，照片是免費的。GridSight 從你選的兩個日期各挑一張清楚的照片，對齊後把不一樣的地方塗上顏色。橘色代表那裡很可能蓋了東西。</p>
   <p>它可能會看錯。季節、潮濕的地面和薄雲都可能像是變化，比幾棟房子還小的東西也很難看見。適合用來發現線索，不能當作證明。</p></div>
+  <h2>限制</h2>
+  <ul>
+    <li>10 公尺像素無法分辨單一光電板、風機或小型建物；小於約 0.1 公頃的變化不可靠。</li>
+    <li>季節性植被、作物週期、土壤乾濕與太陽角度都會造成假變化，盡量比對同一季節。</li>
+    <li>如果整個範圍幾乎都蓋滿，部分變化會被當成整張影像的共同變化。請在地點周圍留一些沒有變動的土地。</li>
+    <li>場景分類沒抓到的薄雲與霧霾可能被當成變化。</li>
+    <li>地圖疊圖以線性方式拉伸到範圍上，位置可能偏差一到兩個像素。</li>
+    <li>結果僅供初步篩查，不能作為測量、工程、保險或法律證據。</li>
+  </ul>
+  <p class="muted">含在瀏覽器中處理的修改後 Copernicus Sentinel 資料。</p>
+  <details class="fold card tech"><summary>技術細節</summary>
   <p>GridSight 比對同一範圍的兩張 Sentinel-2 Level-2A 影像，並依地表變化為每個 10 公尺像素分類。所有運算都在你的瀏覽器裡進行，影像與地點資料不會傳到 GridSight 的伺服器。搜尋地點或查詢地名時，會詢問 OpenStreetMap 的公開服務 Photon 與 Nominatim；地圖圖片來自 Esri、OpenStreetMap 或 CARTO。</p>
   <h2>資料</h2>
   <p>影像來自 Element 84 Earth Search（AWS）的免費公開目錄，失敗時改用 Microsoft Planetary Computer。每個日期會在 ± 天的區間內搜尋，只保留完整涵蓋範圍且低於雲量上限的影像，再選雲量最少、最接近指定日期的一張。由於目錄的雲量是以 110 公里圖幅計算，GridSight 會再檢查範圍內的清晰程度，若不到 70% 清晰，最多再試兩張候選影像並保留最清晰的一張。兩個日期必須落在同一個 UTM 分區。</p>
@@ -109,16 +124,7 @@
   <p>每個結果都會標示高／中／低可信度並列出原因：清晰範圍太少、兩個日期在一年中相差超過 40 或 75 天（季節性植被與太陽角度）、變化大多是植被、雷達斑點雜訊，或範圍太小。</p>
   <h2>監測與警示</h2>
   <p>監測地點會拿基準日期與最近 30 天內最清晰的影像比對。若新建像素（雷達模式為變化像素）占清晰像素的比例達到門檻，且至少 40% 像素清晰，就會標示警示。季節性植被不會觸發警示。地點與紀錄只存在這個瀏覽器，請用「匯出備份」保存或搬移。警示會在開啟 GridSight 時顯示，沒有電子郵件或推播通知。</p>
-  <h2>限制</h2>
-  <ul>
-    <li>10 公尺像素無法分辨單一光電板、風機或小型建物；小於約 0.1 公頃的變化不可靠。</li>
-    <li>季節性植被、作物週期、土壤乾濕與太陽角度都會造成假變化，盡量比對同一季節。</li>
-    <li>如果整個範圍幾乎都蓋滿，部分變化會被當成整張影像的共同變化。請在地點周圍留一些沒有變動的土地。</li>
-    <li>場景分類沒抓到的薄雲與霧霾可能被當成變化。</li>
-    <li>地圖疊圖以線性方式拉伸到範圍上，位置可能偏差一到兩個像素。</li>
-    <li>結果僅供初步篩查，不能作為測量、工程、保險或法律證據。</li>
-  </ul>
-  <p class="muted">含在瀏覽器中處理的修改後 Copernicus Sentinel 資料。</p>
+  </details>
 </article>
 <article lang-block="ja">
   <h1>しくみ</h1>
@@ -159,7 +165,7 @@
   let lang = '';
   try { lang = JSON.parse(localStorage.getItem(KEY) || '{}').settings?.lang; } catch { /* first visit */ }
   if (!OK.includes(lang)) lang = OK.find((l) => navigator.language.toLowerCase().startsWith(l)) || 'en';
-  const apply = () => { document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : lang; pick.value = lang; };
+  const apply = () => { document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : lang; pick.value = lang; document.getElementById('backLbl').textContent = { en: '← Back', zh: '← 返回', ja: '← 戻る', es: '← Volver' }[lang]; };
   pick.addEventListener('change', () => {
     lang = pick.value;
     try { const s = JSON.parse(localStorage.getItem(KEY) || '{"version":1,"sites":[],"settings":{}}'); s.settings = { ...(s.settings || {}), lang }; localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not kept */ }

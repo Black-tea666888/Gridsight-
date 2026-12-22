@@ -581,3 +581,4 @@ body.no-places[data-view=sites] .mapwrap { display: none }
   body[data-view=analyze] .panel :is(.ask, .result, .stage, .stagenav, .summary) { max-width: none; width: 100% }
 }
 @media (min-width: 601px) { body .btn.tooltoggle { display: none } }
+@media (max-width: 600px) { body[data-view=trends] .mapwrap { height: 30vh; min-height: 200px } }

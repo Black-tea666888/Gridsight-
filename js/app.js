@@ -535,6 +535,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
         $('runError').textContent = friendlyError(e); $('runError').hidden = false;
         $('errActions').hidden = false;
         $('radarBtn').hidden = !($('source').value === 'optical' && ['noBefore', 'noAfter', 'allCloud'].includes(e?.code));
+        $('errActions').scrollIntoView({ block: 'center' }); // the tab bar must not cover the way out
       }
     } finally {
       stopScan();
@@ -1001,6 +1002,8 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     }).join('');
     $('alertBadge').hidden = k.alerts === 0;
     $('alertBadge').textContent = String(k.alerts);
+    // The same count on the home-screen icon, where the system supports it.
+    if (k.alerts) navigator.setAppBadge?.(k.alerts).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
     $('autoCheckRow').hidden = all.length === 0;
     $('autoCheck').checked = !!store.settings.autoCheck;
     $('dueRow').hidden = all.length === 0;
@@ -1559,7 +1562,9 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     if (!store.settings.autoCheck || navigator.onLine === false) return;
     const r = await checkBatch({ auto: true });
     if (r?.alerts && 'Notification' in window && Notification.permission === 'granted') {
-      try { new Notification(t('notifyTitle'), { body: t('autoDone', { n: r.done, a: r.alerts }), icon: 'icons/icon-192.png' }); } catch { /* some browsers only allow notifications from a service worker */ }
+      const note = { body: t('autoDone', { n: r.done, a: r.alerts }), icon: 'icons/icon-192.png', tag: 'gridsight-changes' };
+      // Android browsers only accept notifications from the service worker.
+      try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.showNotification(t('notifyTitle'), note); else new Notification(t('notifyTitle'), note); } catch { /* not available */ }
     }
   }
 

@@ -1,6 +1,6 @@
 // GridSight service worker: caches the app shell so it opens offline and installs as an app.
 // Satellite data, map tiles and catalogue searches always go to the network.
-const VERSION = 'gridsight-v49';
+const VERSION = 'gridsight-v50';
 const SHELL = [
   './', './index.html', './methods.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/presets.js', './js/worker.js',
@@ -30,4 +30,10 @@ self.addEventListener('fetch', (e) => {
   const saved = () => caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' });
   const slow = new Promise((resolve) => setTimeout(async () => { const m = await saved(); if (m) resolve(m); }, 2500));
   e.respondWith(Promise.race([net, slow]).catch(async () => (await saved()) || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
+});
+
+// Pressing a notification brings back the open page, or opens the list of places.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('./index.html#sites'))));
 });

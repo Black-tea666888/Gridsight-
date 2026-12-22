@@ -129,6 +129,7 @@ def main():
         ha = float(changed.replace(" ha", "").replace(",", ""))
         assert 85 <= ha <= 115, f"expected ~100 ha changed, got {ha}"
         assert "New buildings or panels" in bars
+        assert page.evaluate("getComputedStyle(document.getElementById('proFold')).display") == "block"
         valid = page.evaluate("window.__gridsight.state.result.stats.validPct")
         assert 85 < valid < 100, f"cloud corner should be masked, valid={valid}"
         page.screenshot(path="tests/out_desktop.png", full_page=False)

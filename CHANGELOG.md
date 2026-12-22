@@ -2,6 +2,12 @@
 
 ## 2026-12-22
 
+### Upgrade 48: notices that arrive, errors with a way out
+- "New change" notifications now work on Android, where they were silently dropped, and open the app when pressed. They still need GridSight to be open.
+- The number of places with new changes also shows on the home-screen icon where supported.
+- After an error, "Try again" and "Use radar" scroll into view instead of sitting under the tab bar.
+- "How it works" opens with the short version and the limits; technical details are folded.
+
 ### Upgrade 47: calmer screens, side-by-side on computers
 - On wide screens the map stays in view on the left while the question and the answer scroll on the right.
 - The map badge appears only when something was found; "0.0 hectares" in warning orange is gone.
