@@ -603,3 +603,5 @@ body.no-places[data-view=sites] .mapwrap { display: none }
 .spot .cap { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 4px 0 6px } .spot .cap b { font-size: 18px } .spot .cap .btn { background: color-mix(in srgb, currentColor 14%, transparent); min-height: 44px }
 #tryFive { width: 100%; margin-top: 10px } #tryFive[hidden] { display: none }
 .card:has(> .bars:empty) { padding-top: 14px } .bars:empty { display: none } .bars:empty + .conf { margin: 0; padding: 0; border: 0 }
+
+#bdVideo { width: 100%; margin-top: 10px; font-variant-numeric: tabular-nums } .clip { margin-top: 12px } .clip video { width: 100%; max-height: 70vh; border-radius: 20px; background: #070a16; display: block; margin-bottom: 10px }

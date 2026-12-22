@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Upgrade 58: a place's history as a short video
+- "Make a video" turns the construction history into a clip of about ten seconds with the date and the area built so far, ready to share or save. It is recorded on the device; nothing is uploaded.
+
 ### Upgrade 57: no more solar panels at the airport
 - Dark roofs and tarmac pass for panels: Taoyuan airport was given 21 ha and 11 MW of new solar. Panel area and power now appear only for places marked as solar.
 

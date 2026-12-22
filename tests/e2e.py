@@ -470,6 +470,11 @@ def main():
         p4.click("#bdPlay"); p4.wait_for_function("document.getElementById('bdPlay').textContent === 'Play' && document.getElementById('bdRange').value === document.getElementById('bdRange').max", timeout=20000)
         assert p4.evaluate("document.documentElement.scrollWidth") <= 390
         p4.locator("#buildCard").screenshot(path="tests/out_timeline.png")
+        p4.click("#bdVideo"); p4.wait_for_selector("#bdClip:not([hidden])", timeout=60000)
+        p4.wait_for_function("document.getElementById('bdClipV').videoWidth === 1080 && document.getElementById('bdClipV').currentTime > 0.5", timeout=15000)
+        with p4.expect_download() as dl: p4.click("#bdClipSave")
+        import os; size = os.path.getsize(dl.value.path()); print("clip:", dl.value.suggested_filename, size); assert size > 30000
+        dl.value.save_as("/tmp/clip" + dl.value.suggested_filename[-5:].lstrip("e"))
         c4.close()
 
         # fleet: example fleet, KPIs, map markers, check a site → thumbnail + numbers

@@ -12,6 +12,7 @@ import { PRESETS, presetName } from './presets.js';
 import { siteReportHtml, fleetReportHtml, historySvg } from './core/report.js';
 import { fleetKpis, fleetOrder, capacityMw, lastCheck, levelOf, levelName, activityFeed, checkQueue, runChecks, fleetRows, fleetGeoJson, STATUS_FILTERS, statusCounts, filterSites } from './core/fleet.js';
 import { timelineDates, startDates, detectBuilt, buildCurve, describeBuild, shrinkMap, packMap, unpackMap, onsetRgba, buildSvg, buildText } from './core/build.js';
+import { clipType, clipMoment, recordClip } from './core/clip.js';
 import { putFrames, getFrames, pruneFrames } from './frames.js';
 import { defaultBaseline, baselineFor, sortSites, clusterPoints, worstStatus } from './core/portfolio.js';
 import { dedupeScenes, nearestScene, datePos, posDate, yearTicks } from './core/scenes.js';
@@ -1486,12 +1487,12 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('bdBody').hidden = !b;
     if (!b) return;
     if (bd.made !== b) {
-      bd.made = b; bd.k = b.dates.length; bd.frames = null;
+      bd.made = b; bd.k = b.dates.length; bd.frames = null; $('bdVideo').hidden = true; dropClip();
       bd.map = b.map ? unpackMap(b.map, b.w * b.h) : null;
       getFrames(site.id).then(async (f) => {
         if (bd.made !== b || !f || f.dates?.join() !== b.dates.join()) return;
         const imgs = await Promise.all(f.urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; })));
-        if (bd.made === b) { bd.frames = imgs; drawBuild(); }
+        if (bd.made === b) { bd.frames = imgs; $('bdVideo').hidden = !clipType(); drawBuild(); }
       });
     }
     $('bdRange').max = String(b.dates.length);
@@ -1516,6 +1517,59 @@ import { fuzzy, highlight } from './core/fuzzy.js';
     $('bdHa').textContent = t('bdBuilt', { ha: fmt(ha, ha < 10 ? 1 : 0) }) + (wait ? ` · ${t('bdWait', { ha: shortHa(wait) })}` : '');
     $('bdChart').innerHTML = buildSvg(b, { W: Math.max(300, Math.round($('bdChart').clientWidth) || 560), H: 210, cursor: k, label: esc(t('bdTitle')), day: monthOf });
   }
+  // ---------- the history as a short video ----------
+  const clip = { ctrl: null, url: null, file: null };
+  function dropClip() {
+    clip.ctrl?.abort(); if (clip.url) URL.revokeObjectURL(clip.url);
+    Object.assign(clip, { ctrl: null, url: null, file: null });
+    $('bdClip').hidden = true; $('bdClipV').removeAttribute('src'); $('bdVideo').textContent = t('bdVideo');
+  }
+  /** Draws the story at a given second: the satellite picture, what stands so far, the date and a progress line. */
+  function clipPainter(site, b, frames) {
+    const W = 1080, H = 1350, P = 56, S = W - P * 2, n = b.dates.length, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
+    const head = (px, w = 800) => { g.font = `${w} ${px}px "Schibsted Grotesk", system-ui, sans-serif`; }, text = (px, w = 400) => { g.font = `${w} ${px}px "IBM Plex Sans", system-ui, sans-serif`; };
+    const steps = frames.map((img, i) => { // everything heavy is prepared once
+      const f = Object.assign(document.createElement('canvas'), { width: S, height: S }), q = f.getContext('2d'), k = Math.min(img.width, img.height);
+      q.imageSmoothingQuality = 'high'; q.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, S, S);
+      const m = Math.min(b.w, b.h); q.imageSmoothingEnabled = false; q.drawImage(canvasFrom(onsetRgba(bd.map, n, i + 1, 120), b.w, b.h), (b.w - m) / 2, (b.h - m) / 2, m, m, 0, 0, S, S);
+      return f;
+    });
+    const max = Math.max(1, b.ha[n - 1]);
+    const draw = (s) => {
+      const m = clipMoment(s, n), from = m.k ? b.ha[m.k - 1] : 0, ha = from + (b.ha[m.k] - from) * m.fade;
+      g.globalAlpha = 1; g.fillStyle = '#070a16'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#93a4ff'; head(30); g.textAlign = 'right'; g.fillText('GridSight', W - P, 80); g.textAlign = 'left';
+      g.fillStyle = '#f1f3ff'; let px = 46; head(px); while (g.measureText(site.name).width > S - 210 && px > 24) head(--px); g.fillText(site.name, P, 84, S - 200);
+      g.save(); g.beginPath(); if (g.roundRect) g.roundRect(P, 122, S, S, 36); else g.rect(P, 122, S, S); g.clip();
+      if (m.k) g.drawImage(steps[m.k - 1], P, 122);
+      g.globalAlpha = m.fade; g.drawImage(steps[m.k], P, 122); g.restore();
+      const y = 122 + S;
+      g.fillStyle = '#f1f3ff'; head(54); g.fillText(monthOf(b.dates[m.k]), P, y + 80);
+      g.fillStyle = '#ff8a5c'; head(54); g.textAlign = 'right'; g.fillText(t('bdBuilt', { ha: fmt(ha, max < 10 ? 1 : 0) }), W - P, y + 80); g.textAlign = 'left';
+      g.fillStyle = '#1e2542'; g.fillRect(P, y + 112, S, 10); g.fillStyle = '#ff8a5c'; g.fillRect(P, y + 112, S * m.at, 10);
+      g.fillStyle = '#8f98bd'; text(22); g.fillText(t('footer'), P, y + 166, S);
+      return m.done;
+    };
+    return { canvas: c, draw, total: clipMoment(0, n).total };
+  }
+  $('bdVideo').addEventListener('click', async () => {
+    if (clip.ctrl) { clip.ctrl.abort(); return; }
+    const site = store.getSite(bd.id), b = site?.build, type = clipType();
+    if (!b || !bd.frames || !type) return;
+    dropClip(); stopBuildPlay();
+    const ctrl = clip.ctrl = new AbortController();
+    try {
+      const p = clipPainter(site, b, bd.frames);
+      const blob = await recordClip(p.canvas, p.draw, { type, signal: ctrl.signal, onProgress: (s) => { $('bdVideo').textContent = t('clipMaking', { p: Math.min(99, Math.round((s / p.total) * 100)) }); } });
+      if (clip.ctrl !== ctrl) return;
+      clip.file = new File([blob], `${safeFileName(site.name || 'gridsight')}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`, { type: blob.type });
+      clip.url = URL.createObjectURL(blob); $('bdClipV').src = clip.url; $('bdClip').hidden = false;
+      $('bdClipShare').hidden = !navigator.canShare?.({ files: [clip.file] });
+      $('bdClipV').play().catch(() => {}); $('bdClip').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch (e) { if (e?.name !== 'AbortError') toast(t('clipFail')); } finally { if (clip.ctrl === ctrl) { clip.ctrl = null; $('bdVideo').textContent = t('bdVideo'); } }
+  });
+  $('bdClipShare').addEventListener('click', () => navigator.share({ files: [clip.file], title: clip.file.name }).catch(() => {}));
+  $('bdClipSave').addEventListener('click', () => { const a = Object.assign(document.createElement('a'), { href: clip.url, download: clip.file.name }); document.body.append(a); a.click(); a.remove(); });
   function stopBuildPlay() { clearInterval(bd.timer); bd.timer = null; $('bdPlay').textContent = t('bdPlay'); }
   $('bdPlay').addEventListener('click', () => {
     if (bd.timer) { stopBuildPlay(); return; }

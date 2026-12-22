@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="modulepreload" href="js/core/analysis.js">
 <link rel="modulepreload" href="js/core/build.js">
+<link rel="modulepreload" href="js/core/clip.js">
 <link rel="modulepreload" href="js/core/exporters.js">
 <link rel="modulepreload" href="js/core/fleet.js">
 <link rel="modulepreload" href="js/core/fuzzy.js">
@@ -321,6 +322,9 @@
             <div id="bdChart"></div>
             <div class="tlrow"><button class="btn primary" id="bdPlay" type="button" data-i18n="bdPlay">Play</button><input type="range" id="bdRange" min="1" max="2" value="2" data-i18n-aria="bdDate" aria-label="Timeline date"></div>
             <div class="bdlegend"><span data-i18n="bdFirst">Built first</span><i></i><span data-i18n="bdLast">Built last</span></div>
+            <button class="btn" id="bdVideo" type="button" data-i18n="bdVideo" hidden>Make a video</button>
+            <div class="clip" id="bdClip" hidden><video id="bdClipV" controls playsinline loop muted></video>
+              <div class="actions wrap"><button class="btn primary" id="bdClipShare" type="button" data-i18n="copyLink">Share</button><button class="btn" id="bdClipSave" type="button" data-i18n="clipSave">Save</button></div></div>
             <label class="autocheck"><input type="checkbox" id="bdTint" checked> <span data-i18n="bdTint">Show build dates</span></label>
           </div>
         </div>
