@@ -165,12 +165,13 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
   if (opts.width) {
     const min = Math.round(MIN_BUILT_M2 / pixelAreaM2);
     // The confirming photo is judged by patch as well: when most of a patch looks built in both photos, the scattered
-    // pixels that missed (sun angle, a passing shadow) belong to it.
+    // pixels that missed (sun angle, a passing shadow) belong to it. Only for large patches: in dense old districts the
+    // same rule raised false alarms by a quarter.
     if (third) {
       const either = cls.map((c) => (c === CLASSES.BUILT || c === CLASSES.MAYBE ? 1 : 0));
       for (const patch of patches(either, opts.width, 1)) {
         let sure = 0; for (const i of patch) if (cls[i] === CLASSES.BUILT) sure++;
-        if (patch.length < min || sure < patch.length * CONFIRM_SHARE) continue;
+        if (patch.length * pixelAreaM2 < CONFIRM_MIN_M2 || sure < patch.length * CONFIRM_SHARE) continue;
         for (const i of patch) if (cls[i] === CLASSES.MAYBE) { cls[i] = CLASSES.BUILT; counts[8]--; counts[1]++; }
       }
     }
@@ -491,7 +492,7 @@ export function confidence(result) {
 }
 
 export const MIN_BUILT_M2 = 600;
-export const CONFIRM_SHARE = 0.6;
+export const CONFIRM_SHARE = 0.6, CONFIRM_MIN_M2 = 10000;
 /** 8-connected patches of class `c`, each a list of pixel indices. */
 export function patches(cls, width, c) {
   const out = [], n = cls.length, seen = new Uint8Array(n);

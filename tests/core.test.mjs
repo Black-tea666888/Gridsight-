@@ -1040,3 +1040,14 @@ test('stories: files exist, dates are in the same season, names in every languag
     assert.ok(Math.min(gap, 365 - gap) <= 30, s.id); assert.ok(s.name && s.zh && s.ja && s.from < s.to);
   }
 });
+
+test('a large patch is confirmed as a whole; small and mostly unconfirmed ones are not', () => {
+  const w = 40, n = w * w, mk = (v) => ({ raw0: new Uint8Array(n), scl: new Uint8Array(n).fill(5), ...Object.fromEntries(['blue', 'green', 'red', 'nir', 'swir'].map((k, j) => [k, new Float32Array(n).fill(v[j])])) });
+  const field = [0.05, 0.08, 0.06, 0.35, 0.18], roof = [0.28, 0.3, 0.32, 0.34, 0.4];
+  const paint = (size, skip = () => false) => { const b = mk(field); for (let y = 2; y < 2 + size; y++) for (let x = 2; x < 2 + size; x++) if (!skip(x, y)) ['blue', 'green', 'red', 'nir', 'swir'].forEach((k, j) => { b[k][y * w + x] = roof[j]; }); return b; };
+  const go = (size, skip) => an.compare(mk(field), paint(size), 100, an.DEFAULT_THRESHOLDS, { width: w, confirm: paint(size, skip) }).stats.byClassHa;
+  const few = (x, y) => (x + y) % 5 === 0, most = (x, y) => (x + y) % 5 !== 0;
+  assert.equal(go(12, few).built, 1.44); assert.equal(go(12, few).maybe, 0);
+  assert.ok(go(12, most).built < 0.5);
+  assert.ok(go(6, few).maybe > 0, 'under one hectare each pixel stands alone');
+});
