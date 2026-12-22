@@ -101,7 +101,7 @@ export class Pipeline {
     onProgress('compare', 0.92);
     const pixelArea = ((grid.projBbox[2] - grid.projBbox[0]) / grid.width) * ((grid.projBbox[3] - grid.projBbox[1]) / grid.height);
     const aoiMask = validRing(polygon) ? polygonMask(polygon, bbox, grid.width, grid.height) : null;
-    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, { ...(aoiMask ? { aoiMask } : {}), ...(C ? { confirm: C.bands } : {}) });
+    const { classes, stats, pv, rawHotspots } = await this.compareFn(sa, sb, pixelArea, thresholds, grid.width, grid.height, { width: grid.width, ...(aoiMask ? { aoiMask } : {}), ...(C ? { confirm: C.bands } : {}) });
     check();
     onProgress('done', 1);
     return {

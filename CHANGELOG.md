@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23
+
+### Upgrade 53: fewer false alarms in old city districts
+- Specks smaller than about 600 square metres no longer count as new building; they are listed as "not confirmed yet". The trade-off: a single new house can land there too.
+
 ## 2026-12-22
 
 ### Upgrade 52: search that keeps out of the way

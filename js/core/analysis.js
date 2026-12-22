@@ -155,6 +155,13 @@ export function compare(before, after, pixelAreaM2, t = DEFAULT_THRESHOLDS, opts
     sumA += ia.ndvi[i]; sumB += ib.ndvi[i];
     sumBa += ia.ndbi[i]; sumBb += ib.ndbi[i];
   }
+  // A few lone pixels are as likely roof glare or a shadow as a new building: they wait for confirmation.
+  if (opts.width) {
+    for (const i of smallPatches(cls, opts.width, CLASSES.BUILT, Math.round(MIN_BUILT_M2 / pixelAreaM2))) {
+      cls[i] = CLASSES.MAYBE; counts[1]--; counts[8]++;
+      if (pv[i]) { pv[i] = 0; newPvN--; }
+    }
+  }
   const ha = (c) => (counts[c] * pixelAreaM2) / 1e4;
   const changed = counts[1] + counts[2] + counts[3] + counts[4] + counts[5] + counts[8];
   return {
@@ -460,4 +467,25 @@ export function confidence(result) {
   }
   if (s.pixels < 400) { score += 1; reasons.push('small'); }
   return { level: score >= 3 ? 'low' : score >= 1 ? 'medium' : 'high', reasons };
+}
+
+export const MIN_BUILT_M2 = 600;
+/** Pixels of class `c` in 8-connected patches smaller than `min` pixels. */
+export function smallPatches(cls, width, c, min) {
+  const out = [], n = cls.length, seen = new Uint8Array(n);
+  if (min < 2) return out;
+  for (let s = 0; s < n; s++) {
+    if (cls[s] !== c || seen[s]) continue;
+    const patch = [s]; seen[s] = 1;
+    for (let k = 0; k < patch.length; k++) {
+      const i = patch[k], x = i % width;
+      for (let dy = -width; dy <= width; dy += width) for (let dx = -1; dx <= 1; dx++) {
+        const j = i + dy + dx;
+        if (x + dx < 0 || x + dx >= width || j < 0 || j >= n || seen[j] || cls[j] !== c) continue;
+        seen[j] = 1; patch.push(j);
+      }
+    }
+    if (patch.length < min) for (const i of patch) out.push(i);
+  }
+  return out;
 }

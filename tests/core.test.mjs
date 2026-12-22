@@ -963,3 +963,14 @@ test('suggestions drop repeats and names that do not match', async () => {
   assert.deepEqual(rankSuggestions([f('New Taichung', 'X', 1, 1), f('Taichung', 'Y', 2, 2)], 'taich').map((x) => x.name), ['Taichung', 'New Taichung']);
   assert.equal(rankSuggestions([{ properties: {} }], 'abc').length, 0);
 });
+
+test('lone built pixels wait for confirmation; real patches stay, and rows do not wrap', async () => {
+  const { smallPatches } = await import('../js/core/analysis.js');
+  const m = [1,1,0,0,0,1,
+             1,1,0,0,0,0,
+             0,0,1,0,0,0,
+             0,0,0,0,0,0];
+  assert.deepEqual(smallPatches(Uint8Array.from(m), 6, 1, 5), [5]);
+  assert.deepEqual(smallPatches(Uint8Array.from(m), 6, 1, 6).sort((a, b) => a - b), [0, 1, 5, 6, 7, 14]);
+  assert.deepEqual(smallPatches(Uint8Array.from(m), 6, 1, 1), []);
+});
