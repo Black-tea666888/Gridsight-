@@ -1,7 +1,7 @@
 import { TEXT } from './text.js';
 import { Glow } from './glow.js';
 import { rankSuggestions } from '../core/geo.js';
-import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby } from './data.js';
+import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals } from './data.js';
 
 const $ = (id) => document.getElementById(id), L = window.L;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -131,7 +131,7 @@ function openCard(html, from) {
 addEventListener('popstate', () => { if (!$('card').hidden) dropCard(); });
 /** Closes for good. dropCard only clears it, for when another card follows at once. */
 function closeCard() { if ($('card').hidden) { dropCard(); return; } dropCard(); if (history.state?.card) history.back(); }
-function dropCard() { $('card').hidden = true; $('card').style.transform = ''; document.body.classList.remove('has-card'); mark.remove(); ring?.remove(); ring = null; S.pick = null; }
+function dropCard() { $('card').hidden = true; $('card').style.transform = ''; document.body.classList.remove('has-card'); mark.remove(); ring?.remove(); ring = null; S.pick = null; S.nation = ''; }
 $('cardX').addEventListener('click', closeCard);
 // Pull the card down to put it away.
 let pull = null;
@@ -141,7 +141,7 @@ const letGo = () => { if (!pull) return; const far = pull.d > 90; pull = null; $
 $('card').addEventListener('touchend', letGo); $('card').addEventListener('touchcancel', letGo);
 $('cardBody').addEventListener('click', async (e) => {
   if (!e.target.closest('.share')) return;
-  const p = S.pick, z = Math.max(4, map.getZoom()), c = p ? { lat: p.lat, lng: p.lon } : map.getCenter(), url = `${location.origin}${location.pathname}#${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}${p ? ',p' : ''}`, title = $('cardBody').querySelector('h2').textContent;
+  const p = S.pick, z = Math.max(4, map.getZoom()), c = p ? { lat: p.lat, lng: p.lon } : map.getCenter(), url = S.nation ? `${location.origin}${location.pathname}#country=${S.nation}` : `${location.origin}${location.pathname}#${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}${p ? ',p' : ''}`, title = $('cardBody').querySelector('h2').textContent;
   try { if (navigator.share) await navigator.share({ title: `GridSight · ${title}`, url }); else { await navigator.clipboard.writeText(url); toast('copied'); } } catch (err) { if (err?.name !== 'AbortError') toast('copyFail'); }
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('menu').hidden = true; closeCard(); } });
@@ -170,7 +170,7 @@ function show(p) {
     if (ha) rows += row(t('size'), `${num(round(ha))} ${esc(t('ha'))}`, t('pitches', { n: num(round(ha / 0.714)) }));
     rows += row(t('power'), esc(t('mw', { n: num(mw < 10 ? mw : round(mw), 1) })), t('homes', { n: num(homes(mw, p.k)) }));
     rows += row(t('built'), esc(p.d.q[p.i] <= 0 ? t('since') : t('around', { d: when(p.d.q[p.i]) })));
-    if (code) rows += row(t('country'), esc(place(code)));
+    if (code) rows += row(t('country'), code.length === 2 ? `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>` : esc(place(code)));
     if (!ha) rows += row(t('cluster'), esc(t('turb', { n: num(nearby(p.d, p.lon, p.lat, 5).n) })));
     if (ha) acts = `<a class="btn main" href="${esc(watchLink(p, ha))}">${esc(t('grew'))}</a>` + g;
   }
@@ -226,11 +226,37 @@ $('q').addEventListener('input', () => {
 });
 $('q').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !$('sug').hidden) { e.preventDefault(); $('sug').querySelector('button').focus(); } if (e.key === 'Escape') $('sug').hidden = true; });
 $('sug').addEventListener('keydown', (e) => { const li = e.target.closest('li'); if (e.key === 'ArrowDown') { e.preventDefault(); li.nextElementSibling?.firstElementChild.focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling?.firstElementChild || $('q')).focus(); } if (e.key === 'Escape') { $('sug').hidden = true; $('q').focus(); } });
-$('sug').addEventListener('click', (e) => { const x = sug[e.target.closest('button')?.dataset.i]; if (!x) return; $('q').value = x.name; $('sug').hidden = true; document.activeElement?.blur(); if (x.code) toCountry(x.code); else around(x.lat, x.lon, x.name); });
-function toCountry(code) {
-  let x = 0, y = 0, n = 0; for (const k of ['solar', 'onshore']) { const d = S.data[k]; if (d) for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { x += d.x[i]; y += d.y[i]; n++; } }
-  if (n) { dropCard(); go(latOf(y / n), lonOf(x / n), n > 5000 ? 4.5 : n > 300 ? 6.5 : 7); }
+$('sug').addEventListener('click', (e) => { const x = sug[e.target.closest('button')?.dataset.i]; if (!x) return; $('q').value = x.name; $('sug').hidden = true; document.activeElement?.blur(); if (x.code) nation(x.code); else around(x.lat, x.lon, x.name); });
+
+// ---------- one country ----------
+const NATION = ['solar', 'onshore', 'offshore'], UPTO = { solar: 26, onshore: 26, offshore: 29 }; // the last quarter each source covers
+const sums = (k) => (S.sums ||= {})[k] ||= totals(S.data[k], S.countries, UPTO[k]);
+/** Years as bars; the last one is lighter because its year is not complete. */
+function bars(a, k) {
+  const v = []; for (let y = 2017; (y - 2017) * 4 < UPTO[k]; y++) v.push([String(y), a[(y - 2017) * 4]]); v.push([when(UPTO[k]), a[UPTO[k]]]);
+  const top = v.at(-1)[1], w = 100 / v.length;
+  return `<svg class="bars" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">${v.map(([, n], i) => { const h = n ? Math.max(1, (n / top) * 33) : 0; return `<rect x="${(i * w + 0.8).toFixed(2)}" y="${(34 - h).toFixed(2)}" width="${(w - 1.6).toFixed(2)}" height="${h.toFixed(2)}" opacity="${i === v.length - 1 ? 0.6 : 1}"/>`; }).join('')}</svg><div class="ends"><span>2017</span><span>${esc(v.at(-1)[0])}</span></div>`;
 }
+async function nation(code) {
+  await ready; if (NATION.some((k) => !S.data[k])) return;
+  dropCard(); S.nation = code; if (playing) play(false);
+  const xs = [], ys = [], big = []; let mwh = 0;
+  for (const k of NATION) { const d = S.data[k]; for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { xs.push(d.x[i]); ys.push(d.y[i]); if (k === 'solar') big.push(i); } }
+  if (!xs.length) { S.nation = ''; toast('notFound'); return; }
+  const parts = NATION.map((k) => {
+    const all = sums(k), a = all.get(code), now = a?.[UPTO[k]]; if (!now) return '';
+    const mw = now * POWER[k], at = [...all.values()].filter((b) => b[UPTO[k]] > now).length + 1, more = now - a[0]; mwh += homes(mw, k);
+    return `<section class="nat" style="--c:${css(k)}"><h3>${esc(t(k))}<em>${esc(t('place', { n: at }))}</em></h3><p><b>${num(round(now))}</b> ${esc(t(k === 'solar' ? 'ha' : 'perW'))}${more >= 1 ? `<span>${esc(t('more', { n: num(round(more)) }))}</span>` : ''}</p>${bars(a, k)}</section>`;
+  }).join('');
+  const d = S.data.solar; big.sort((a, b) => d.s[b] - d.s[a]);
+  openCard(`<h2>${esc(place(code))}</h2><p>${esc(t('homes', { n: num(round(mwh)) }))}</p>${parts}${big.length ? `<h3 class="sub">${esc(t('biggest'))}</h3><ol class="big">${big.slice(0, 5).map((i, n) => `<li><button type="button" data-i="${i}"><em>${n + 1}</em><span>${num(round(hectares(d.s[i])))} ${esc(t('ha'))}<small>${esc(d.q[i] <= 0 ? t('since') : t('around', { d: when(d.q[i]) }))}</small></span><i aria-hidden="true">›</i></button></li>`).join('')}</ol>` : ''}<p class="fine">${esc(t('natNote'))}</p><div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
+  $('cardBody').querySelectorAll('.big button').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.i), p = { k: 'solar', d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on.solar) { S.on.solar = true; showLayers(); } go(p.lat, p.lon, 13.5); show(p); }));
+  // The middle 96% of its lights: far islands do not pull the view out to sea.
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); const at = (v, f) => v[Math.floor((v.length - 1) * f)];
+  const box = [[latOf(at(ys, 0.98)), lonOf(at(xs, 0.02))], [latOf(at(ys, 0.02)), lonOf(at(xs, 0.98))]], small = innerWidth < 900, o = { paddingTopLeft: [small ? 20 : 440, 80], paddingBottomRight: [20, small ? Math.min($('card').offsetHeight + 20, innerHeight * 0.62) : 240], maxZoom: 9, duration: 1.4 };
+  if (calm) map.fitBounds(box, { ...o, animate: false }); else map.flyToBounds(box, o);
+}
+$('cardBody').addEventListener('click', (e) => { const b = e.target.closest('[data-nation]'); if (b) nation(b.dataset.nation); });
 
 $('find').addEventListener('submit', async (e) => {
   e.preventDefault(); clearTimeout(sugT); sugCtl?.abort(); sug = []; $('sug').hidden = true; const q = $('q').value.trim(); if (!q) { $('q').focus(); return; }
@@ -261,16 +287,16 @@ map.on('moveend', publicRoofs);
 
 // ---------- ranking ----------
 function ranking(k = 'solar') {
-  const d = S.data[k]; if (!d) return; const sum = new Map(), box = new Map();
+  const d = S.data[k]; if (!d) return; S.nation = ''; S.pick = null; mark.remove(); ring?.remove(); ring = null; const sum = new Map();
   for (let i = 0; i < d.n; i++) {
     if (S.t < LAST && d.q[i] > S.t) continue; const c = S.countries[d.c[i]]; if (!c) continue;
-    sum.set(c, (sum.get(c) || 0) + (k === 'solar' ? hectares(d.s[i]) : 1)); let b = box.get(c); if (!b) box.set(c, b = [0, 0, 0]); b[0] += d.x[i]; b[1] += d.y[i]; b[2]++;
+    sum.set(c, (sum.get(c) || 0) + (k === 'solar' ? hectares(d.s[i]) : 1));
   }
   const top = [...sum].sort((a, b) => b[1] - a[1]), mine = top.findIndex(([c]) => c === (/-(\w\w)$/.exec(navigator.language || '') || [])[1]?.toUpperCase());
   const line = ([c, v], i) => `<li><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(round(v))}</b></button></li>`;
   openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${['solar', 'onshore', 'offshore'].map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(t(k === 'solar' ? 'ha' : 'perW'))} · ${esc(t('until', { d: S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t('roofRank'))}</p>`);
   $('cardBody').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => ranking(b.dataset.r)));
-  $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { if (!S.on[k]) { S.on[k] = true; showLayers(); } const [x, y, n] = box.get(b.dataset.c); go(latOf(y / n), lonOf(x / n), n > 5000 ? 4.5 : n > 300 ? 6 : 7); if (innerWidth < 900) closeCard(); }));
+  $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => nation(b.dataset.c)));
 }
 $('rankBtn').addEventListener('click', () => ranking(['solar', 'onshore', 'offshore'].find((k) => S.on[k]) || 'solar'));
 $('satBtn').addEventListener('click', () => { S.satBy = 'hand'; base(!S.sat); });
@@ -297,7 +323,7 @@ const ready = (async () => {
     await Promise.all([loadPoints('solar').then((d) => put('solar', d)), loadPoints('offshore').then((d) => put('offshore', d))]); $('load').hidden = true;
     await Promise.all([loadPoints('onshore').then((d) => put('onshore', d)), loadRoofGrid().then((d) => { if (glow) { S.layer.roof = glow.add(d, COLOR.roof, LOOK.roofGrid); S.layer.roof.visible = S.on.roof; } })]);
     detail();
-    if (!saved.seen) { keep({ seen: 1 }); toast('tapHint'); if (!calm && !location.hash) setTimeout(() => { if (S.t >= LAST && !S.pick && $('card').hidden) play(true); }, 900); }
+    if (!saved.seen) { keep({ seen: 1 }); toast('tapHint'); if (!calm && !location.hash && !land) setTimeout(() => { if (S.t >= LAST && !S.pick && $('card').hidden) play(true); }, 900); }
   } catch { if (glow) fail('offline'); }
 })();
 S.ready = ready;
@@ -305,6 +331,8 @@ S.ready = ready;
 // A place in the address can be shared: #lat,lon,zoom
 const h = /^#(-?[\d.]+),(-?[\d.]+),([\d.]+)(,p)?$/.exec(location.hash);
 if (history.state?.card) history.replaceState(null, '', location.href);
+const land = /^#country=([A-Z]{2})$/.exec(location.hash);
+if (land) nation(land[1]);
 if (h) {
   map.setView([Number(h[1]), Number(h[2])], Math.min(19, Math.max(2, Number(h[3]))));
   if (h[4]) ready.then(detail).then(() => { const p = pickAt(L.latLng(Number(h[1]), Number(h[2]))); if (p) show(p); });

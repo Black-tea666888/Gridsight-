@@ -2,6 +2,11 @@
 
 ## 2026-12-23
 
+### Upgrade 68: a page for every country
+- Choosing a country in the ranking, in the search box or on a facility's card opens its page: growth since 2017, place in the world, and its biggest solar farms, each one tap away. It can be shared.
+- The map frames where the country's sites are, without far islands pulling the view out to sea.
+- Checked against satellite photographs: Taiwan's largest sites are real, but the source dates two farms at Changbin to 2017 or earlier although they are newer. "Before 2017" now reads "before 2018, or date unknown", and the page gives growth as "at least" instead of a multiple of 2017.
+
 ### Upgrade 67: draws only what is on screen
 - Close to a city the map used to process every light in the world for each frame. Points are now kept in north-south stripes and only the visible ones are drawn.
 - A phone that cannot keep up draws fewer pixels while the picture moves and sharpens when it stops.

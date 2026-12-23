@@ -78,6 +78,14 @@ export const quarter = (q) => ({ year: 2017 + Math.floor((q + 3) / 4), part: ((q
 /** Megawatts: about 0.55 per hectare of panels (0.4–0.7 in practice), 2.2 per turbine on land and 5 at sea. Rough averages. */
 export const POWER = { solar: 0.55, onshore: 2.2, offshore: 5 };
 
+/** Running totals by country and quarter: hectares when the set has sizes, otherwise how many. */
+export function totals(set, countries, last) {
+  const by = new Map();
+  for (let i = 0; i < set.n; i++) { const c = countries[set.c[i]]; if (!c) continue; let a = by.get(c); if (!a) by.set(c, a = new Float64Array(last + 1)); a[Math.min(last, set.q[i])] += set.s ? hectares(set.s[i]) : 1; }
+  by.forEach((a) => { for (let i = 1; i <= last; i++) a[i] += a[i - 1]; });
+  return by;
+}
+
 /** Everything within `km` of a point: how many of each, and the nearest one. */
 export function nearby(set, lon, lat, km, until = 255) {
   const cx = xOf(lon), cy = yOf(lat), m = metresPerUnit(lat) / 1000, r = km / m; let n = 0, best = Infinity, at = -1;

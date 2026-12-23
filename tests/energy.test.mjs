@@ -51,3 +51,8 @@ test('stripes keep every point and a close view misses none', async () => {
   }
   const [f, e] = span(starts, 8000000, 8000100); assert.ok(e - f < n / 500);
 });
+
+test('country totals build up and add to the whole', () => {
+  const r = E.totals({ n: 4, c: [0, 0, 1, 2], q: [0, 3, 2, 9], s: null }, ['TW', 'JP', ''], 5);
+  assert.deepEqual([...r.get('TW')], [1, 1, 1, 2, 2, 2]); assert.deepEqual([...r.get('JP')], [0, 0, 1, 1, 1, 1]); assert.equal(r.size, 2);
+});

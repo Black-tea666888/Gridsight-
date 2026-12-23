@@ -51,3 +51,11 @@ button, .btn { touch-action: manipulation; transition: transform .12s, backgroun
 @media (min-width: 900px) { .card::before { display: none } }
 @media (prefers-reduced-motion: reduce) { button, .btn { transition: none } }
 .pub.all span { width: 58px; height: 58px; font-size: 17px }
+
+/* One country */
+.nat { padding: 13px 0 12px; border-top: 1px solid var(--line) } .nat h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; font-size: 15px; font-weight: 600 } .nat h3::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); align-self: center } .nat h3 em { margin-inline-start: auto; font-style: normal; font-weight: 400; color: var(--soft) }
+.nat p { margin: 4px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px } .nat p b { font-size: 25px; color: #fff } .nat p span { margin-inline-start: auto; color: var(--c) }
+.bars { display: block; width: 100%; height: 54px } .bars rect { fill: var(--c) } .ends { display: flex; justify-content: space-between; color: var(--soft); font-size: 13px; margin-top: 3px }
+.sub { margin: 8px 0 4px; font-size: 15px } .big { list-style: none; margin: 0 0 10px; padding: 0 } .big button { width: 100%; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; min-height: 52px; text-align: start; padding: 6px; border-radius: 12px } .big button:hover { background: rgba(255, 255, 255, .07) } .big em { font-style: normal; color: var(--soft) } .big small { display: block; color: var(--soft) } .big i { font-style: normal; font-size: 22px; color: var(--soft) }
+.link { color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--soft); padding: 10px 0; margin: -10px 0 }
+@media (min-width: 900px) and (max-width: 1500px) { .has-card .dock { left: auto; right: 86px; transform: none; width: min(760px, calc(100vw - 530px)) } }
