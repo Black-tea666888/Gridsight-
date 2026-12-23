@@ -2,6 +2,11 @@
 
 ## 2026-12-23
 
+### Upgrade 66: smoother in the hand
+- The phone's back button closes an open card, and a card can be pulled down. Suggestions appear while typing (countries at once, from the map's own data). Cards can be shared, and the link opens the same light. Computers get zoom buttons.
+- Panels are solid on phones: blurring glass over a moving picture was costing smoothness.
+- Taipei's public roofs with panels, from the city's open data. The city publishes positions to about 1 km only, so they are shown as an area with a list, not pinned to a wrong building.
+
 ### Upgrade 65: a clean night map
 - CARTO's free dark tiles now carry an "API KEY REQUIRED" watermark, seen on the live site minutes after the new map went up. Both pages use Esri's dark canvas instead.
 

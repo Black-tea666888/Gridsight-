@@ -26,6 +26,14 @@ with sync_playwright() as p:
     g.evaluate("window.__energy.map.setView([53.9, 1.6], 9, { animate: false })"); g.wait_for_timeout(500)
     pt = g.evaluate("(() => { const s = window.__energy, d = s.data.offshore, m = s.map, G = 2 ** 24; for (let i = 0; i < d.n; i++) { const lon = d.x[i] / G * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * d.y[i] / G))) * 180 / Math.PI, q = m.latLngToContainerPoint([lat, lon]); if (q.x > 60 && q.x < 240 && q.y > 150 && q.y < 500) return [q.x, q.y]; } })()")
     g.mouse.click(*pt); g.wait_for_selector("#card:not([hidden])"); assert "離岸風機" in g.text_content("#cardBody h2")
+    # the back button closes the card and keeps the page; a shared link opens the same light
+    g.go_back(); g.wait_for_timeout(300); assert g.is_hidden("#card") and "index.html" in g.url or g.url.split("#")[0].endswith("/index.html")
+    g.mouse.click(*pt); g.wait_for_selector("#card:not([hidden])"); g.evaluate("() => { navigator.share = (o) => { window.__s = o.url; return Promise.resolve(); }; }"); g.click(".share"); link = g.evaluate("window.__s"); assert link.endswith(",p"), link
+    g.click("#cardX"); g.wait_for_timeout(300); assert g.is_hidden("#card")
+    k = c.new_page(); k.route(re.compile(r"https://.*"), lambda r: r.abort()); k.goto(link); k.wait_for_selector("#card:not([hidden])", timeout=10000); assert "離岸風機" in k.text_content("#cardBody h2"); k.close()
+    g.click("#q"); g.fill("#q", "丹"); g.wait_for_selector("#sug button"); assert "丹麥" in g.text_content("#sug"); g.click("#sug button"); g.wait_for_timeout(2200); assert abs(g.evaluate("window.__energy.map.getCenter().lat") - 56) < 1.5
+    g.evaluate("window.__energy.map.setView([25.04, 121.55], 12, { animate: false })"); g.wait_for_selector(".pub"); assert g.locator(".pub").count() == 1; g.locator(".pub").click(); g.wait_for_timeout(1800); assert g.locator(".pub").count() > 20; g.wait_for_timeout(500)
+    at = g.evaluate("[...document.querySelectorAll('.pub')].map(e => e.getBoundingClientRect()).map(r => [r.x + r.width / 2, r.y + r.height / 2]).find(([x, y]) => document.elementFromPoint(x, y)?.closest('.pub'))"); assert at; g.mouse.click(*at); assert g.locator(".pubs li").count() >= 1 and "kW" in g.text_content(".pubs"); g.click("#cardX"); g.wait_for_timeout(300)
     # old shared links still open the comparison tool
     g.goto(B + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01"); g.wait_for_url("**/watch.html#analyze?bbox=*"); assert g.is_visible("#runBtn")
     assert not errors, errors

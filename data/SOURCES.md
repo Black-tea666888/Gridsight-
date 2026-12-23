@@ -5,6 +5,7 @@
 | `solar.bin`, `panels/`, `onshore.bin` | Global Renewables Watch v1.0, solar farms and onshore turbines, 2017 Q4 – 2024 Q2. Robinson et al. 2025, arXiv:2503.14860. https://github.com/microsoft/global-renewables-watch | MIT, below |
 | `offshore.bin` | DeepOWT v3.25.1, offshore turbines to 2025 Q1. Hoeser, Bachofer, Kuenzer 2026, DLR. https://doi.org/10.5281/zenodo.18735421 | CC BY 4.0 |
 | `roof.bin`, `roof/` | © OpenStreetMap contributors: solar generators on roofs, fetched 23 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; these files are offered under the same licence |
+| `taipei.json` | 臺北市再生能源設置資料 (schools, agencies, state property), Taipei City Government. https://data.gov.tw/dataset/144658 | Open Government Data License, Taiwan, version 1.0 |
 
 Changes made: positions rounded to about 2 m, outlines simplified to about 9 m, onshore points within 150 m of an offshore turbine removed.
 The country of an offshore turbine is estimated from the nearest coast with land installations.
