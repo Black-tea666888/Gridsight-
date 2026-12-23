@@ -5,7 +5,7 @@ varying float hot;
 void main() {
   vec2 d = (p + vec2(shift, 0.) - ci - cf) * k;
   gl_Position = vec4(d.x * 2. / view.x, -d.y * 2. / view.y, 0., 1.);
-  hot = flash * clamp(1. - (t - q) / 2.5, 0., 1.);
+  hot = flash * step(.5, q) * clamp(1. - (t - q) / 2.5, 0., 1.); // what stood before 2018 does not flash
   float real = unit > 0. ? sqrt(exp2((s - 1.) / 12.) * 10000. / 3.1416) * 2. * unit : 0.;
   gl_PointSize = clamp(max(base * (1. + grow * s / 160.), real), 1., 64.) * (1. + hot * 1.6);
   if (q > t) gl_Position = vec4(9., 9., 9., 1.);

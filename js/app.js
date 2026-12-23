@@ -69,7 +69,7 @@ import { fuzzy, highlight } from './core/fuzzy.js';
   const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([23.7, 120.9], 7);
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
-  const osmDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO' });
+  const osmDark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Map &copy; Esri' });
   sat.addTo(map);
   const darkMq = window.matchMedia?.('(prefers-color-scheme: dark)');
   L.control.layers({ Satellite: sat, Map: osm, 'Map (dark)': osmDark }, null, { position: 'topright' }).addTo(map);

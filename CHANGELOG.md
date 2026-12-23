@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Upgrade 65: a clean night map
+- CARTO's free dark tiles now carry an "API KEY REQUIRED" watermark, seen on the live site minutes after the new map went up. Both pages use Esri's dark canvas instead.
+
 ### Upgrade 64: GridSight becomes the world's clean-energy map
 - People who tried it said it was in essence the same thing as Earth Diff: comparing two satellite photos. The front page is now something else: 86,340 solar farms, 374,478 turbines on land, 15,100 at sea and 1,273,666 solar roofs on one living map.
 - Play the years since 2017, tap any light to see its size, power and age, find what is within 10 km of you, or see which countries have the most. Close up, the outline of each solar farm and each mapped roof lies over the satellite picture.

@@ -28,11 +28,12 @@ window.__energy = S;
 const map = L.map('map', { zoomControl: false, minZoom: 2, maxZoom: 19, worldCopyJump: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90, attributionControl: false }).setView([24, 60], innerWidth < 700 ? 2 : 3);
 L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 map.createPane('names').style.cssText = 'z-index:640;pointer-events:none';
-const OSM = '&copy; OpenStreetMap', dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, attribution: `${OSM} &copy; CARTO` });
+// Esri's dark canvas; its tiles stop at zoom 16 and are enlarged beyond that.
+const dark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Map &copy; Esri', className: 'night' });
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
-const names = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, pane: 'names', opacity: 0.85 });
+const names = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, pane: 'names', opacity: 0.8 });
 dark.addTo(map); names.addTo(map);
-map.attributionControl.addAttribution('Global Renewables Watch · DeepOWT');
+map.attributionControl.addAttribution('&copy; OpenStreetMap · Global Renewables Watch · DeepOWT');
 function base(on) {
   if (S.sat !== on) { S.sat = on; (on ? sat : dark).addTo(map); map.removeLayer(on ? dark : sat); }
   $('satBtn').setAttribute('aria-pressed', on); $('satBtn').lastElementChild.textContent = t(on ? 'lightDark' : 'lightSat');
