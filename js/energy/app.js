@@ -1,0 +1,245 @@
+import { TEXT } from './text.js';
+import { Glow } from './glow.js';
+import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby } from './data.js';
+
+const $ = (id) => document.getElementById(id), L = window.L;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const KINDS = ['solar', 'roof', 'onshore', 'offshore'];
+const COLOR = { solar: [1, 0.76, 0.2], roof: [1, 0.42, 0.67], onshore: [0.25, 0.92, 0.76], offshore: [0.36, 0.6, 1] };
+const css = (k) => `rgb(${COLOR[k].map((v) => Math.round(v * 255)).join(' ')})`;
+const LAST = 29, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const saved = (() => { try { return JSON.parse(localStorage.getItem('gridsight.energy') || '{}'); } catch { return {}; } })();
+const keep = (o) => { Object.assign(saved, o); try { localStorage.setItem('gridsight.energy', JSON.stringify(saved)); } catch { /* private mode */ } };
+
+let lang = saved.lang || (/^(zh|ja|es)/.exec(navigator.language || '') || ['en'])[0];
+if (!TEXT[lang]) lang = 'en';
+const t = (k, o = {}) => (TEXT[lang][k] ?? TEXT.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => o[n] ?? '');
+const loc = () => ({ zh: 'zh-Hant-TW', ja: 'ja', es: 'es', en: 'en' })[lang];
+const num = (v, d = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: d }).format(v);
+const round = (v) => { const p = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1); return Math.round(v / p) * p; };
+const place = (code) => { if (!code) return ''; if (code.length !== 2) return code; try { return new Intl.DisplayNames([loc()], { type: 'region' }).of(code); } catch { return code; } };
+const when = (q) => { if (q <= 0) return t('since'); const { year, part } = quarter(q); return new Intl.DateTimeFormat(loc(), { year: 'numeric', month: 'short' }).format(new Date(year, part * 3 - 2, 15)); };
+
+// ---------- state ----------
+const S = { data: {}, layer: {}, on: Object.fromEntries(KINDS.map((k) => [k, saved.on?.[k] !== false])), t: LAST, countries: [], roofTotal: 0, tiles: new Map(), roofIndex: new Set(), panelIndex: new Set(), sat: false, satBy: 'auto', pick: null };
+window.__energy = S;
+
+// ---------- map ----------
+const map = L.map('map', { zoomControl: false, minZoom: 2, maxZoom: 19, worldCopyJump: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90, attributionControl: false }).setView([24, 60], innerWidth < 700 ? 2 : 3);
+L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
+map.createPane('names').style.cssText = 'z-index:640;pointer-events:none';
+const OSM = '&copy; OpenStreetMap', dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, attribution: `${OSM} &copy; CARTO` });
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
+const names = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, pane: 'names', opacity: 0.85 });
+dark.addTo(map); names.addTo(map);
+map.attributionControl.addAttribution('Global Renewables Watch · DeepOWT');
+function base(on) {
+  if (S.sat !== on) { S.sat = on; (on ? sat : dark).addTo(map); map.removeLayer(on ? dark : sat); }
+  $('satBtn').setAttribute('aria-pressed', on); $('satBtn').lastElementChild.textContent = t(on ? 'lightDark' : 'lightSat');
+}
+
+let glow = null;
+try { glow = new Glow(map, $('glow')); } catch { fail('noGl'); }
+function fail(k) { $('load').hidden = true; $('toast').textContent = t(k); $('toast').hidden = false; }
+let toastT = 0;
+function toast(k) { $('toast').textContent = t(k); $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 4000); }
+
+const lerp = (z, stops) => { for (let i = 1; i < stops.length; i++) if (z <= stops[i][0]) { const [a, b] = [stops[i - 1], stops[i]], f = Math.max(0, (z - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * f; } return stops.at(-1)[1]; };
+const LOOK = {
+  solar: (z) => (z > 13.5 ? null : { base: lerp(z, [[2, 2.2], [6, 4], [10, 7], [14, 10]]), alpha: lerp(z, [[2, 0.2], [4, 0.36], [6, 0.7], [8, 0.95]]), grow: 1.5 }),
+  onshore: (z) => ({ base: lerp(z, [[2, 1.7], [6, 3], [10, 6], [14, 13], [17, 22]]), alpha: lerp(z, [[2, 0.07], [4, 0.16], [6, 0.45], [8, 0.9]]) }),
+  offshore: (z) => ({ base: lerp(z, [[2, 3.2], [6, 4.5], [10, 7], [14, 13], [17, 22]]), alpha: lerp(z, [[2, 0.6], [6, 0.9]]) }),
+  roofGrid: (z) => (z >= 8 ? null : { base: lerp(z, [[2, 1.8], [5, 3], [8, 8]]), alpha: lerp(z, [[2, 0.16], [5, 0.36], [8, 0.5]]), grow: 1 }),
+  roofTile: (z) => (z < 8 ? null : { base: lerp(z, [[8, 1.7], [9, 2.3], [12, 5], [15, 10], [18, 22]]), alpha: lerp(z, [[8, 0.35], [10, 0.7], [12, 0.95]]) }),
+};
+
+// ---------- detail that loads as you move in ----------
+const tileList = (z) => { const b = map.getBounds(), n = 2 ** z, out = []; const x0 = Math.floor(xOf(b.getWest()) / GRID * n), x1 = Math.floor(xOf(b.getEast()) / GRID * n), y0 = Math.floor(yOf(Math.min(85, b.getNorth())) / GRID * n), y1 = Math.floor(yOf(Math.max(-85, b.getSouth())) / GRID * n); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(`${((x % n) + n) % n}-${y}`); return out; };
+async function detail() {
+  const z = map.getZoom();
+  if (S.satBy === 'auto') base(z >= 12);
+  if (!glow) return;
+  const jobs = [];
+  if (z >= 8 && S.on.roof) for (const k of tileList(8)) if (S.roofIndex.has(k) && !S.tiles.has(k)) {
+    S.tiles.set(k, null); const [x, y] = k.split('-').map(Number);
+    jobs.push(loadRoofTile(x, y).then((d) => { const l = glow.add(d, COLOR.roof, LOOK.roofTile); l.visible = S.on.roof; S.tiles.set(k, l); }).catch(() => S.tiles.delete(k)));
+  }
+  if (z >= 10.5) for (const k of tileList(7)) if (S.panelIndex.has(k) && !glow.lines.has(k)) {
+    const [x, y] = k.split('-').map(Number), hold = { n: 0, p: new Float32Array(0), q: new Float32Array(0), buf: [null, null] }; glow.lines.set(k, hold);
+    jobs.push(loadPanels(x, y).then((d) => { glow.uploadLine(d); glow.lines.set(k, d); glow.soon(); }).catch(() => glow.lines.delete(k)));
+  }
+  // Old tiles go when many have piled up.
+  if (S.tiles.size > 60) { const seen = new Set(tileList(8)); for (const [k, l] of S.tiles) if (l && !seen.has(k)) { glow.remove(l); S.tiles.delete(k); } }
+  await Promise.all(jobs);
+}
+map.on('moveend zoomend', detail);
+
+// ---------- numbers ----------
+function countAt(k, q) {
+  if (k === 'roof') return S.roofTotal;
+  const d = S.data[k]; if (!d) return 0;
+  d.cum ||= (() => { const c = new Uint32Array(LAST + 1); for (let i = 0; i < d.n; i++) c[Math.min(LAST, d.q[i])]++; for (let i = 1; i <= LAST; i++) c[i] += c[i - 1]; return c; })();
+  return d.cum[Math.min(LAST, Math.floor(q))];
+}
+function numbers() {
+  const on = KINDS.filter((k) => S.on[k]);
+  $('num').textContent = num(on.reduce((n, k) => n + countAt(k, S.t), 0)); $('numL').textContent = on.length === 1 ? t(on[0]) : t('all');
+  $('layers').querySelectorAll('button').forEach((b) => { b.querySelector('i').textContent = num(countAt(b.dataset.k, S.t)); b.setAttribute('aria-pressed', S.on[b.dataset.k]); });
+  $('when').textContent = S.t >= LAST ? t('now') : S.t < 1 ? t('before') : String(quarter(Math.floor(S.t)).year);
+  $('time').style.setProperty('--p', `${(S.t / LAST) * 100}%`); $('time').setAttribute('aria-valuetext', $('when').textContent);
+}
+function setTime(q, flash = 0) { S.t = q; if (glow) { glow.t = q >= LAST ? 99 : q; glow.flash = flash; glow.soon(); } $('time').value = Math.round(q); numbers(); }
+
+let playing = 0;
+function play(on = !playing) {
+  cancelAnimationFrame(playing); playing = 0;
+  $('playIcon').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z'); $('play').querySelector('.sr').textContent = t(on ? 'pause' : 'play');
+  if (!on) { setTime(Math.round(S.t)); return; }
+  let q = S.t >= LAST ? 0 : S.t, last = performance.now();
+  const step = (now) => { q += Math.min(100, now - last) / 330; last = now; if (q >= LAST) { play(false); setTime(LAST); return; } setTime(q, 1); playing = requestAnimationFrame(step); };
+  playing = requestAnimationFrame(step);
+}
+$('play').addEventListener('click', () => play());
+$('time').addEventListener('input', (e) => { if (playing) play(false); setTime(Number(e.target.value)); });
+
+// ---------- layer buttons ----------
+$('layers').addEventListener('click', (e) => {
+  const k = e.target.closest('button')?.dataset.k; if (!k) return;
+  const only = KINDS.every((x) => S.on[x]); // the first press on a full map isolates that kind
+  for (const x of KINDS) S.on[x] = only ? x === k : x === k ? !S.on[x] : S.on[x];
+  if (!KINDS.some((x) => S.on[x])) for (const x of KINDS) S.on[x] = true;
+  showLayers(); keep({ on: S.on }); detail();
+});
+function showLayers() {
+  for (const k of KINDS) if (S.layer[k]) S.layer[k].visible = S.on[k];
+  S.tiles.forEach((l) => { if (l) l.visible = S.on.roof; }); if (glow) { glow.showLines = S.on.solar; glow.soon(); } numbers();
+}
+
+// ---------- card ----------
+const mark = L.circleMarker([0, 0], { radius: 15, color: '#fff', weight: 2.5, fill: false, interactive: false });
+let ring = null;
+function openCard(html, from) { $('cardBody').innerHTML = html; $('card').hidden = false; document.body.classList.add('has-card'); $('card').scrollTop = 0; $('card').focus({ preventScroll: true }); openCard.from = from || document.activeElement; }
+function closeCard() { $('card').hidden = true; document.body.classList.remove('has-card'); mark.remove(); ring?.remove(); ring = null; S.pick = null; }
+$('cardX').addEventListener('click', closeCard);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('menu').hidden = true; closeCard(); } });
+const row = (k, v, small) => `<div class="row"><dt>${esc(k)}</dt><dd>${v}${small ? `<small>${esc(small)}</small>` : ''}</dd></div>`;
+const homes = (mw, k) => round(mw * (k === 'solar' ? 1400 : k === 'offshore' ? 3700 : 2400) / 3.6); // yearly MWh per MW over a home's 3.6 MWh
+
+function pickAt(ll) {
+  const z = map.getZoom(), lat = ll.lat, cx = xOf(((ll.lng + 540) % 360) - 180), cy = yOf(lat), perPx = GRID / (256 * 2 ** z); let best = (24 * perPx) ** 2, hit = null;
+  const scan = (d, k) => { for (let i = 0; i < d.n; i++) { if (d.q && S.t < LAST && d.q[i] > S.t) continue; const dx = d.x[i] - cx, dy = d.y[i] - cy; let r = dx * dx + dy * dy; if (k === 'solar') { const size = Math.sqrt(hectares(d.s[i]) * 1e4 / Math.PI) / metresPerUnit(lat); r = Math.max(0, Math.sqrt(r) - size) ** 2; } if (r < best) { best = r; hit = { k, i, d }; } } };
+  for (const k of ['onshore', 'offshore', 'solar']) if (S.on[k] && S.data[k]) scan(S.data[k], k);
+  if (S.on.roof && z >= 9) S.tiles.forEach((l) => l && scan(l.set, 'roof'));
+  return hit && { k: hit.k, i: hit.i, d: hit.d, lon: lonOf(hit.d.x[hit.i]), lat: latOf(hit.d.y[hit.i]) };
+}
+function watchLink(p, ha) {
+  const q = p.d.q[p.i], { year } = quarter(q), side = Math.min(12, Math.max(2, Math.sqrt(ha / 100) * 1.8)) / 2, dLat = side / 111.32, dLon = dLat / Math.cos(p.lat * Math.PI / 180);
+  const from = q <= 0 ? '2017-06-01' : `${Math.max(2017, year - 1)}-06-01`, now = new Date(); now.setMonth(5, 15); if (now > new Date()) now.setFullYear(now.getFullYear() - 1);
+  return `watch.html#analyze?bbox=${[p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat].map((v) => v.toFixed(5)).join(',')}&b=${from}&a=${now.toISOString().slice(0, 10)}&go=1`;
+}
+function show(p) {
+  S.pick = p; ring?.remove(); ring = null; mark.setLatLng([p.lat, p.lon]).addTo(map);
+  const g = `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/@${p.lat.toFixed(6)},${p.lon.toFixed(6)},${p.k === 'roof' ? 20 : p.k === 'offshore' ? 14 : 17}z/data=!3m1!1e3">${esc(t('google'))}</a>`;
+  let rows = '', acts = g;
+  if (p.k === 'roof') rows = `<p>${esc(t('roofNote'))}</p>`;
+  else {
+    const code = S.countries[p.d.c[p.i]], ha = p.k === 'solar' ? hectares(p.d.s[p.i]) : 0, mw = p.k === 'solar' ? ha * POWER.solar : POWER[p.k];
+    if (ha) rows += row(t('size'), `${num(round(ha))} ${esc(t('ha'))}`, t('pitches', { n: num(round(ha / 0.714)) }));
+    rows += row(t('power'), esc(t('mw', { n: num(mw < 10 ? mw : round(mw), 1) })), t('homes', { n: num(homes(mw, p.k)) }));
+    rows += row(t('built'), esc(p.d.q[p.i] <= 0 ? t('since') : t('around', { d: when(p.d.q[p.i]) })));
+    if (code) rows += row(t('country'), esc(place(code)));
+    if (!ha) rows += row(t('cluster'), esc(t('turb', { n: num(nearby(p.d, p.lon, p.lat, 5).n) })));
+    if (ha) acts = `<a class="btn main" href="${esc(watchLink(p, ha))}">${esc(t('grew'))}</a>` + g;
+  }
+  openCard(`<h2 style="--c:${css(p.k)}">${esc(t(`c_${p.k}`))}</h2><dl>${rows}</dl><div class="acts">${acts}</div>`);
+}
+map.on('click', (e) => {
+  $('menu').hidden = true; $('menuBtn').setAttribute('aria-expanded', false);
+  const p = pickAt(e.latlng);
+  if (!p) { closeCard(); return; }
+  if (map.getZoom() < 9) map.flyTo([p.lat, p.lon], 12.5, { duration: calm ? 0 : 1.6 });
+  show(p);
+});
+
+// ---------- near a place ----------
+async function around(lat, lon, title) {
+  const km = 10; closeCard();
+  ring = L.circle([lat, lon], { radius: km * 1000, color: '#fff', weight: 1.5, dashArray: '3 7', fill: false, interactive: false }).addTo(map);
+  map.fitBounds(ring.getBounds(), { paddingTopLeft: [10, 70], paddingBottomRight: [10, innerWidth < 900 ? Math.min(330, innerHeight * 0.45) : 10], animate: false });
+  await Promise.all([ready, detail()]); await detail();
+  const list = KINDS.map((k) => {
+    if (k === 'roof') { let n = 0, at = null; S.tiles.forEach((l) => { if (!l) return; const r = nearby(l.set, lon, lat, km); n += r.n; if (r.km != null && (!at || r.km < at.km)) at = { km: r.km, set: l.set, i: r.at }; }); return { k, n, near: at }; }
+    const d = S.data[k]; if (!d) return { k, n: 0 }; const r = nearby(d, lon, lat, km); return { k, n: r.n, near: r.at < 0 ? null : { km: r.km, set: d, i: r.at } };
+  });
+  openCard(`<h2>${esc(title || t('near'))}</h2><p>${esc(t('nearT', { k: km }))}</p><ul class="near">${list.map((x, i) => `<li><button type="button" data-n="${i}" ${x.near ? '' : 'disabled'} style="--c:${css(x.k)}"><b>${num(x.n)}</b><span>${esc(t(x.k))}<small>${x.near ? `${esc(t('nearest'))} ${esc(t('km', { n: num(x.near.km, x.near.km < 10 ? 1 : 0) }))}` : esc(t('none'))}</small></span></button></li>`).join('')}</ul><p class="fine">${esc(t('nearNote'))} <a href="https://www.openstreetmap.org/edit#map=19/${lat.toFixed(5)}/${lon.toFixed(5)}" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></p>`);
+  S.near = list;
+  $('cardBody').querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { const x = list[b.dataset.n], p = { k: x.k, d: x.near.set, i: x.near.i }; p.lon = lonOf(p.d.x[p.i]); p.lat = latOf(p.d.y[p.i]); if (!S.on[p.k]) { S.on[p.k] = true; showLayers(); } go(p.lat, p.lon, p.k === 'roof' ? 18 : p.k === 'solar' ? 15 : 15); show(p); }));
+}
+const go = (lat, lon, z) => (calm ? map.setView([lat, lon], z) : map.flyTo([lat, lon], z, { duration: 1.6 }));
+$('nearBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) { toast('noLoc'); return; }
+  $('nearBtn').classList.add('busy');
+  navigator.geolocation.getCurrentPosition((p) => { $('nearBtn').classList.remove('busy'); around(p.coords.latitude, p.coords.longitude); }, () => { $('nearBtn').classList.remove('busy'); toast('noLoc'); $('q').focus(); }, { timeout: 12000, maximumAge: 6e5 });
+});
+$('find').addEventListener('submit', async (e) => {
+  e.preventDefault(); const q = $('q').value.trim(); if (!q) { $('q').focus(); return; }
+  const m = /^(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)$/.exec(q); $('q').blur();
+  if (m && Math.abs(m[1]) <= 85 && Math.abs(m[2]) <= 180) { around(Number(m[1]), Number(m[2]), q); return; }
+  try {
+    const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=${loc()}&q=${encodeURIComponent(q)}`)).json();
+    if (!j[0]) { toast('notFound'); return; }
+    const b = j[0].boundingbox.map(Number), name = j[0].display_name.split(',')[0];
+    if (b[1] - b[0] > 1.2) { closeCard(); map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { paddingBottomRight: [0, 160] }); } else around(Number(j[0].lat), Number(j[0].lon), name);
+  } catch { toast('notFound'); }
+});
+
+// ---------- ranking ----------
+function ranking(k = 'solar') {
+  const d = S.data[k]; if (!d) return; const sum = new Map(), box = new Map();
+  for (let i = 0; i < d.n; i++) {
+    if (S.t < LAST && d.q[i] > S.t) continue; const c = S.countries[d.c[i]]; if (!c) continue;
+    sum.set(c, (sum.get(c) || 0) + (k === 'solar' ? hectares(d.s[i]) : 1)); let b = box.get(c); if (!b) box.set(c, b = [0, 0, 0]); b[0] += d.x[i]; b[1] += d.y[i]; b[2]++;
+  }
+  const top = [...sum].sort((a, b) => b[1] - a[1]), mine = top.findIndex(([c]) => c === (/-(\w\w)$/.exec(navigator.language || '') || [])[1]?.toUpperCase());
+  const line = ([c, v], i) => `<li><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(round(v))}</b></button></li>`;
+  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${['solar', 'onshore', 'offshore'].map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(t(k === 'solar' ? 'ha' : 'perW'))} · ${esc(t('until', { d: S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t('roofRank'))}</p>`);
+  $('cardBody').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => ranking(b.dataset.r)));
+  $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { if (!S.on[k]) { S.on[k] = true; showLayers(); } const [x, y, n] = box.get(b.dataset.c); go(latOf(y / n), lonOf(x / n), n > 5000 ? 4.5 : n > 300 ? 6 : 7); if (innerWidth < 900) closeCard(); }));
+}
+$('rankBtn').addEventListener('click', () => ranking(['solar', 'onshore', 'offshore'].find((k) => S.on[k]) || 'solar'));
+$('satBtn').addEventListener('click', () => { S.satBy = 'hand'; base(!S.sat); });
+
+// ---------- menu, language ----------
+$('menuBtn').addEventListener('click', () => { $('menu').hidden = !$('menu').hidden; $('menuBtn').setAttribute('aria-expanded', !$('menu').hidden); });
+$('aboutBtn').addEventListener('click', () => { $('menu').hidden = true; openCard(`<h2>${esc(t('aboutT'))}</h2>${[1, 2, 3, 4].map((i) => `<p>${TEXT[lang][`about${i}`]}</p>`).join('')}<div class="acts"><a class="btn" href="https://wiki.openstreetmap.org/wiki/Tag:generator:source=solar" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></div>`); });
+$('langs').addEventListener('click', (e) => { const l = e.target.closest('button')?.dataset.l; if (l) { lang = l; keep({ lang }); $('menu').hidden = true; closeCard(); words(); } });
+function words() {
+  document.documentElement.lang = { zh: 'zh-Hant', en: 'en', ja: 'ja', es: 'es' }[lang];
+  document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); $('q').placeholder = t('search'); $('q').setAttribute('aria-label', t('search')); $('time').setAttribute('aria-label', t('built')); $('map').setAttribute('aria-label', t('tag'));
+  $('play').querySelector('.sr').textContent = t('play');
+  $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
+  $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
+  base(S.sat); numbers();
+}
+words();
+
+// ---------- load ----------
+const put = (k, d, look = LOOK[k]) => { S.data[k] = d; if (glow) { S.layer[k] = glow.add(d, COLOR[k], look); S.layer[k].visible = S.on[k]; } numbers(); };
+const ready = (async () => {
+  try {
+    const meta = await (await fetch('data/meta.json')).json(); S.countries = meta.countries; S.roofTotal = meta.roofs; S.roofIndex = new Set(meta.roofTiles); S.panelIndex = new Set(meta.panelTiles); numbers();
+    await Promise.all([loadPoints('solar').then((d) => put('solar', d)), loadPoints('offshore').then((d) => put('offshore', d))]); $('load').hidden = true;
+    await Promise.all([loadPoints('onshore').then((d) => put('onshore', d)), loadRoofGrid().then((d) => { if (glow) { S.layer.roof = glow.add(d, COLOR.roof, LOOK.roofGrid); S.layer.roof.visible = S.on.roof; } })]);
+    detail();
+    if (!saved.seen) { keep({ seen: 1 }); toast('tapHint'); if (!calm && !location.hash) setTimeout(() => { if (S.t >= LAST && !S.pick && $('card').hidden) play(true); }, 900); }
+  } catch { if (glow) fail('offline'); }
+})();
+S.ready = ready;
+
+// A place in the address can be shared: #lat,lon,zoom
+const h = /^#(-?[\d.]+),(-?[\d.]+),([\d.]+)$/.exec(location.hash);
+if (h) map.setView([Number(h[1]), Number(h[2])], Math.min(19, Math.max(2, Number(h[3]))));
+map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.replaceState(null, '', z > 3.5 ? `#${c.lat.toFixed(4)},${(((c.lng + 540) % 360) - 180).toFixed(4)},${z}` : location.pathname + location.search); });
+addEventListener('hashchange', () => { if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed
+S.map = map; S.around = around; S.setTime = setTime; S.show = show;
+if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === '127.0.0.1') navigator.serviceWorker?.register('sw.js').catch(() => {});

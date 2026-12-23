@@ -2,6 +2,12 @@
 
 ## 2026-12-23
 
+### Upgrade 64: GridSight becomes the world's clean-energy map
+- People who tried it said it was in essence the same thing as Earth Diff: comparing two satellite photos. The front page is now something else: 86,340 solar farms, 374,478 turbines on land, 15,100 at sea and 1,273,666 solar roofs on one living map.
+- Play the years since 2017, tap any light to see its size, power and age, find what is within 10 km of you, or see which countries have the most. Close up, the outline of each solar farm and each mapped roof lies over the satellite picture.
+- The before/after comparison moved to its own page (watch.html) and opens from a solar farm as "Watch it being built". Old shared links still work.
+- Known gaps: rooftops depend on OpenStreetMap volunteers and are nearly absent in Taiwan and most of Asia; farms and land turbines end in mid-2024, offshore in early 2025.
+
 ### Upgrade 63: large sites are confirmed as a whole
 - In patches of a hectare or more, if at least 60% looks built in both recent photos the rest of the patch counts too, instead of being left as "not confirmed yet". On real scenes: TSMC Arizona 94 → 122 ha, Bhadla 1,590 → 1,769, Benban 2,886 → 2,942; dense districts barely move (Taichung 13.5 → 13.8, Ximending 13.8 → 15.4).
 - Known weakness: bare winter farmland can still pass for new building (about 130 of 2,500 ha in an Iowa test area).

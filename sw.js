@@ -1,8 +1,8 @@
 // GridSight service worker: caches the app shell so it opens offline and installs as an app.
 // Satellite data, map tiles and catalogue searches always go to the network.
-const VERSION = 'gridsight-v65';
+const VERSION = 'gridsight-v66';
 const SHELL = [
-  './', './index.html', './methods.html', './css/style.css', './manifest.webmanifest',
+  './', './index.html', './watch.html', './css/energy.css', './js/energy/app.js', './js/energy/data.js', './js/energy/glow.js', './js/energy/text.js', './data/meta.json', './data/solar.bin', './data/offshore.bin', './methods.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/presets.js', './js/stories.js', './js/worker.js',
   './js/core/analysis.js', './js/core/exporters.js', './js/core/geo.js', './js/core/i18n.js',
   './js/core/pipeline.js', './js/core/report.js', './js/core/fleet.js', './js/core/scenes.js', './js/core/fuzzy.js', './js/core/raster.js', './js/core/stac.js', './js/core/store.js', './js/core/importer.js', './js/core/portfolio.js', './js/core/build.js', './js/core/clip.js', './js/frames.js',
@@ -35,5 +35,5 @@ self.addEventListener('fetch', (e) => {
 // Pressing a notification brings back the open page, or opens the list of places.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('./index.html#sites'))));
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('./watch.html#sites'))));
 });

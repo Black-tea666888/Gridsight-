@@ -10,7 +10,7 @@ CASES = [("radar", "Topaz control radar", 3), ("radar", "Benban radar", 1), ("ra
 
 
 def run_case(page, source, label, preset):
-    page.goto(BASE + "/index.html")
+    page.goto(BASE + "/watch.html")
     page.wait_for_selector("#preset option:nth-child(2)", state="attached")
     page.evaluate("document.querySelectorAll('details.fold').forEach((d) => { d.open = true; })")
     page.select_option("#preset", str(preset))
@@ -46,7 +46,7 @@ TIMELINES = [(1, "Benban"), (3, "Topaz control")]
 def run_timeline(b, preset, label):
     """Construction timeline on a real site, through the same button a visitor presses."""
     page = b.new_page(viewport={"width": 1300, "height": 900})
-    page.goto(BASE + "/index.html#sites")
+    page.goto(BASE + "/watch.html#sites")
     page.evaluate("""async (i) => { const { PRESETS } = await import('./js/presets.js'); const { bboxFromCenter } = await import('./js/core/geo.js'); const p = PRESETS[i];
         window.__gridsight.store.state.sites = [];
         const s = window.__gridsight.store.addSite({ name: p.name, type: p.type, bbox: bboxFromCenter(p.lat, p.lon, p.side), threshold: 5, baselineDate: p.before }); location.hash = '#site?id=' + s.id; }""", preset)
@@ -66,7 +66,7 @@ def run_visitor(b):
     for lang, bbox in [("zh-TW", "120.27,22.99,120.30,23.02"), ("en-US", "-112.175,33.762,-112.142,33.789"), ("ja-JP", "130.83,32.87,130.86,32.90")]:
         c = b.new_context(viewport={"width": 390, "height": 844}, locale=lang, is_mobile=True, has_touch=True)
         page = c.new_page(); t0 = time.time()
-        page.goto(f"{BASE}/index.html#analyze?bbox={bbox}&b=2021-10-20&a=2025-10-20&go=1")
+        page.goto(f"{BASE}/watch.html#analyze?bbox={bbox}&b=2021-10-20&a=2025-10-20&go=1")
         page.wait_for_function("window.__gridsight.state.result || !document.querySelector('#runError').hidden", timeout=180000)
         took = time.time() - t0
         page.wait_for_timeout(4000)

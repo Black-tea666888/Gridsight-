@@ -88,7 +88,7 @@ def main():
         page.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"features": [{"properties": {"name": "Yancheng Road", "district": "Yancheng", "city": "Tainan"}}]}) if "/reverse" in r.request.url else json.dumps({"features": [
             {"geometry": {"coordinates": [120.68, 24.14]}, "properties": {"name": "Taichung", "country": "Taiwan"}},
             {"geometry": {"coordinates": [120.09, 23.13]}, "properties": {"name": "Qigu", "city": "Tainan", "country": "Taiwan"}}]})))
-        page.goto(BASE + "/index.html")
+        page.goto(BASE + "/watch.html")
         page.wait_for_selector("#preset option:nth-child(2)", state="attached")
         page.wait_for_function("document.querySelector('link[rel=stylesheet][href*=\"fonts.googleapis\"]').media === 'all'", timeout=8000)
         assert page.locator(".story").count() == 5 and page.is_visible("#stories")
@@ -100,7 +100,7 @@ def main():
 
         # searching a name says which place was used and offers the others
         pf = ctx.new_page(); pf.on("pageerror", lambda e: errors.append(str(e)))
-        pf.goto(BASE + "/index.html#analyze"); pf.wait_for_selector("#preset option:nth-child(2)", state="attached")
+        pf.goto(BASE + "/watch.html#analyze"); pf.wait_for_selector("#preset option:nth-child(2)", state="attached")
         pf.route("https://nominatim.openstreetmap.org/search**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps([
             {"lat": "23.11", "lon": "120.275", "display_name": "Fab 14, A Road, Xinshi, Tainan, 744, Taiwan"}, {"lat": "23.12", "lon": "120.255", "display_name": "Fab 18 <b>x</b>, B Road, Shanhua, Tainan, 744, Taiwan"}])))
         pf.fill("#place", "Fab"); pf.click("#searchForm button"); pf.wait_for_selector("#found:not([hidden])")
@@ -422,7 +422,7 @@ def main():
         assert page.text_content("#view-sites h2") == "我的地點"
 
         # share link restores area and dates
-        page.goto(BASE + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01")
+        page.goto(BASE + "/watch.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01")
         page.reload()
         assert page.input_value("#dBefore") == "2023-11-01"
         assert "120.07" in page.input_value("#bbox")
@@ -455,7 +455,7 @@ def main():
         p4.on("pageerror", lambda e: errors.append("timeline: " + str(e)))
         p4.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         p4.route("https://earth-search.aws.element84.com/v1/search", dated)
-        p4.goto(BASE + "/index.html#sites")
+        p4.goto(BASE + "/watch.html#sites")
         p4.click("#starterFleet"); p4.locator(".site h3 a", has_text="Qigu").click()
         p4.wait_for_selector("#bdRun")
         assert p4.is_hidden("#bdBody")
@@ -465,7 +465,7 @@ def main():
         said = p4.text_content("#bdText"); print("timeline:", said)
         assert re.search(r"Building began between \d+ \w+ (2020|2021) and \d+ \w+ 2022", said) and "mostly stopped" in said, said
         assert p4.locator("#bdChart circle").count() >= 8
-        p4.goto(BASE + "/index.html#sites"); p4.reload(); p4.locator(".site h3 a", has_text="Qigu").click()
+        p4.goto(BASE + "/watch.html#sites"); p4.reload(); p4.locator(".site h3 a", has_text="Qigu").click()
         p4.wait_for_function("document.getElementById('bdCanvas').width > 200")
         p4.wait_for_timeout(500)
         late = p4.text_content("#bdHa"); p4.focus("#bdRange"); p4.keyboard.press("Home")
@@ -479,7 +479,7 @@ def main():
         import os; size = os.path.getsize(dl.value.path()); print("clip:", dl.value.suggested_filename, size); assert size > 30000
         dl.value.save_as("/tmp/clip" + dl.value.suggested_filename[-5:].lstrip("e"))
         # from a result straight to the story
-        p4.goto(BASE + "/index.html#analyze"); p4.fill("#place", "23.131, 120.092"); p4.click("#searchForm button"); p4.wait_for_timeout(300); p4.click("[data-q='5']"); p4.click("#runBtn")
+        p4.goto(BASE + "/watch.html#analyze"); p4.fill("#place", "23.131, 120.092"); p4.click("#searchForm button"); p4.wait_for_timeout(300); p4.click("[data-q='5']"); p4.click("#runBtn")
         p4.wait_for_selector("#storyBtn:not([hidden])", timeout=30000); p4.click("#storyBtn")
         p4.wait_for_function("location.hash.startsWith('#site?id=') && document.getElementById('bdBody').offsetHeight > 0", timeout=90000)
         c4.close()
@@ -490,7 +490,7 @@ def main():
         p3.on("pageerror", lambda e: errors.append("fleet: " + str(e)))
         p3.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
         p3.route("https://earth-search.aws.element84.com/v1/search", stac_handler)
-        p3.goto(BASE + "/index.html#sites")
+        p3.goto(BASE + "/watch.html#sites")
         p3.click("#starterFleet")
         p3.wait_for_selector(".site")
         assert p3.locator(".site").count() == 3
@@ -499,7 +499,7 @@ def main():
         qigu = p3.locator(".site", has_text="Qigu")
         qigu.locator('button[data-act="check"]').click()
         p3.wait_for_function("document.querySelector('.site img.thumb')", timeout=30000)
-        p3.goto(BASE + "/index.html#sites")
+        p3.goto(BASE + "/watch.html#sites")
         p3.wait_for_selector(".site img.thumb")
         print("fleet kpis:", p3.text_content("#kpis").replace("\n", " ")[:160])
         assert p3.locator("#feed li").count() >= 1, "activity feed"
@@ -593,7 +593,7 @@ def main():
         mp = m.new_page()
         mp.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
         mp.route(re.compile(r"https://(tile\.openstreetmap|server\.arcgisonline|fonts\.|[a-d]\.basemaps).*"), lambda r: r.abort())
-        mp.goto(BASE + "/index.html")
+        mp.goto(BASE + "/watch.html")
         # the tab bar stays at the bottom on every page
         for v in ("sites", "analyze", "trends"):
             mp.evaluate(f"location.hash = '#{v}'"); mp.wait_for_timeout(200)

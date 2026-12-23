@@ -1,0 +1,33 @@
+# Data in this folder
+
+| Files | Source | Licence |
+|---|---|---|
+| `solar.bin`, `panels/`, `onshore.bin` | Global Renewables Watch v1.0, solar farms and onshore turbines, 2017 Q4 – 2024 Q2. Robinson et al. 2025, arXiv:2503.14860. https://github.com/microsoft/global-renewables-watch | MIT, below |
+| `offshore.bin` | DeepOWT v3.25.1, offshore turbines to 2025 Q1. Hoeser, Bachofer, Kuenzer 2026, DLR. https://doi.org/10.5281/zenodo.18735421 | CC BY 4.0 |
+| `roof.bin`, `roof/` | © OpenStreetMap contributors: solar generators on roofs, fetched 23 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; these files are offered under the same licence |
+
+Changes made: positions rounded to about 2 m, outlines simplified to about 9 m, onshore points within 150 m of an offshore turbine removed.
+The country of an offshore turbine is estimated from the nearest coast with land installations.
+
+## MIT licence (Global Renewables Watch)
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE

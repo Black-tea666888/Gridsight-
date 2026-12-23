@@ -1,14 +1,14 @@
 {
   "name": "GridSight",
   "short_name": "GridSight",
-  "description": "See what got built, from space.",
+  "description": "The world's solar panels and wind turbines on one map.",
   "start_url": "./index.html",
   "id": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#070a16",
-  "theme_color": "#070a16",
+  "background_color": "#05070f",
+  "theme_color": "#05070f",
   "categories": [
     "utilities",
     "education"
@@ -29,12 +29,12 @@
   ],
   "shortcuts": [
     {
-      "name": "See changes",
-      "url": "./index.html#analyze"
+      "name": "Before and after",
+      "url": "./watch.html#analyze"
     },
     {
       "name": "My places",
-      "url": "./index.html#sites"
+      "url": "./watch.html#sites"
     }
   ]
 }

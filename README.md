@@ -2,9 +2,11 @@
 
 [![tests](https://github.com/Black-tea666888/Gridsight-/actions/workflows/test.yml/badge.svg)](https://github.com/Black-tea666888/Gridsight-/actions/workflows/test.yml)
 
-See what got built, from space. Pick any place on Earth, press one button, and GridSight compares two free satellite photos and tells you what is new.
+The world's solar farms, solar roofs and wind turbines on one living map. Tap any light to see its size, power and age, find what is near you, or play the years since 2017.
 
-GridSight compares two free Sentinel-2 images of the same area, maps what changed at 10 m resolution, and keeps a watch list of monitored sites with alerts and history. It runs entirely in the browser: no server, no account, no cost.
+It runs entirely in the browser: no server, no account, no cost. Data and licences: [data/SOURCES.md](data/SOURCES.md); how the files are built: `tools/build_energy.py`.
+
+A second page, `watch.html`, compares two free Sentinel-2 photos of a place and shows what was built. The rest of this file describes that tool.
 
 ## Features
 
@@ -66,7 +68,7 @@ python3 tests/e2e.py                      # browser test with Playwright and a m
 ## Project layout
 
 ```
-index.html, methods.html   pages
+index.html (map), watch.html (before and after), methods.html   pages
 css/style.css              styles
 js/app.js                  UI
 js/presets.js              example sites
