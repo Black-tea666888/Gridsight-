@@ -1,28 +1,18 @@
-import os, json, time, subprocess, urllib.request, urllib.parse, gzip
-os.makedirs('shots', exist_ok=True); L = []
-def get(u,d=None,t=300): return urllib.request.urlopen(urllib.request.Request(u,data=d,headers={'User-Agent':'GridSight data build (github.com/Black-tea666888/Gridsight-)'}),timeout=t).read()
-open('shots/owt.parquet','wb').write(get('https://zenodo.org/api/records/18735421/files/DeepOWT_locations_quarterly_labels.parquet/content'))
-B=[(51.5,0,53,8),(51.5,8,53,30),(53,0,72,10),(53,10,72,30),(46,30,72,180)]
-rows=0; out=gzip.open('shots/roof.csv.gz','wt',compresslevel=9)
-def ask(b,depth=0):
-    global rows
-    s=','.join(map(str,b)); q=f'[out:csv(::lat,::lon;false;",")][timeout:260][maxsize:1000000000][bbox:{s}];(nwr["generator:source"="solar"]["location"="roof"];nwr["generator:source"="solar"]["generator:place"="roof"];);out center;'
-    for k in range(3):
-        try:
-            t=time.time(); x=get('https://overpass-api.de/api/interpreter',urllib.parse.urlencode({'data':q}).encode()).decode()
-            if '<html' in x[:200] or 'runtime error' in x[-600:]: raise Exception('runtime '+x[-200:])
-            n=0
-            for l in x.split('\n'):
-                p=l.split(',')
-                if len(p)==2 and p[0] and p[1]: out.write(f'{float(p[0]):.5f},{float(p[1]):.5f}\n'); n+=1
-            rows+=n; L.append(f'{s} {n} {time.time()-t:.0f}s'); time.sleep(4); return
-        except Exception as e:
-            L.append(f'{s} try {k} {str(e)[:120]}'); time.sleep(25)
-    if depth<2:
-        a,b0,c,d=b; m=(b0+d)/2; ask((a,b0,c,m),depth+1); ask((a,m,c,d),depth+1)
-t0=time.time()
-for b in B:
-    if time.time()-t0>620: L.append('OUT OF TIME '+str(b)); continue
-    ask(b)
-out.close(); L.append(f'rows {rows}')
-open('shots/log.txt','w').write('\n'.join(L))
+import os, time
+from playwright.sync_api import sync_playwright
+os.makedirs('shots', exist_ok=True); L = []; U = 'https://black-tea666888.github.io/Gridsight-/'
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"])
+    def pg(w,h,m):
+        g = b.new_context(viewport={'width': w, 'height': h}, locale='zh-TW', has_touch=m, is_mobile=m).new_page(); g.set_default_timeout(30000); g.on('pageerror', lambda e: L.append('PAGEERROR ' + str(e))); g.on('response', lambda r: r.status>=400 and L.append(f'{r.status} {r.url[:110]}')); return g
+    def s(g,n,w=3500): g.wait_for_timeout(w); g.screenshot(path=f'shots/{n}.jpg', type='jpeg', quality=80)
+    try:
+        g = pg(390,844,True); t=time.time(); g.goto(U); g.evaluate("window.__energy.ready.then(()=>1)"); L.append(f'ready {time.time()-t:.1f}s'); s(g,'a',2600)
+        g.evaluate("window.__energy.setTime(29)"); g.fill('#q','彰化縣芳苑鄉'); g.press('#q','Enter'); g.wait_for_selector('.near'); L.append(g.inner_text('.near').replace('\n',' ')); s(g,'b')
+        g.click('.near li:nth-child(1) button'); s(g,'c',5000); L.append(g.get_attribute('#cardBody .main','href'))
+        g.goto(U+'#51.5380,-0.0560,18'); g.reload(); g.evaluate("window.__energy.ready.then(()=>1)"); s(g,'d',6000)
+        g.goto(U+'#24.0300,120.2300,10'); g.reload(); g.evaluate("window.__energy.ready.then(()=>1)"); s(g,'e',5000)
+        d = pg(1280,800,False); d.goto(U+'#53.0,3.0,5.5'); d.evaluate("window.__energy.ready.then(()=>1)"); s(d,'f',5000)
+    except Exception as e: L.append('FAIL ' + str(e)[:400])
+    b.close()
+open('shots/log.txt', 'w').write('\n'.join(L))
