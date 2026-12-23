@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 B = os.environ.get("GRIDSIGHT_BASE", "http://127.0.0.1:8765")
 with sync_playwright() as p:
     b = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"]); errors = []
-    c = b.new_context(viewport={"width": 390, "height": 844}, locale="en-GB", has_touch=True, is_mobile=True, service_workers="block"); g = c.new_page(); g.on("pageerror", lambda e: errors.append(str(e)))
+    c = b.new_context(viewport={"width": 390, "height": 844}, locale="en-GB", has_touch=True, is_mobile=True, service_workers="block"); g = c.new_page(); g.on("pageerror", lambda e: errors.append(str(e) + " " + (e.stack or "")[:900]))
     g.route(re.compile(r"https://.*"), lambda r: r.abort())
     g.route("https://nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", body='[{"lat":"24.03","lon":"120.45","display_name":"<b>Fangyuan</b>, Changhua","boundingbox":["24.0","24.1","120.4","120.5"]}]'))
     g.goto(B + "/index.html"); g.evaluate("localStorage.setItem('gridsight.energy','{\"seen\":1}')"); g.reload(); g.evaluate("window.__energy.ready.then(() => 1)")
@@ -31,12 +31,18 @@ with sync_playwright() as p:
     g.mouse.click(*pt); g.wait_for_selector("#card:not([hidden])"); g.evaluate("() => { navigator.share = (o) => { window.__s = o.url; return Promise.resolve(); }; }"); g.click(".share"); link = g.evaluate("window.__s"); assert link.endswith(",p"), link
     g.click("#cardX"); g.wait_for_timeout(300); assert g.is_hidden("#card")
     k = c.new_page(); k.route(re.compile(r"https://.*"), lambda r: r.abort()); k.goto(link); k.wait_for_selector("#card:not([hidden])", timeout=10000); assert "離岸風機" in k.text_content("#cardBody h2"); k.close()
-    g.click("#q"); g.fill("#q", "丹"); g.wait_for_selector("#sug button"); assert "丹麥" in g.text_content("#sug"); g.click("#sug button"); g.wait_for_timeout(2200); assert g.evaluate("window.__energy.map.getBounds().contains([56, 9.5])"); assert "丹麥" in g.text_content("#cardBody h2") and g.locator(".nat").count() == 3 and g.locator(".bars rect").count() == 25, g.text_content("#cardBody")
+    g.click("#q"); g.fill("#q", "丹"); g.wait_for_selector("#sug button"); assert "丹麥" in g.text_content("#sug"); g.click("#sug button"); g.wait_for_timeout(2200); assert g.evaluate("window.__energy.map.getBounds().contains([56, 9.5])"); assert "丹麥" in g.text_content("#cardBody h2") and g.locator(".nat").count() == 4 and g.locator(".bars rect").count() == 25, g.text_content("#cardBody")
     g.click(".share"); link = g.evaluate("window.__s"); assert link.endswith("#country=DK"), link
     k = c.new_page(); k.route(re.compile(r"https://.*"), lambda r: r.abort()); k.goto(link); k.wait_for_selector(".nat", timeout=10000); assert "丹麥" in k.text_content("#cardBody h2"); k.close()
-    g.locator(".big button").first.click(); g.wait_for_timeout(2000); assert g.evaluate("window.__energy.map.getZoom()") > 12; g.click(".link"); assert "丹麥" in g.text_content("#cardBody h2"); g.click("#cardX"); g.wait_for_timeout(300); assert g.is_hidden("#card")
-    g.evaluate("window.__energy.map.setView([25.04, 121.55], 12, { animate: false })"); g.wait_for_selector(".pub"); assert g.locator(".pub").count() == 1; g.locator(".pub").click(); g.wait_for_timeout(1800); assert g.locator(".pub").count() > 20; g.wait_for_timeout(500)
-    at = g.evaluate("[...document.querySelectorAll('.pub')].map(e => e.getBoundingClientRect()).map(r => [r.x + r.width / 2, r.y + r.height / 2]).find(([x, y]) => document.elementFromPoint(x, y)?.closest('.pub'))"); assert at; g.mouse.click(*at); assert g.locator(".pubs li").count() >= 1 and "kW" in g.text_content(".pubs"); g.click("#cardX"); g.wait_for_timeout(300)
+    g.locator(".big [data-i]").first.click(); g.wait_for_timeout(1900); assert "太陽能電廠" in g.text_content("#cardBody h2"); g.click(".link"); g.wait_for_selector("[data-plant]"); g.locator("[data-plant]").first.click(); assert "MW" in g.text_content("#cardBody") and "2021" in g.text_content("#cardBody"); g.wait_for_timeout(2000); assert g.evaluate("window.__energy.map.getZoom()") > 12; g.click(".link"); assert "丹麥" in g.text_content("#cardBody h2"); g.click("#cardX"); g.wait_for_timeout(300); assert g.is_hidden("#card")
+    g.evaluate("window.__energy.map.setView([25.04, 121.55], 12, { animate: false })"); g.wait_for_selector(".pub.all"); g.locator(".pub.all").click(); g.wait_for_timeout(1800); assert g.locator('.pub:not(.fabm)').count() > 20; g.wait_for_timeout(500)
+    at = g.evaluate("[...document.querySelectorAll('.pub:not(.fabm)')].map(e => e.getBoundingClientRect()).map(r => [r.x + r.width / 2, r.y + r.height / 2]).find(([x, y]) => document.elementFromPoint(x, y)?.closest('.pub'))"); assert at; g.mouse.click(*at); assert g.locator(".pubs li").count() >= 1 and "kW" in g.text_content(".pubs"); g.click("#cardX"); g.wait_for_timeout(300)
+    # power plants and chip factories: search, company page, city card, closed nuclear plants, country page, everything button
+    g.click("#q"); g.fill("#q", "台積電"); g.wait_for_selector("#sug button"); g.click("#sug button"); assert "台積電" in g.text_content("#cardBody h2") and "新竹" in g.text_content("#cardBody"), g.text_content("#cardBody")[:200]
+    g.locator(".where").first.click(); g.wait_for_timeout(1900); assert g.locator(".fabs li").count() >= 5 and g.locator(".fabm").count() > 5
+    g.click('#cardX'); g.wait_for_timeout(300); assert n() == 323; g.click('[data-k="every"]'); g.click("#q"); g.fill("#q", "核三"); g.wait_for_selector("#sug button"); g.click("#sug button"); g.wait_for_timeout(1900); assert "已停止發電" in g.text_content("#cardBody") and "1,902" in g.text_content("#cardBody")
+    g.click("#cardBody .link"); g.wait_for_selector(".mix"); assert "晶片科技廠" in g.text_content("#cardBody") and g.locator(".key li").count() >= 4; g.click("#cardX"); g.wait_for_timeout(300)
+    g.click('[data-k="fab"]'); assert g.text_content("#num") == "323"; g.click('[data-k="every"]'); assert g.get_attribute('[data-k="every"]', "aria-pressed") == "true"
     # old shared links still open the comparison tool
     g.goto(B + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01"); g.wait_for_url("**/watch.html#analyze?bbox=*"); assert g.is_visible("#runBtn")
     assert not errors, errors

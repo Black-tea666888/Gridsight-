@@ -1,12 +1,14 @@
 import { TEXT } from './text.js';
 import { Glow } from './glow.js';
 import { rankSuggestions } from '../core/geo.js';
-import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals } from './data.js';
+import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals, plantSet, fabSet, centreSet } from './data.js';
 
 const $ = (id) => document.getElementById(id), L = window.L;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const KINDS = ['solar', 'roof', 'onshore', 'offshore'];
-const COLOR = { solar: [1, 0.76, 0.2], roof: [1, 0.42, 0.67], onshore: [0.25, 0.92, 0.76], offshore: [0.36, 0.6, 1] };
+const KINDS = ['solar', 'roof', 'onshore', 'offshore', 'plant', 'fab', 'dc'];
+const COLOR = { solar: [1, 0.76, 0.2], roof: [1, 0.42, 0.67], onshore: [0.25, 0.92, 0.76], offshore: [0.36, 0.6, 1], plant: [1, 0.55, 0.28], fab: [0.75, 0.56, 1], dc: [0.82, 0.88, 1] };
+const FUEL = ['nuclear', 'hydro', 'coal', 'gas', 'oil', 'geo', 'bio', 'store'], FUELC = [[0.86, 1, 0.32], [0.42, 0.85, 1], [0.72, 0.68, 0.66], [1, 0.55, 0.28], [0.86, 0.4, 0.36], [1, 0.36, 0.5], [0.6, 0.86, 0.38], [0.9, 0.9, 1]];
+const fuelCss = (f) => `rgb(${FUELC[f].map((v) => Math.round(v * 255)).join(' ')})`;
 const css = (k) => `rgb(${COLOR[k].map((v) => Math.round(v * 255)).join(' ')})`;
 const LAST = 29, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('gridsight.energy') || '{}'); } catch { return {}; } })();
@@ -37,7 +39,7 @@ const dark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/C
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
 const names = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, pane: 'names', opacity: 0.8 });
 dark.addTo(map); names.addTo(map);
-map.attributionControl.addAttribution('&copy; OpenStreetMap · Global Renewables Watch · DeepOWT');
+map.attributionControl.addAttribution('&copy; OpenStreetMap · GRW · DeepOWT · WRI · Xsciens');
 function base(on) {
   if (S.sat !== on) { S.sat = on; (on ? sat : dark).addTo(map); map.removeLayer(on ? dark : sat); }
   $('satBtn').setAttribute('aria-pressed', on); $('satBtn').lastElementChild.textContent = t(on ? 'lightDark' : 'lightSat');
@@ -54,6 +56,9 @@ const LOOK = {
   solar: (z) => (z > 13.5 ? null : { base: lerp(z, [[2, 2.2], [6, 4], [10, 7], [14, 10]]), alpha: lerp(z, [[2, 0.2], [4, 0.36], [6, 0.7], [8, 0.95]]), grow: 1.5 }),
   onshore: (z) => ({ base: lerp(z, [[2, 1.7], [6, 3], [10, 6], [14, 13], [17, 22]]), alpha: lerp(z, [[2, 0.07], [4, 0.16], [6, 0.45], [8, 0.9]]) }),
   offshore: (z) => ({ base: lerp(z, [[2, 3.2], [6, 4.5], [10, 7], [14, 13], [17, 22]]), alpha: lerp(z, [[2, 0.6], [6, 0.9]]) }),
+  plant: (z) => ({ base: lerp(z, [[2, 2], [6, 3.6], [10, 7], [14, 13]]), alpha: lerp(z, [[2, 0.34], [5, 0.62], [8, 0.95]]), grow: 1.6 }),
+  fab: (z) => ({ base: lerp(z, [[2, 8], [5, 13], [8.9, 16], [12, 9]]), alpha: z >= 9 ? 0.4 : 0.95, grow: 1.4 }),
+  dc: (z) => ({ base: lerp(z, [[2, 2], [6, 3.6], [10, 7], [14, 13]]), alpha: lerp(z, [[2, 0.3], [6, 0.8], [8, 0.95]]) }),
   roofGrid: (z) => (z >= 8 ? null : { base: lerp(z, [[2, 1.8], [5, 3], [8, 8]]), alpha: lerp(z, [[2, 0.16], [5, 0.36], [8, 0.5]]), grow: 1 }),
   roofTile: (z) => (z < 8 ? null : { base: lerp(z, [[8, 1.7], [9, 2.3], [12, 5], [15, 10], [18, 22]]), alpha: lerp(z, [[8, 0.35], [10, 0.7], [12, 0.95]]) }),
 };
@@ -90,7 +95,7 @@ function countAt(k, q) {
 function numbers() {
   const on = KINDS.filter((k) => S.on[k]);
   $('num').textContent = num(on.reduce((n, k) => n + countAt(k, S.t), 0)); $('numL').textContent = on.length === 1 ? t(on[0]) : t('all');
-  $('layers').querySelectorAll('button').forEach((b) => { b.querySelector('i').textContent = num(countAt(b.dataset.k, S.t)); b.setAttribute('aria-pressed', S.on[b.dataset.k]); });
+  $('layers').querySelectorAll('button').forEach((b) => { const k = b.dataset.k, every = k === 'every'; b.querySelector('i').textContent = num(every ? KINDS.reduce((n, x) => n + countAt(x, S.t), 0) : countAt(k, S.t)); b.setAttribute('aria-pressed', every ? on.length === KINDS.length : S.on[k]); });
   $('when').textContent = S.t >= LAST ? t('now') : S.t < 1 ? t('before') : String(quarter(Math.floor(S.t)).year);
   $('time').style.setProperty('--p', `${(S.t / LAST) * 100}%`); $('time').setAttribute('aria-valuetext', $('when').textContent);
 }
@@ -113,13 +118,14 @@ $('time').addEventListener('input', (e) => { if (playing) play(false); setTime(N
 $('layers').addEventListener('click', (e) => {
   const k = e.target.closest('button')?.dataset.k; if (!k) return;
   const only = KINDS.every((x) => S.on[x]); // the first press on a full map isolates that kind
-  for (const x of KINDS) S.on[x] = only ? x === k : x === k ? !S.on[x] : S.on[x];
+  if (k === 'every') for (const x of KINDS) S.on[x] = true;
+  else for (const x of KINDS) S.on[x] = only ? x === k : x === k ? !S.on[x] : S.on[x];
   if (!KINDS.some((x) => S.on[x])) for (const x of KINDS) S.on[x] = true;
   showLayers(); keep({ on: S.on }); detail();
 });
 function showLayers() {
   for (const k of KINDS) if (S.layer[k]) S.layer[k].visible = S.on[k];
-  S.tiles.forEach((l) => { if (l) l.visible = S.on.roof; }); publicRoofs(); if (glow) { glow.showLines = S.on.solar; glow.soon(); } numbers();
+  S.tiles.forEach((l) => { if (l) l.visible = S.on.roof; }); publicRoofs(); fabMarks(); if (glow) { glow.showLines = S.on.solar; glow.soon(); } numbers();
 }
 
 // ---------- card ----------
@@ -151,7 +157,7 @@ const homes = (mw, k) => round(mw * (k === 'solar' ? 1400 : k === 'offshore' ? 3
 function pickAt(ll) {
   const z = map.getZoom(), lat = ll.lat, cx = xOf(((ll.lng + 540) % 360) - 180), cy = yOf(lat), perPx = GRID / (256 * 2 ** z); let best = (24 * perPx) ** 2, hit = null;
   const scan = (d, k) => { for (let i = 0; i < d.n; i++) { if (d.q && S.t < LAST && d.q[i] > S.t) continue; const dx = d.x[i] - cx, dy = d.y[i] - cy; let r = dx * dx + dy * dy; if (k === 'solar') { const size = Math.sqrt(hectares(d.s[i]) * 1e4 / Math.PI) / metresPerUnit(lat); r = Math.max(0, Math.sqrt(r) - size) ** 2; } if (r < best) { best = r; hit = { k, i, d }; } } };
-  for (const k of ['onshore', 'offshore', 'solar']) if (S.on[k] && S.data[k]) scan(S.data[k], k);
+  for (const k of ['onshore', 'offshore', 'dc', 'plant', 'fab', 'solar']) if (S.on[k] && S.data[k]) scan(S.data[k], k);
   if (S.on.roof && z >= 9) S.tiles.forEach((l) => l && scan(l.set, 'roof'));
   return hit && { k: hit.k, i: hit.i, d: hit.d, lon: lonOf(hit.d.x[hit.i]), lat: latOf(hit.d.y[hit.i]) };
 }
@@ -161,10 +167,17 @@ function watchLink(p, ha) {
   return `watch.html#analyze?bbox=${[p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat].map((v) => v.toFixed(5)).join(',')}&b=${from}&a=${now.toISOString().slice(0, 10)}&go=1`;
 }
 function show(p) {
+  if (p.k === 'fab') { city(p); return; }
   S.pick = p; ring?.remove(); ring = null; mark.setLatLng([p.lat, p.lon]).addTo(map);
   const g = `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/@${p.lat.toFixed(6)},${p.lon.toFixed(6)},${p.k === 'roof' ? 20 : p.k === 'offshore' ? 14 : 17}z/data=!3m1!1e3">${esc(t('google'))}</a>`;
-  let rows = '', acts = g;
-  if (p.k === 'roof') rows = `<p>${esc(t('roofNote'))}</p>`;
+  let rows = '', acts = g, title = t(`c_${p.k}`), tint = css(p.k);
+  if (p.k === 'plant') {
+    const [, , mw, fuel, code, year, , , shut] = p.d.info[p.i]; title = plantName(p.d.info[p.i]); tint = fuelCss(fuel);
+    rows = (shut ? `<p class="warn">${esc(t('shut'))}</p>` : '') + row(t('fuel'), esc(t(FUEL[fuel]))) + row(t('power'), `${num(mw, mw < 10 ? 1 : 0)} MW`) + row(t('built'), year || esc(t('noYear'))) + row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) + `<p class="fine">${esc(t('plantNote'))}</p>`;
+  } else if (p.k === 'dc') {
+    const [, , name, by, code] = p.d.info[p.i]; title = name || title;
+    rows = (by ? row(t('operator'), esc(by)) : '') + (code ? row(t('country'), esc(place(code))) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
+  } else if (p.k === 'roof') rows = `<p>${esc(t('roofNote'))}</p>`;
   else {
     const code = S.countries[p.d.c[p.i]], ha = p.k === 'solar' ? hectares(p.d.s[p.i]) : 0, mw = p.k === 'solar' ? ha * POWER.solar : POWER[p.k];
     if (ha) rows += row(t('size'), `${num(round(ha))} ${esc(t('ha'))}`, t('pitches', { n: num(round(ha / 0.714)) }));
@@ -174,14 +187,14 @@ function show(p) {
     if (!ha) rows += row(t('cluster'), esc(t('turb', { n: num(nearby(p.d, p.lon, p.lat, 5).n) })));
     if (ha) acts = `<a class="btn main" href="${esc(watchLink(p, ha))}">${esc(t('grew'))}</a>` + g;
   }
-  openCard(`<h2 style="--c:${css(p.k)}">${esc(t(`c_${p.k}`))}</h2><dl>${rows}</dl><div class="acts">${acts}<button type="button" class="btn share">${esc(t('share'))}</button></div>`);
+  openCard(`<h2 style="--c:${tint}">${esc(title)}</h2><dl>${rows}</dl><div class="acts">${acts}<button type="button" class="btn share">${esc(t('share'))}</button></div>`);
 }
 map.on('click', (e) => {
   $('menu').hidden = true; $('menuBtn').setAttribute('aria-expanded', false);
   if (!$('sug').hidden) { $('sug').hidden = true; return; }
   const p = pickAt(e.latlng);
   if (!p) { closeCard(); return; }
-  if (map.getZoom() < 9) map.flyTo([p.lat, p.lon], 12.5, { duration: calm ? 0 : 1.6 });
+  if (map.getZoom() < 9) map.flyTo([p.lat, p.lon], p.k === 'fab' ? 10 : 12.5, { duration: calm ? 0 : 1.6 });
   show(p);
 });
 
@@ -190,14 +203,21 @@ async function around(lat, lon, title) {
   const km = 10; dropCard();
   ring = L.circle([lat, lon], { radius: km * 1000, color: '#fff', weight: 1.5, dashArray: '3 7', fill: false, interactive: false }).addTo(map);
   map.fitBounds(ring.getBounds(), { paddingTopLeft: [10, 70], paddingBottomRight: [10, innerWidth < 900 ? Math.min(330, innerHeight * 0.45) : 10], animate: false });
-  await Promise.all([ready, detail()]); await detail();
+  await Promise.all([ready, more, detail()]); await detail();
   const list = KINDS.map((k) => {
     if (k === 'roof') { let n = 0, at = null; S.tiles.forEach((l) => { if (!l) return; const r = nearby(l.set, lon, lat, km); n += r.n; if (r.km != null && (!at || r.km < at.km)) at = { km: r.km, set: l.set, i: r.at }; }); return { k, n, near: at }; }
-    const d = S.data[k]; if (!d) return { k, n: 0 }; const r = nearby(d, lon, lat, km); return { k, n: r.n, near: r.at < 0 ? null : { km: r.km, set: d, i: r.at } };
+    const d = S.data[k]; if (!d) return { k, n: 0 }; const r = nearby(d, lon, lat, km); if (k === 'fab') { const m = r.at < 0 ? 0 : [...d.info].reduce((n, c) => n + (map.distance([lat, lon], [c.lat, c.lon]) <= km * 1000 ? c.list.length : 0), 0); return { k, n: m, near: r.at < 0 ? null : { km: r.km, set: d, i: r.at } }; } return { k, n: r.n, near: r.at < 0 ? null : { km: r.km, set: d, i: r.at } };
   });
   openCard(`<h2>${esc(title || t('near'))}</h2><p>${esc(t('nearT', { k: km }))}</p><ul class="near">${list.map((x, i) => `<li><button type="button" data-n="${i}" ${x.near ? '' : 'disabled'} style="--c:${css(x.k)}"><b>${num(x.n)}</b><span>${esc(t(x.k))}<small>${x.near ? `${esc(t('nearest'))} ${esc(t('km', { n: num(x.near.km, x.near.km < 10 ? 1 : 0) }))}` : esc(t('none'))}</small></span></button></li>`).join('')}</ul><p class="fine">${esc(t('nearNote'))} <a href="https://www.openstreetmap.org/edit#map=19/${lat.toFixed(5)}/${lon.toFixed(5)}" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></p>`);
   S.near = list;
-  $('cardBody').querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { const x = list[b.dataset.n], p = { k: x.k, d: x.near.set, i: x.near.i }; p.lon = lonOf(p.d.x[p.i]); p.lat = latOf(p.d.y[p.i]); if (!S.on[p.k]) { S.on[p.k] = true; showLayers(); } go(p.lat, p.lon, p.k === 'roof' ? 18 : p.k === 'solar' ? 15 : 15); show(p); }));
+  $('cardBody').querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { const x = list[b.dataset.n], p = { k: x.k, d: x.near.set, i: x.near.i }; p.lon = lonOf(p.d.x[p.i]); p.lat = latOf(p.d.y[p.i]); if (!S.on[p.k]) { S.on[p.k] = true; showLayers(); } go(p.lat, p.lon, p.k === 'roof' ? 18 : p.k === 'fab' ? 11 : 15); show(p); }));
+}
+/** Shows an area in the part of the screen the open card leaves free. */
+function frame(box, maxZoom) {
+  const { x: w, y: h } = map.getSize(), small = w < 900, left = small ? 20 : 440, top = 80, right = 20, bottom = small ? Math.min($('card').offsetHeight + 20, h * 0.62) : Math.min(240, h * 0.35);
+  const free = L.point(Math.max(60, w - left - right), Math.max(60, h - top - bottom)), a = map.project(box.getNorthWest(), 0), b = map.project(box.getSouthEast(), 0);
+  const z = Math.max(2, Math.min(maxZoom, Math.floor(2 * Math.log2(Math.min(free.x / Math.max(1e-6, b.x - a.x), free.y / Math.max(1e-6, b.y - a.y)))) / 2));
+  const c = map.unproject(map.project(map.unproject(a.add(b).divideBy(2), 0), z).add([(right - left) / 2, (bottom - top) / 2]), z); go(c.lat, c.lng, z);
 }
 const go = (lat, lon, z) => (calm ? map.setView([lat, lon], z) : map.flyTo([lat, lon], z, { duration: 1.6 }));
 $('nearBtn').addEventListener('click', () => {
@@ -212,7 +232,7 @@ function drawSug() { $('sug').innerHTML = sug.map((x, i) => `<li><button type="b
 $('q').addEventListener('input', () => {
   const q = $('q').value.trim(); clearTimeout(sugT); sugCtl?.abort();
   const own = q ? [...new Set(S.countries)].filter((c) => c.length === 2 && plain(place(c)).startsWith(plain(q))).slice(0, 3).map((c) => ({ name: place(c), detail: t('country'), code: c })) : [];
-  sug = own; drawSug();
+  own.push(...known(q)); sug = own; drawSug();
   if (q.length < 2 || /^[-\d.,\s]+$/.test(q)) return;
   sugT = setTimeout(async () => {
     sugCtl = new AbortController();
@@ -220,13 +240,13 @@ $('q').addEventListener('input', () => {
       const asks = [...new Set([q, q.replace(/台(?=[北中南東灣])/g, '臺')])], c = map.getCenter();
       const got = await Promise.all(asks.map((x) => fetch(`https://photon.komoot.io/api/?limit=8&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&q=${encodeURIComponent(x)}`, { signal: sugCtl.signal }).then((r) => r.json())));
       if ($('q').value.trim() !== q || document.activeElement !== $('q')) return;
-      sug = [...own, ...rankSuggestions(got.flatMap((j) => j.features || []), q)].slice(0, 6); drawSug();
+      sug = [...own, ...rankSuggestions(got.flatMap((j) => j.features || []), q)].slice(0, 7); drawSug();
     } catch { /* the search button still works */ }
   }, 250);
 });
 $('q').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !$('sug').hidden) { e.preventDefault(); $('sug').querySelector('button').focus(); } if (e.key === 'Escape') $('sug').hidden = true; });
 $('sug').addEventListener('keydown', (e) => { const li = e.target.closest('li'); if (e.key === 'ArrowDown') { e.preventDefault(); li.nextElementSibling?.firstElementChild.focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling?.firstElementChild || $('q')).focus(); } if (e.key === 'Escape') { $('sug').hidden = true; $('q').focus(); } });
-$('sug').addEventListener('click', (e) => { const x = sug[e.target.closest('button')?.dataset.i]; if (!x) return; $('q').value = x.name; $('sug').hidden = true; document.activeElement?.blur(); if (x.code) nation(x.code); else around(x.lat, x.lon, x.name); });
+$('sug').addEventListener('click', (e) => { const x = sug[e.target.closest('button')?.dataset.i]; if (!x) return; $('q').value = x.name; $('sug').hidden = true; document.activeElement?.blur(); if (x.code) nation(x.code); else if (x.open) x.open(); else around(x.lat, x.lon, x.name); });
 
 // ---------- one country ----------
 const NATION = ['solar', 'onshore', 'offshore'], UPTO = { solar: 26, onshore: 26, offshore: 29 }; // the last quarter each source covers
@@ -238,23 +258,25 @@ function bars(a, k) {
   return `<svg class="bars" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">${v.map(([, n], i) => { const h = n ? Math.max(1, (n / top) * 33) : 0; return `<rect x="${(i * w + 0.8).toFixed(2)}" y="${(34 - h).toFixed(2)}" width="${(w - 1.6).toFixed(2)}" height="${h.toFixed(2)}" opacity="${i === v.length - 1 ? 0.6 : 1}"/>`; }).join('')}</svg><div class="ends"><span>2017</span><span>${esc(v.at(-1)[0])}</span></div>`;
 }
 async function nation(code) {
-  await ready; if (NATION.some((k) => !S.data[k])) return;
+  await Promise.all([ready, more]); if (NATION.some((k) => !S.data[k])) return;
   dropCard(); S.nation = code; if (playing) play(false);
   const xs = [], ys = [], big = []; let mwh = 0;
   for (const k of NATION) { const d = S.data[k]; for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { xs.push(d.x[i]); ys.push(d.y[i]); if (k === 'solar') big.push(i); } }
+  for (const k of ['plant', 'fab']) { const d = S.data[k]; if (d) for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { xs.push(d.x[i]); ys.push(d.y[i]); } }
   if (!xs.length) { S.nation = ''; toast('notFound'); return; }
   const parts = NATION.map((k) => {
     const all = sums(k), a = all.get(code), now = a?.[UPTO[k]]; if (!now) return '';
     const mw = now * POWER[k], at = [...all.values()].filter((b) => b[UPTO[k]] > now).length + 1, more = now - a[0]; mwh += homes(mw, k);
     return `<section class="nat" style="--c:${css(k)}"><h3>${esc(t(k))}<em>${esc(t('place', { n: at }))}</em></h3><p><b>${num(round(now))}</b> ${esc(t(k === 'solar' ? 'ha' : 'perW'))}${more >= 1 ? `<span>${esc(t('more', { n: num(round(more)) }))}</span>` : ''}</p>${bars(a, k)}</section>`;
   }).join('');
+  const others = plantPart(code) + fabPart(code);
   const d = S.data.solar; big.sort((a, b) => d.s[b] - d.s[a]);
-  openCard(`<h2>${esc(place(code))}</h2><p>${esc(t('homes', { n: num(round(mwh)) }))}</p>${parts}${big.length ? `<h3 class="sub">${esc(t('biggest'))}</h3><ol class="big">${big.slice(0, 5).map((i, n) => `<li><button type="button" data-i="${i}"><em>${n + 1}</em><span>${num(round(hectares(d.s[i])))} ${esc(t('ha'))}<small>${esc(d.q[i] <= 0 ? t('since') : t('around', { d: when(d.q[i]) }))}</small></span><i aria-hidden="true">›</i></button></li>`).join('')}</ol>` : ''}<p class="fine">${esc(t('natNote'))}</p><div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
-  $('cardBody').querySelectorAll('.big button').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.i), p = { k: 'solar', d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on.solar) { S.on.solar = true; showLayers(); } go(p.lat, p.lon, 13.5); show(p); }));
+  openCard(`<h2>${esc(place(code))}</h2>${mwh ? `<p>${esc(t('natHomes', { n: num(round(mwh)) }))}</p>` : ''}${parts}${others}${big.length ? `<h3 class="sub">${esc(t('biggest'))}</h3><ol class="big">${big.slice(0, 5).map((i, n) => `<li><button type="button" data-i="${i}"><em>${n + 1}</em><span>${num(round(hectares(d.s[i])))} ${esc(t('ha'))}<small>${esc(d.q[i] <= 0 ? t('since') : t('around', { d: when(d.q[i]) }))}</small></span><i aria-hidden="true">›</i></button></li>`).join('')}</ol>` : ''}<p class="fine">${esc(t('natNote'))}</p><div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
+  $('cardBody').querySelectorAll('.big [data-i]').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.i), p = { k: 'solar', d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on.solar) { S.on.solar = true; showLayers(); } go(p.lat, p.lon, 13.5); show(p); }));
+  $('cardBody').querySelectorAll('[data-plant]').forEach((b) => b.addEventListener('click', () => visit('plant', Number(b.dataset.plant)))); $('cardBody').querySelectorAll('[data-fab]').forEach((b) => b.addEventListener('click', () => visit('fab', Number(b.dataset.fab))));
   // The middle 96% of its lights: far islands do not pull the view out to sea.
   xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); const at = (v, f) => v[Math.floor((v.length - 1) * f)];
-  const box = [[latOf(at(ys, 0.98)), lonOf(at(xs, 0.02))], [latOf(at(ys, 0.02)), lonOf(at(xs, 0.98))]], small = innerWidth < 900, o = { paddingTopLeft: [small ? 20 : 440, 80], paddingBottomRight: [20, small ? Math.min($('card').offsetHeight + 20, innerHeight * 0.62) : 240], maxZoom: 9, duration: 1.4 };
-  if (calm) map.fitBounds(box, { ...o, animate: false }); else map.flyToBounds(box, o);
+  frame(L.latLngBounds([[latOf(at(ys, 0.98)), lonOf(at(xs, 0.02))], [latOf(at(ys, 0.02)), lonOf(at(xs, 0.98))]]), 9);
 }
 $('cardBody').addEventListener('click', (e) => { const b = e.target.closest('[data-nation]'); if (b) nation(b.dataset.nation); });
 
@@ -269,6 +291,59 @@ $('find').addEventListener('submit', async (e) => {
     if (b[1] - b[0] > 1.2) { closeCard(); map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { paddingBottomRight: [0, 160] }); } else around(Number(j[0].lat), Number(j[0].lon), name);
   } catch { toast('notFound'); }
 });
+
+// ---------- power plants, chip plants ----------
+const plantName = (r) => (lang === 'zh' && r[7]) || r[6];
+const cityName = (c) => (lang === 'zh' && c.zh) || c.name;
+const maker = (f) => (lang === 'zh' && f[1]) || f[0];
+const siteName = (f) => (f[3] && (lang === 'ja' || lang === 'zh' && !/[\u3040-\u30ff]/.test(f[3])) ? f[3] : f[2]);
+function visit(k, i) {
+  const d = S.data[k], p = { k, d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on[k]) { S.on[k] = true; showLayers(); }
+  go(p.lat, p.lon, k === 'fab' ? 10 : 14); show(p);
+}
+const fabLine = (f, where, own) => { const bits = [t(`ty${f[4]}`), f[7] && `${f[7]} nm`, f[8] && t('inch', { n: Math.round(f[8] / 25) })].filter(Boolean).join(' · '); return `<li><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f[0]} ${f[2]} ${where}`)}"><b>${esc(own ? siteName(f) : maker(f))}</b>${own ? '' : `<small>${esc(siteName(f))}</small>`}<small>${esc(bits)}</small><em class="st${f[5]}">${esc(f[5] ? `${t(`st${f[5]}`)}${f[6] ? ` ${f[6]}` : ''}` : f[6] || t('st0'))}</em></a></li>`; };
+const credit = () => `<p class="fine">${esc(t('fabNote'))} <a href="https://www.xsciens.com/en/semi-fab-map-en/" target="_blank" rel="noopener">Xsciens</a></p>`;
+/** All chip plants of one city. The list gives cities, not addresses, so the ring says "around here". */
+function city(p) {
+  const c = p.d.info[p.i]; mark.remove(); ring?.remove(); ring = L.circle([p.lat, p.lon], { radius: 5000, color: css('fab'), weight: 1.5, dashArray: '3 7', fillOpacity: 0.06, interactive: false }).addTo(map); S.pick = p;
+  openCard(`<h2 style="--c:${css('fab')}">${esc(cityName(c))}</h2><p>${esc(t('fabN', { n: c.list.length }))} · <button type="button" class="link" data-nation="${esc(c.cc)}">${esc(place(c.cc))}</button></p><ul class="pubs fabs">${[...c.list].sort((a, b) => a[5] - b[5]).map((f) => fabLine(f, c.name)).join('')}</ul>${credit()}<div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
+}
+/** One company's plants around the world. */
+function company(name) {
+  const d = S.data.fab, at = d.info.map((c, i) => ({ c, i, list: c.list.filter((f) => f[0] === name) })).filter((x) => x.list.length).sort((a, b) => b.list.length - a.list.length), first = at[0].list[0];
+  dropCard(); for (const k of KINDS) S.on[k] = k === 'fab'; showLayers(); // only the factories, so the company stands out
+  openCard(`<h2 style="--c:${css('fab')}">${esc(maker(first))}</h2><p>${esc(t('fabN', { n: at.reduce((n, x) => n + x.list.length, 0) }))}</p>${at.map((x) => `<button type="button" class="where" data-fab="${x.i}"><b>${esc(cityName(x.c))}</b><span>${esc(place(x.c.cc))}</span><i aria-hidden="true">›</i></button><ul class="pubs fabs">${x.list.map((f) => fabLine(f, x.c.name, true)).join('')}</ul>`).join('')}${credit()}`);
+  $('cardBody').querySelectorAll('[data-fab]').forEach((b) => b.addEventListener('click', () => visit('fab', Number(b.dataset.fab))));
+  // Its home region: the plants within 1,500 km of the city that has the most. The list leads to the rest.
+  const home = at.filter((x) => map.distance([x.c.lat, x.c.lon], [at[0].c.lat, at[0].c.lon]) < 1.5e6); frame(L.latLngBounds(home.map((x) => [x.c.lat, x.c.lon])), 7);
+}
+/** Companies and power plants whose name starts with, or holds, what was typed. */
+function known(q) {
+  if (q.length < 2) return []; const w = plain(q), out = [], fab = S.data.fab, plant = S.data.plant;
+  if (fab) {
+    fab.makers ||= [...new Map(fab.info.flatMap((c) => c.list).map((f) => [f[0], f])).values()];
+    for (const f of fab.makers) if (plain(f[0]).startsWith(w) || f[1].startsWith(q) || plain(f[0]).includes(` ${w}`)) out.push({ name: maker(f), detail: t('fab'), open: () => company(f[0]) });
+  }
+  if (plant) { plant.low ||= plant.info.map((r) => `${plain(r[6])}\n${plain(r[7])}`); let n = 0; for (let i = 0; i < plant.n && n < 3; i++) if (plant.low[i].includes(w)) { n++; const r = plant.info[i]; out.push({ name: plantName(r), detail: `${t(FUEL[r[3]])} · ${place(r[4])}`, open: () => visit('plant', i) }); } }
+  return out.slice(0, 4);
+}
+function plantPart(code) {
+  const d = S.data.plant; if (!d) return ''; const all = (S.sums ||= {}).plant ||= totals(d, S.countries, LAST), now = all.get(code)?.[LAST]; if (!now) return '';
+  const by = FUEL.map(() => 0), mine = []; for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { by[d.info[i][3]] += d.w[i]; mine.push(i); }
+  const parts = by.map((v, f) => [v, f]).filter(([v]) => v / now >= 0.005).sort((a, b) => b[0] - a[0]);
+  return `<section class="nat" style="--c:${css('plant')}"><h3>${esc(t('plant'))}<em>${esc(t('place', { n: [...all.values()].filter((b) => b[LAST] > now).length + 1 }))}</em></h3><p><b>${num(now / 1000, now < 1e4 ? 1 : 0)}</b> GW<span>${esc(t('plantN', { n: num(mine.length) }))}</span></p><div class="mix" aria-hidden="true">${parts.map(([v, f]) => `<i style="flex:${v / now};background:${fuelCss(f)}"></i>`).join('')}</div><ul class="key">${parts.map(([v, f]) => `<li style="--c:${fuelCss(f)}">${esc(t(FUEL[f]))} ${num((v / now) * 100)}%</li>`).join('')}</ul><ol class="big">${mine.slice(0, 5).map((i, n) => { const r = d.info[i]; return `<li><button type="button" data-plant="${i}"><em>${n + 1}</em><span>${esc(plantName(r))}<small>${esc(t(FUEL[r[3]]))} · ${num(r[2])} MW${r[8] ? ` · ${esc(t('shut'))}` : ''}</small></span><i aria-hidden="true">›</i></button></li>`; }).join('')}</ol><p class="fine">${esc(t('plantNote'))}</p></section>`;
+}
+function fabPart(code) {
+  const d = S.data.fab; if (!d) return ''; const mine = []; let n = 0; d.info.forEach((c, i) => { if (c.cc === code) { mine.push(i); n += c.list.length; } }); if (!n) return '';
+  return `<section class="nat" style="--c:${css('fab')}"><h3>${esc(t('fab'))}<em>${esc(t('fabN', { n }))}</em></h3><ol class="big">${mine.slice(0, 8).map((i) => { const c = d.info[i]; return `<li><button type="button" data-fab="${i}"><em>${c.list.length}</em><span>${esc(cityName(c))}<small>${esc([...new Set(c.list.map(maker))].slice(0, 4).join('、'))}</small></span><i aria-hidden="true">›</i></button></li>`; }).join('')}</ol></section>`;
+}
+const fabLayer = L.layerGroup(); let fabDone = 0;
+function fabMarks() {
+  if (!S.data.fab || !S.on.fab || map.getZoom() < 9) { fabLayer.remove(); return; }
+  if (!fabDone) { fabDone = 1; S.data.fab.info.forEach((c, i) => L.marker([c.lat, c.lon], { keyboard: true, title: cityName(c), icon: L.divIcon({ className: 'pub fabm', html: `<span>${c.list.length}</span>`, iconSize: [44, 44] }) }).on('click', () => { const d = S.data.fab; show({ k: 'fab', d, i, lat: c.lat, lon: c.lon }); }).addTo(fabLayer)); }
+  fabLayer.addTo(map);
+}
+map.on('moveend', fabMarks);
 
 // ---------- public roofs in Taipei: official list, placed only to about a kilometre ----------
 const areas = L.layerGroup(), whole = L.layerGroup(); let taipei = null;
@@ -286,37 +361,38 @@ async function publicRoofs() {
 map.on('moveend', publicRoofs);
 
 // ---------- ranking ----------
+const RANKED = ['solar', 'onshore', 'offshore', 'plant', 'fab'];
 function ranking(k = 'solar') {
-  const d = S.data[k]; if (!d) return; S.nation = ''; S.pick = null; mark.remove(); ring?.remove(); ring = null; const sum = new Map();
+  const d = S.data[k]; if (!d) return; S.nation = ''; const giga = k === 'plant'; S.pick = null; mark.remove(); ring?.remove(); ring = null; const sum = new Map();
   for (let i = 0; i < d.n; i++) {
     if (S.t < LAST && d.q[i] > S.t) continue; const c = S.countries[d.c[i]]; if (!c) continue;
-    sum.set(c, (sum.get(c) || 0) + (k === 'solar' ? hectares(d.s[i]) : 1));
+    sum.set(c, (sum.get(c) || 0) + (d.w ? d.w[i] / (giga ? 1000 : 1) : k === 'solar' ? hectares(d.s[i]) : 1));
   }
   const top = [...sum].sort((a, b) => b[1] - a[1]), mine = top.findIndex(([c]) => c === (/-(\w\w)$/.exec(navigator.language || '') || [])[1]?.toUpperCase());
-  const line = ([c, v], i) => `<li><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(round(v))}</b></button></li>`;
-  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${['solar', 'onshore', 'offshore'].map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(t(k === 'solar' ? 'ha' : 'perW'))} · ${esc(t('until', { d: S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t('roofRank'))}</p>`);
+  const line = ([c, v], i) => `<li><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(k === 'fab' ? v : round(v))}</b></button></li>`;
+  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${RANKED.map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(giga ? 'GW' : t(k === 'solar' ? 'ha' : k === 'fab' ? 'perF' : 'perW'))} · ${esc(t('until', { d: giga ? '2021' : k === 'fab' ? '2026' : S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t(giga ? 'plantNote' : k === 'fab' ? 'fabNote' : 'roofRank'))}</p>`);
   $('cardBody').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => ranking(b.dataset.r)));
   $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => nation(b.dataset.c)));
 }
-$('rankBtn').addEventListener('click', () => ranking(['solar', 'onshore', 'offshore'].find((k) => S.on[k]) || 'solar'));
+$('rankBtn').addEventListener('click', () => ranking(RANKED.find((k) => S.on[k]) || 'solar'));
 $('satBtn').addEventListener('click', () => { S.satBy = 'hand'; base(!S.sat); });
 
 // ---------- menu, language ----------
 $('menuBtn').addEventListener('click', () => { $('menu').hidden = !$('menu').hidden; $('menuBtn').setAttribute('aria-expanded', !$('menu').hidden); });
-$('aboutBtn').addEventListener('click', () => { $('menu').hidden = true; openCard(`<h2>${esc(t('aboutT'))}</h2>${[1, 2, 3, 4].map((i) => `<p>${TEXT[lang][`about${i}`]}</p>`).join('')}<div class="acts"><a class="btn" href="https://wiki.openstreetmap.org/wiki/Tag:generator:source=solar" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></div>`); });
+$('aboutBtn').addEventListener('click', () => { $('menu').hidden = true; openCard(`<h2>${esc(t('aboutT'))}</h2>${[1, 2, 3, 5, 6, 4].map((i) => `<p>${TEXT[lang][`about${i}`]}</p>`).join('')}<div class="acts"><a class="btn" href="https://wiki.openstreetmap.org/wiki/Tag:generator:source=solar" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></div>`); });
 $('langs').addEventListener('click', (e) => { const l = e.target.closest('button')?.dataset.l; if (l) { lang = l; keep({ lang }); $('menu').hidden = true; closeCard(); words(); } });
 function words() {
   document.documentElement.lang = { zh: 'zh-Hant', en: 'en', ja: 'ja', es: 'es' }[lang];
   document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); $('q').placeholder = t('search'); $('q').setAttribute('aria-label', t('search')); $('time').setAttribute('aria-label', t('built')); $('map').setAttribute('aria-label', t('tag'));
   $('play').querySelector('.sr').textContent = t('play');
-  $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
+  $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('') + `<button type="button" data-k="every" style="--c:#eef1ff"><span>${esc(t('every'))}</span><i></i></button>`;
   $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
   base(S.sat); numbers();
 }
 words();
 
 // ---------- load ----------
-const put = (k, d, look = LOOK[k]) => { S.data[k] = d; if (glow) { S.layer[k] = glow.add(d, COLOR[k], look); S.layer[k].visible = S.on[k]; } numbers(); };
+const put = (k, d, look = LOOK[k]) => { S.data[k] = d; if (glow && look) { S.layer[k] = glow.add(d, COLOR[k], look); S.layer[k].visible = S.on[k]; } numbers(); };
 const ready = (async () => {
   try {
     const meta = await (await fetch('data/meta.json')).json(); S.countries = meta.countries; S.roofTotal = meta.roofs; S.roofIndex = new Set(meta.roofTiles); S.panelIndex = new Set(meta.panelTiles); numbers();
@@ -327,6 +403,18 @@ const ready = (async () => {
   } catch { if (glow) fail('offline'); }
 })();
 S.ready = ready;
+// Power plants and factories come after the first picture is up.
+const more = S.more = ready.then(async () => {
+  const get = async (f) => (await fetch(`data/${f}`)).json();
+  await Promise.all([
+    get('plants.json').then((rows) => {
+      const d = plantSet(rows, S.countries), layers = []; put('plant', d, null);
+      if (glow) FUEL.forEach((_, f) => { const at = []; for (let i = 0; i < d.n; i++) if (rows[i][3] === f) at.push(i); const pick = (a, T) => T.from(at, (i) => a[i]); layers.push(glow.add({ n: at.length, x: pick(d.x, Float32Array), y: pick(d.y, Float32Array), q: pick(d.q, Uint8Array), s: pick(d.s, Uint8Array) }, FUELC[f], LOOK.plant)); });
+      S.layer.plant = { set visible(v) { layers.forEach((l) => { l.visible = v; }); } }; S.layer.plant.visible = S.on.plant;
+    }),
+    get('tech.json').then((j) => { put('dc', centreSet(j.dc, S.countries)); put('fab', fabSet(j.fabs, S.countries)); fabMarks(); }),
+  ]);
+}).catch(() => {});
 
 // A place in the address can be shared: #lat,lon,zoom
 const h = /^#(-?[\d.]+),(-?[\d.]+),([\d.]+)(,p)?$/.exec(location.hash);
@@ -335,7 +423,7 @@ const land = /^#country=([A-Z]{2})$/.exec(location.hash);
 if (land) nation(land[1]);
 if (h) {
   map.setView([Number(h[1]), Number(h[2])], Math.min(19, Math.max(2, Number(h[3]))));
-  if (h[4]) ready.then(detail).then(() => { const p = pickAt(L.latLng(Number(h[1]), Number(h[2]))); if (p) show(p); });
+  if (h[4]) more.then(detail).then(() => { const p = pickAt(L.latLng(Number(h[1]), Number(h[2]))); if (p) show(p); });
 }
 map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.replaceState(history.state, '', z > 3.5 ? `#${c.lat.toFixed(4)},${(((c.lng + 540) % 360) - 180).toFixed(4)},${z}` : location.pathname + location.search); });
 addEventListener('hashchange', () => { if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed

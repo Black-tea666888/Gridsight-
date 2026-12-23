@@ -2,6 +2,11 @@
 
 ## 2026-12-23
 
+### Upgrade 69: every kind of power plant, and the chip factories
+- Nuclear, hydro, coal, gas, oil, geothermal, biomass and storage plants join solar and wind, each fuel in its own colour.
+- 323 sites of 46 chip, packaging, equipment and material makers, placed by city, with process, wafer size and whether they run, are being built or are planned. About a thousand data centres.
+- Typing a company or a plant finds it: a company's page lists its plants around the world. Country pages show the mix of fuels, the largest plants and the chip cities.
+
 ### Upgrade 68: a page for every country
 - Choosing a country in the ranking, in the search box or on a facility's card opens its page: growth since 2017, place in the world, and its biggest solar farms, each one tap away. It can be shared.
 - The map frames where the country's sites are, without far islands pulling the view out to sea.

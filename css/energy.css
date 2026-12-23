@@ -59,3 +59,14 @@ button, .btn { touch-action: manipulation; transition: transform .12s, backgroun
 .sub { margin: 8px 0 4px; font-size: 15px } .big { list-style: none; margin: 0 0 10px; padding: 0 } .big button { width: 100%; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; min-height: 52px; text-align: start; padding: 6px; border-radius: 12px } .big button:hover { background: rgba(255, 255, 255, .07) } .big em { font-style: normal; color: var(--soft) } .big small { display: block; color: var(--soft) } .big i { font-style: normal; font-size: 22px; color: var(--soft) }
 .link { color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--soft); padding: 10px 0; margin: -10px 0 }
 @media (min-width: 900px) and (max-width: 1500px) { .has-card .dock { left: auto; right: 86px; transform: none; width: min(760px, calc(100vw - 530px)) } }
+
+/* Seven kinds and "everything" in two rows of four */
+.layers button { min-height: 50px; padding: 5px 4px } .seg { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); clear: both } .card h2 + .seg { margin-top: 12px }
+@media (min-width: 900px) { .layers { grid-template-columns: repeat(8, minmax(0, 1fr)) } .layers button { min-height: 62px } }
+@media (max-height: 700px) and (max-width: 899px) { .layers button { min-height: 44px } #num { font-size: 30px } }
+.pub.fabm span { background: rgba(120, 82, 200, .55); border: 2px solid rgb(191 143 255) }
+.pubs.fabs a { gap: 0 14px } .pubs.fabs em { color: #d9c6ff } .pubs.fabs em:is(.st1, .st2) { color: #ffd27a } .pubs b { font-weight: 600 }
+.warn { background: rgba(255, 92, 92, .16); border-radius: 13px; padding: 9px 13px; color: #ffc9c9 !important }
+.mix { display: flex; gap: 2px; height: 16px; border-radius: 8px; overflow: hidden } .mix i { min-width: 3px } .key { list-style: none; margin: 8px 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 14px } .key li::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-inline-end: 6px }
+.where { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 46px; margin-top: 8px; padding: 4px 12px; border-radius: 13px; background: rgba(255, 255, 255, .06); text-align: start } .where span { color: var(--soft) } .where i { margin-inline-start: auto; font-style: normal; font-size: 22px; color: var(--soft) }
+.seg button { font-size: 13.5px }

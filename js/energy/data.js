@@ -65,6 +65,25 @@ export function decodeRoofGrid(raw) {
   return { n, x, y, s: raw.subarray(4 * n) };
 }
 
+const year = (y) => (y < 2018 ? 0 : Math.min(29, (y - 2018) * 4 + 2)); // the middle of the year, as only the year is known
+const index = (countries, cc) => { let i = countries.indexOf(cc); if (i < 0) i = countries.push(cc) - 1; return i; };
+/** Lists of [lat, lon, …] to the same columns the packed files have. */
+function columns(rows, countries, cc, weight, when) {
+  const n = rows.length, d = { n, x: new Float32Array(n), y: new Float32Array(n), q: new Uint8Array(n), c: new Uint16Array(n), s: new Uint8Array(n), w: new Float32Array(n), info: rows };
+  rows.forEach((r, i) => { d.x[i] = xOf(r[1]); d.y[i] = yOf(r[0]); d.c[i] = index(countries, cc(r)); d.w[i] = weight(r); d.s[i] = Math.min(200, Math.max(1, Math.round(Math.log2(1 + d.w[i]) * 11))); d.q[i] = when(r); });
+  return d;
+}
+/** Plant rows: lat, lon, MW, fuel group, country, year, name, Chinese name, closed. */
+export const plantSet = (rows, countries) => columns(rows, countries, (r) => r[4], (r) => r[2], (r) => year(r[5]));
+/** One point per city that has chip plants. A plant: maker, Chinese maker, site, local site name, type, status, year, nm, wafer. */
+export function fabSet(cities, countries) {
+  const start = (f) => (f[5] ? 29 : year(f[6])), d = columns(cities.map((c) => [c.lat, c.lon, c]), countries, (r) => r[2].cc, (r) => r[2].list.length, (r) => Math.min(...r[2].list.map(start)));
+  d.info = cities; d.cum = new Uint32Array(30); for (const c of cities) for (const f of c.list) d.cum[start(f)]++; for (let i = 1; i < 30; i++) d.cum[i] += d.cum[i - 1];
+  return d;
+}
+/** Data centre rows: lat, lon, name, operator, country. */
+export const centreSet = (rows, countries) => columns(rows, countries, (r) => r[4], () => 1, () => 0);
+
 export const lonOf = (x) => (x / GRID) * 360 - 180;
 export const latOf = (y) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y / GRID))) * 180) / Math.PI;
 export const xOf = (lon) => ((lon + 180) / 360) * GRID;
@@ -81,7 +100,7 @@ export const POWER = { solar: 0.55, onshore: 2.2, offshore: 5 };
 /** Running totals by country and quarter: hectares when the set has sizes, otherwise how many. */
 export function totals(set, countries, last) {
   const by = new Map();
-  for (let i = 0; i < set.n; i++) { const c = countries[set.c[i]]; if (!c) continue; let a = by.get(c); if (!a) by.set(c, a = new Float64Array(last + 1)); a[Math.min(last, set.q[i])] += set.s ? hectares(set.s[i]) : 1; }
+  for (let i = 0; i < set.n; i++) { const c = countries[set.c[i]]; if (!c) continue; let a = by.get(c); if (!a) by.set(c, a = new Float64Array(last + 1)); a[Math.min(last, set.q[i])] += set.w ? set.w[i] : set.s ? hectares(set.s[i]) : 1; }
   by.forEach((a) => { for (let i = 1; i <= last; i++) a[i] += a[i - 1]; });
   return by;
 }

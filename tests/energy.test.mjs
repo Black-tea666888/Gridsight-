@@ -56,3 +56,13 @@ test('country totals build up and add to the whole', () => {
   const r = E.totals({ n: 4, c: [0, 0, 1, 2], q: [0, 3, 2, 9], s: null }, ['TW', 'JP', ''], 5);
   assert.deepEqual([...r.get('TW')], [1, 1, 1, 2, 2, 2]); assert.deepEqual([...r.get('JP')], [0, 0, 1, 1, 1, 1]); assert.equal(r.size, 2);
 });
+
+test('power plants, chip plants and data centres are complete rows in the right places', () => {
+  const read = (n) => JSON.parse(readFileSync(new URL(`../data/${n}`, import.meta.url))), rows = read('plants.json'), tech = read('tech.json'), names = [...meta.countries];
+  for (const r of rows) assert.ok(r.length === 9 && Math.abs(r[0]) < 85 && Math.abs(r[1]) <= 180 && r[2] >= 1 && r[3] >= 0 && r[3] < 8 && r[4].length === 2 && r[6], JSON.stringify(r));
+  const p = E.plantSet(rows, names); assert.equal(p.n, rows.length); assert.ok(p.q.every((q) => q <= 29)); assert.equal(names[p.c[0]], rows[0][4]);
+  const three = rows.find((r) => r[7].startsWith('核三')); assert.equal(three[8], 1);
+  const f = E.fabSet(tech.fabs, names); assert.equal(f.cum[29], 323); assert.ok(tech.fabs.every((c) => c.zh && c.list.every((x) => x.length === 9 && x[4] >= 0 && x[5] >= 0)));
+  assert.ok(tech.fabs.filter((c) => c.cc === 'TW').every((c) => c.lat > 21.8 && c.lat < 25.4 && c.lon > 119.9 && c.lon < 122.1));
+  assert.ok(E.centreSet(tech.dc, names).n > 1000);
+});
