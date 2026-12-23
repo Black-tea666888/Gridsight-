@@ -40,3 +40,14 @@ test('distance, quarters and position helpers', () => {
 });
 
 test('every language has every text', () => { for (const l of ['zh', 'ja', 'es']) assert.deepEqual(Object.keys(TEXT[l]).sort(), Object.keys(TEXT.en).sort(), l); });
+
+test('stripes keep every point and a close view misses none', async () => {
+  const { stripes, span } = await import('../js/energy/glow.js');
+  const n = 20000, x = Uint32Array.from({ length: n }, (_, i) => (i * 7919 * 104729) % 2 ** 24), { order, starts } = stripes(x, n);
+  assert.equal(new Set(order).size, n); assert.equal(starts.at(-1), n);
+  for (const [a, b] of [[0, 2 ** 24], [5e6, 5.1e6], [8000000, 8000100], [-1e6, 1e5], [1.67e7, 1.7e7]]) {
+    const [f, e] = span(starts, a, b), drawn = new Set(order.slice(f, e));
+    for (let i = 0; i < n; i++) if (x[i] >= a && x[i] <= b) assert.ok(drawn.has(i));
+  }
+  const [f, e] = span(starts, 8000000, 8000100); assert.ok(e - f < n / 500);
+});

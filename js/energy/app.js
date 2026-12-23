@@ -16,10 +16,12 @@ let lang = saved.lang || (/^(zh|ja|es)/.exec(navigator.language || '') || ['en']
 if (!TEXT[lang]) lang = 'en';
 const t = (k, o = {}) => (TEXT[lang][k] ?? TEXT.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => o[n] ?? '');
 const loc = () => ({ zh: 'zh-Hant-TW', ja: 'ja', es: 'es', en: 'en' })[lang];
-const num = (v, d = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: d }).format(v);
+// Building a formatter is slow and the counters ask for one on every frame, so each is made once.
+const made = new Map(), once = (k, f) => { const id = `${loc()} ${k}`; if (!made.has(id)) made.set(id, f(loc())); return made.get(id); };
+const num = (v, d = 0) => once(`n${d}`, (l) => new Intl.NumberFormat(l, { maximumFractionDigits: d })).format(v);
 const round = (v) => { const p = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1); return Math.round(v / p) * p; };
-const place = (code) => { if (!code) return ''; if (code.length !== 2) return code; try { return new Intl.DisplayNames([loc()], { type: 'region' }).of(code); } catch { return code; } };
-const when = (q) => { if (q <= 0) return t('since'); const { year, part } = quarter(q); return new Intl.DateTimeFormat(loc(), { year: 'numeric', month: 'short' }).format(new Date(year, part * 3 - 2, 15)); };
+const place = (code) => { if (!code) return ''; if (code.length !== 2) return code; try { return once('r', (l) => new Intl.DisplayNames([l], { type: 'region' })).of(code); } catch { return code; } };
+const when = (q) => { if (q <= 0) return t('since'); const { year, part } = quarter(q); return once('d', (l) => new Intl.DateTimeFormat(l, { year: 'numeric', month: 'short' })).format(new Date(year, part * 3 - 2, 15)); };
 
 // ---------- state ----------
 const S = { data: {}, layer: {}, on: Object.fromEntries(KINDS.map((k) => [k, saved.on?.[k] !== false])), t: LAST, countries: [], roofTotal: 0, tiles: new Map(), roofIndex: new Set(), panelIndex: new Set(), sat: false, satBy: 'auto', pick: null };
@@ -76,6 +78,7 @@ async function detail() {
   await Promise.all(jobs);
 }
 map.on('moveend zoomend', detail);
+map.on('movestart zoomstart', () => glow?.move(true)); map.on('moveend', () => { if (!playing) glow?.move(false); });
 
 // ---------- numbers ----------
 function countAt(k, q) {
@@ -95,7 +98,7 @@ function setTime(q, flash = 0) { S.t = q; if (glow) { glow.t = q >= LAST ? 99 : 
 
 let playing = 0;
 function play(on = !playing) {
-  document.body.classList.toggle('playing', on);
+  document.body.classList.toggle('playing', on); glow?.move(on);
   cancelAnimationFrame(playing); playing = 0;
   $('playIcon').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z'); $('play').querySelector('.sr').textContent = t(on ? 'pause' : 'play');
   if (!on) { setTime(Math.round(S.t)); return; }

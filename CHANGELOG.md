@@ -2,6 +2,11 @@
 
 ## 2026-12-23
 
+### Upgrade 67: draws only what is on screen
+- Close to a city the map used to process every light in the world for each frame. Points are now kept in north-south stripes and only the visible ones are drawn.
+- A phone that cannot keep up draws fewer pixels while the picture moves and sharpens when it stops.
+- Number and date formatters are made once, not on every frame.
+
 ### Upgrade 66: smoother in the hand
 - The phone's back button closes an open card, and a card can be pulled down. Suggestions appear while typing (countries at once, from the map's own data). Cards can be shared, and the link opens the same light. Computers get zoom buttons.
 - Panels are solid on phones: blurring glass over a moving picture was costing smoothness.

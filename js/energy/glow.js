@@ -22,6 +22,21 @@ const LV = `precision highp float; attribute vec2 p; attribute float q; uniform 
 void main() { vec2 d = (p + vec2(shift, 0.) - ci - cf) * k; gl_Position = q > t ? vec4(9., 9., 9., 1.) : vec4(d.x * 2. / view.x, -d.y * 2. / view.y, 0., 1.); }`;
 const LF = `precision mediump float; uniform vec3 col; uniform float a; void main() { gl_FragColor = vec4(col * a, a); }`;
 
+const STRIPES = 4096, WORLD = 2 ** 24;
+/** Orders points by north-south stripe, so a close view draws only the stripes it shows and not the whole world. */
+export function stripes(x, n) {
+  const starts = new Uint32Array(STRIPES + 1), order = new Uint32Array(n), at = (i) => Math.min(STRIPES - 1, Math.max(0, Math.floor(x[i] / WORLD * STRIPES)));
+  for (let i = 0; i < n; i++) starts[at(i) + 1]++;
+  for (let i = 0; i < STRIPES; i++) starts[i + 1] += starts[i];
+  const next = starts.slice(); for (let i = 0; i < n; i++) order[next[at(i)]++] = i;
+  return { order, starts };
+}
+/** The run of points between two x positions, with a stripe to spare on each side. */
+export function span(starts, from, to) {
+  const s = (v) => Math.min(STRIPES, Math.max(0, Math.floor(v / WORLD * STRIPES)));
+  return [starts[Math.max(0, s(from) - 1)], starts[Math.min(STRIPES, s(to) + 2)]];
+}
+
 export class Glow {
   constructor(map, canvas) {
     this.map = map; this.canvas = canvas; this.layers = []; this.lines = new Map(); this.t = 99; this.flash = 0; this.lineColor = [1, .8, .3]; this.showLines = true;
@@ -50,7 +65,7 @@ export class Glow {
   }
 
   fit() {
-    const { x, y } = this.map.getSize(), d = Math.min(2, window.devicePixelRatio || 1);
+    const { x, y } = this.map.getSize(), d = Math.min(this.moving && this.slow ? 1 : 2, window.devicePixelRatio || 1);
     this.w = x; this.h = y; this.dpr = d; this.canvas.width = Math.round(x * d); this.canvas.height = Math.round(y * d);
   }
 
@@ -58,14 +73,27 @@ export class Glow {
   add(set, color, look) { const l = { set, color, look, visible: true }; this.layers.push(l); this.upload(l); this.soon(); return l; }
 
   upload(l) {
-    const gl = this.gl, { set } = l, xy = new Float32Array(set.n * 2);
-    for (let i = 0; i < set.n; i++) { xy[i * 2] = set.x[i]; xy[i * 2 + 1] = set.y[i]; }
-    l.buf = [xy, set.q || null, set.s || null].map((a) => { if (!a) return null; const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; });
+    const gl = this.gl, { set } = l, { order, starts } = stripes(set.x, set.n), xy = new Float32Array(set.n * 2), by = (a) => { if (!a) return null; const o = new Uint8Array(set.n); for (let i = 0; i < set.n; i++) o[i] = a[order[i]]; return o; };
+    for (let i = 0; i < set.n; i++) { xy[i * 2] = set.x[order[i]]; xy[i * 2 + 1] = set.y[order[i]]; }
+    l.starts = starts; l.buf = [xy, by(set.q), by(set.s)].map((a) => { if (!a) return null; const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; });
   }
 
   remove(l) { const i = this.layers.indexOf(l); if (i >= 0) this.layers.splice(i, 1); l.buf?.forEach((b) => b && this.gl.deleteBuffer(b)); }
 
   uploadLine(l) { const gl = this.gl; l.buf = [l.p, l.q].map((a) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; }); }
+
+  /** While the picture moves, a phone that cannot keep up draws fewer pixels; it sharpens again on stopping. */
+  move(on) {
+    if (this.moving === on) return; this.moving = on; this.beat = 0; this.pace = 16;
+    if (this.slow) { this.fit(); this.draw(); }
+  }
+
+  keepPace() {
+    if (!this.moving || this.slow) return;
+    const now = performance.now(), gap = now - (this.beat || now); this.beat = now;
+    if (gap > 0 && gap < 250) this.pace += (gap - this.pace) * 0.15;
+    if (this.pace > 30) { this.slow = true; this.fit(); }
+  }
 
   soon() { if (!this.wait) this.wait = requestAnimationFrame(() => { this.wait = 0; this.draw(); }); }
 
@@ -85,6 +113,7 @@ export class Glow {
 
   draw(center, zoom) {
     const gl = this.gl; if (gl.isContextLost()) return;
+    this.keepPace();
     const z = zoom ?? this.map.getZoom(), c = center || this.map.project(this.map.getCenter(), 0), G = 2 ** 24;
     const X = c.x / 256 * G, Y = c.y / 256 * G, ci = [Math.floor(X), Math.floor(Y)], cf = [X - ci[0], Y - ci[1]], k = 256 * 2 ** z / G;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -99,7 +128,10 @@ export class Glow {
       gl.uniform3f(u.col, ...l.color); gl.uniform1f(u.a, v.alpha); gl.uniform1f(u.base, v.base * this.dpr); gl.uniform1f(u.grow, v.grow || 0); gl.uniform1f(u.core, z < 9 ? 0 : 1); gl.uniform1f(u.flash, l.set.q ? this.flash : 0);
       gl.uniform1f(u.unit, 0);
       bind(l.buf[0], 0, 2, gl.FLOAT); bind(l.buf[1], 1, 1, gl.UNSIGNED_BYTE); bind(l.buf[2], 2, 1, gl.UNSIGNED_BYTE);
-      for (const s of shifts) { gl.uniform1f(u.shift, s * G); gl.drawArrays(gl.POINTS, 0, l.set.n); }
+      for (const s of shifts) {
+        const [first, end] = span(l.starts, X - half * 1.1 - s * G, X + half * 1.1 - s * G); if (end <= first) continue;
+        gl.uniform1f(u.shift, s * G); gl.drawArrays(gl.POINTS, first, end - first);
+      }
     }
     if (this.showLines && z >= 10.5 && this.lines.size) {
       gl.useProgram(this.line.pr); const w = this.line.u; world(w); gl.uniform3f(w.col, ...this.lineColor); gl.uniform1f(w.a, 1); gl.disableVertexAttribArray(2);
