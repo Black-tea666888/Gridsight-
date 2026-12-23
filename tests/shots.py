@@ -1,21 +1,28 @@
-import os, json, time, subprocess, urllib.request, urllib.parse
+import os, json, time, subprocess, urllib.request, urllib.parse, gzip
 os.makedirs('shots', exist_ok=True); L = []
-def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()[-1500:]
-for f in ('solar','wind'):
-    L.append(sh(f'curl -sSL -o {f}.gpkg -w "%{{http_code}} %{{size_download}}" https://github.com/microsoft/global-renewables-watch/releases/download/v1.0/{f}_all_2024q2_v1.gpkg'))
-import sqlite3
-for f in ('solar','wind'):
-    try:
-        c = sqlite3.connect(f'{f}.gpkg'); t = c.execute("select table_name,srs_id from gpkg_contents").fetchall(); L.append(str(t)); n=t[0][0]
-        L.append(str(c.execute(f'pragma table_info("{n}")').fetchall())); L.append(str([tuple(str(v)[:60] for v in r) for r in c.execute(f'select * from "{n}" limit 2')])); L.append(str(c.execute(f'select count(*) from "{n}"').fetchone()))
-    except Exception as e: L.append(str(e))
-r = json.load(urllib.request.urlopen('https://zenodo.org/api/records/18735421')); L.append(str(r['metadata'].get('license'))); L.append(str([(x['key'],x['size'],x['links']['self']) for x in r['files']]))
-L.append(sh('pip install -q pandas pyarrow geopandas 2>&1 | tail -1'))
-u=[x['links']['self'] for x in r['files'] if x['key']=='DeepOWT.parquet']
-if u:
-    sh(f'curl -sSL -o owt.parquet "{u[0]}"'); import pandas as pd; d=pd.read_parquet('owt.parquet'); L.append(str(d.shape)+str(list(d.columns))[:1500]); L.append(str(d.iloc[0].to_dict())[:1500])
-for q in ('nwr["generator:source"="solar"]["location"="roof"]','nwr["generator:source"="solar"]','nwr["generator:source"="solar"]["generator:place"="roof"]','node["generator:source"="solar"]["location"="roof"]'):
-    try:
-        t=time.time(); x=urllib.request.urlopen(urllib.request.Request('https://overpass-api.de/api/interpreter',data=urllib.parse.urlencode({'data':f'[out:json][timeout:240];{q};out count;'}).encode(),headers={'User-Agent':'GridSight data build (github.com/Black-tea666888/Gridsight-)'}),timeout=280).read(); L.append(q+' '+str(json.loads(x)['elements'][0]['tags'])+f' {time.time()-t:.0f}s')
-    except Exception as e: L.append(q+' '+str(e))
+def get(u,d=None,t=300): return urllib.request.urlopen(urllib.request.Request(u,data=d,headers={'User-Agent':'GridSight data build (github.com/Black-tea666888/Gridsight-)'}),timeout=t).read()
+open('shots/owt.parquet','wb').write(get('https://zenodo.org/api/records/18735421/files/DeepOWT_locations_quarterly_labels.parquet/content'))
+B=[(-60,-180,24,180),(24,-180,38,-30),(38,-180,72,-30),(24,-30,46,5),(24,5,46,180),(46,-30,52.2,0),(52.2,-30,54,0),(54,-30,72,0),(46,0,49.5,8),(46,8,49.5,30),(49.5,0,51.5,8),(49.5,8,51.5,30),(51.5,0,53,8),(51.5,8,53,30),(53,0,72,10),(53,10,72,30),(46,30,72,180)]
+rows=0; out=gzip.open('shots/roof.csv.gz','wt',compresslevel=9)
+def ask(b,depth=0):
+    global rows
+    s=','.join(map(str,b)); q=f'[out:csv(::lat,::lon;false;",")][timeout:260][maxsize:1000000000][bbox:{s}];(nwr["generator:source"="solar"]["location"="roof"];nwr["generator:source"="solar"]["generator:place"="roof"];);out center;'
+    for k in range(3):
+        try:
+            t=time.time(); x=get('https://overpass-api.de/api/interpreter',urllib.parse.urlencode({'data':q}).encode()).decode()
+            if '<html' in x[:200] or 'runtime error' in x[-600:]: raise Exception('runtime '+x[-200:])
+            n=0
+            for l in x.split('\n'):
+                p=l.split(',')
+                if len(p)==2 and p[0] and p[1]: out.write(f'{float(p[0]):.5f},{float(p[1]):.5f}\n'); n+=1
+            rows+=n; L.append(f'{s} {n} {time.time()-t:.0f}s'); time.sleep(4); return
+        except Exception as e:
+            L.append(f'{s} try {k} {str(e)[:120]}'); time.sleep(25)
+    if depth<2:
+        a,b0,c,d=b; m=(b0+d)/2; ask((a,b0,c,m),depth+1); ask((a,m,c,d),depth+1)
+t0=time.time()
+for b in B:
+    if time.time()-t0>620: L.append('OUT OF TIME '+str(b)); continue
+    ask(b)
+out.close(); L.append(f'rows {rows}')
 open('shots/log.txt','w').write('\n'.join(L))
