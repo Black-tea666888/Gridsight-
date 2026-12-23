@@ -11,7 +11,7 @@ with sync_playwright() as p:
         g.evaluate("window.__energy.setTime(29)"); g.fill('#q','彰化縣芳苑鄉'); g.press('#q','Enter'); g.wait_for_selector('.near'); L.append(g.inner_text('.near').replace('\n',' ')); s(g,'b')
         g.click('.near li:nth-child(1) button'); s(g,'c',5000); L.append(g.get_attribute('#cardBody .main','href'))
         g.goto(U+'#51.5380,-0.0560,18'); g.reload(); g.evaluate("window.__energy.ready.then(()=>1)"); s(g,'d',6000)
-        g.goto(U+'#24.0300,120.2300,10'); g.reload(); g.evaluate("window.__energy.ready.then(()=>1)"); s(g,'e',5000)
+        g.goto(U+'#24.0300,120.2300,10'); g.reload(); g.evaluate("window.__energy.ready.then(()=>1)"); s(g,'e',5000); g.goto(U+'#23.6,120.9,7.5'); g.reload(); g.evaluate('window.__energy.ready.then(()=>1)'); s(g,'h',5000)
         d = pg(1280,800,False); d.goto(U+'#53.0,3.0,5.5'); d.evaluate("window.__energy.ready.then(()=>1)"); s(d,'f',5000)
     except Exception as e: L.append('FAIL ' + str(e)[:400])
     b.close()
