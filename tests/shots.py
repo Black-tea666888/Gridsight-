@@ -1,25 +1,11 @@
-import os,json,gzip,time,urllib.request,urllib.parse
+import os
+from playwright.sync_api import sync_playwright
 os.makedirs('shots',exist_ok=True); L=[]
-U='https://overpass-api.de/api/interpreter'
-def ask(q):
-    for n in range(2):
-        try:
-            r=urllib.request.Request(U,data=urllib.parse.urlencode({'data':q}).encode(),headers={'User-Agent':'GridSight/1.0 (github.com/Black-tea666888/Gridsight-)'})
-            j=json.load(urllib.request.urlopen(r,timeout=200))
-            if j.get('remark'): L.append('  remark '+j['remark'][:150])
-            if j['elements']: return j['elements'],j.get('osm3s',{}).get('timestamp_osm_base')
-        except Exception as e: L.append('  '+str(e)[:120])
-        time.sleep(20)
-    return [],None
-KEEP=('name','name:en','name:zh','name:zh-Hant','operator','operator:en','plant:source','plant:output:electricity','start_date','product','industrial','landuse','man_made','building','telecom','disused','abandoned','brand')
-Q={
-'plants':'[out:json][timeout:180][maxsize:1000000000];nwr["power"="plant"]["plant:source"]["plant:source"!~"^(solar|wind)$"];out center tags;',
-'dc':'[out:json][timeout:120];(nwr["telecom"="data_center"];nwr["building"="data_center"];);out center tags;',
-'works':'[out:json][timeout:120];(nwr["man_made"="works"]["product"~"semicond|chip|wafer|integrated.?circuit|electronic|batter|display|lcd|computer|phone|solar",i];nwr["industrial"~"semicond|electronic|microchip|batter|wafer_fab",i];);out center tags;',
-'named':'[out:json][timeout:170];(way["landuse"="industrial"][~"^(name|name:en|operator)$"~"TSMC|台積電|聯華電子|力積電|世界先進|旺宏|華邦電|南亞科|GlobalFoundries|Samsung Electronics|삼성전자|SK hynix|SK하이닉스|Micron |Intel |Infineon|STMicro|NXP|Kioxia|キオクシア|Renesas|ルネサス|中芯国际|长江存储|日月光|矽品|Amkor|Foxconn|鴻海|富士康|友達光電|群創|京东方|BOE|宁德时代|CATL|LG Display|삼성디스플레이|Gigafactory|Texas Instruments"];);out center tags;',
-}
-for k,q in Q.items():
-    t=time.time(); e,at=ask(q); L.append(f'{k} {len(e)} {round(time.time()-t)}s {at}')
-    o=[[x['type'][0]+str(x['id']),round(x.get('lat',x.get('center',{}).get('lat',99)),5),round(x.get('lon',x.get('center',{}).get('lon',0)),5),{a:b for a,b in x.get('tags',{}).items() if a in KEEP}] for x in e]
-    gzip.open(f'shots/{k}.json.gz','wt').write(json.dumps(o,ensure_ascii=False,separators=(',',':'))); time.sleep(8)
+with sync_playwright() as p:
+    b=p.chromium.launch(args=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]); c=b.new_context(viewport={"width":390,"height":844},locale="zh-TW",has_touch=True,is_mobile=True,service_workers="block"); g=c.new_page(); g.on("pageerror",lambda e:L.append("ERR "+str(e)[:200]))
+    g.goto("https://black-tea666888.github.io/Gridsight-/"); g.evaluate("localStorage.setItem('gridsight.energy','{\"seen\":1}')"); g.reload(); g.evaluate("window.__energy.more.then(()=>1)"); L.append("all data "+str(g.evaluate("Math.round(performance.now())"))+" ms, total "+g.text_content("#num")); g.wait_for_timeout(2500); g.screenshot(path="shots/a.jpg",type="jpeg",quality=70)
+    def find(q,i=0): g.click("#q"); g.fill("#q",q); g.wait_for_selector("#sug button"); g.locator("#sug button").nth(i).click(); g.wait_for_timeout(2500)
+    find("台積"); g.locator(".where").filter(has_text="台中").click(); g.wait_for_timeout(2500); g.locator("[data-spot]").first.click(); g.wait_for_timeout(6000); g.screenshot(path="shots/b.jpg",type="jpeg",quality=75)
+    g.click("#cardX"); g.wait_for_timeout(400); find("大潭"); g.wait_for_timeout(4000); g.screenshot(path="shots/c.jpg",type="jpeg",quality=75)
+    find("群創A廠"); g.wait_for_timeout(4000); g.screenshot(path="shots/d.jpg",type="jpeg",quality=75)
 open('shots/log.txt','w').write('\n'.join(L))
