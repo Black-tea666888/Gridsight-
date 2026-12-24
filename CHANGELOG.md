@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24
+
+### Upgrade 70: twice the power plants, exact factories
+- Power plants now come from OpenStreetMap (December 2026) with the 2021 list only filling gaps. A plant found only in the old list says so, as it may have closed.
+- New: screen, battery, solar panel and electronics factories, and more than four times as many data centres.
+- Chip cities list the exact sites that are known; a tap shows each one from above.
+- "Everything" moved next to the total and appears only when some kinds are hidden.
+
 ## 2026-12-23
 
 ### Upgrade 69: every kind of power plant, and the chip factories

@@ -73,7 +73,7 @@ function columns(rows, countries, cc, weight, when) {
   rows.forEach((r, i) => { d.x[i] = xOf(r[1]); d.y[i] = yOf(r[0]); d.c[i] = index(countries, cc(r)); d.w[i] = weight(r); d.s[i] = Math.min(200, Math.max(1, Math.round(Math.log2(1 + d.w[i]) * 11))); d.q[i] = when(r); });
   return d;
 }
-/** Plant rows: lat, lon, MW, fuel group, country, year, name, Chinese name, closed. */
+/** Plant rows: lat, lon, MW (0 = unknown), fuel group, country, year, local name, English name, Chinese name, state (1 closed, 2 only in the list of 2021). */
 export const plantSet = (rows, countries) => columns(rows, countries, (r) => r[4], (r) => r[2], (r) => year(r[5]));
 /** One point per city that has chip plants. A plant: maker, Chinese maker, site, local site name, type, status, year, nm, wafer. */
 export function fabSet(cities, countries) {
@@ -81,6 +81,8 @@ export function fabSet(cities, countries) {
   d.info = cities; d.cum = new Uint32Array(30); for (const c of cities) for (const f of c.list) d.cum[start(f)]++; for (let i = 1; i < 30; i++) d.cum[i] += d.cum[i - 1];
   return d;
 }
+/** Other factories: lat, lon, name, English name, type, country. */
+export const factorySet = (rows, countries) => columns(rows, countries, (r) => r[5], () => 1, () => 0);
 /** Data centre rows: lat, lon, name, operator, country. */
 export const centreSet = (rows, countries) => columns(rows, countries, (r) => r[4], () => 1, () => 0);
 

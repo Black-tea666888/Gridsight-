@@ -6,11 +6,12 @@
 | `offshore.bin` | DeepOWT v3.25.1, offshore turbines to 2025 Q1. Hoeser, Bachofer, Kuenzer 2026, DLR. https://doi.org/10.5281/zenodo.18735421 | CC BY 4.0 |
 | `roof.bin`, `roof/` | © OpenStreetMap contributors: solar generators on roofs, fetched 23 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; these files are offered under the same licence |
 | `taipei.json` | 臺北市再生能源設置資料 (schools, agencies, state property), Taipei City Government. https://data.gov.tw/dataset/144658 | Open Government Data License, Taiwan, version 1.0 |
-| `plants.json` | Global Power Plant Database v1.3.0, World Resources Institute and others, 2021. https://github.com/wri/global-power-plant-database | CC BY 4.0 |
+| `plants.json` | © OpenStreetMap contributors: power plants other than solar and wind, fetched 24 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; this file is offered under the same licence |
+| `plants.json`, gaps | Global Power Plant Database v1.3.0, World Resources Institute and others, 2021. https://github.com/wri/global-power-plant-database | CC BY 4.0 |
 | `tech.json`, `fabs` | World Semiconductor Fab Map, Xsciens, 19 December 2026. https://www.xsciens.com/en/semi-fab-map-en/ | CC BY 4.0 |
-| `tech.json`, `dc` | © OpenStreetMap contributors: data centres, by way of https://github.com/vinvuk/datacentermap | ODbL 1.0; this part is offered under the same licence |
+| `tech.json`, `dc`, `more`, `spots` | © OpenStreetMap contributors: data centres and technology factories, fetched 24 December 2026 | ODbL 1.0; these parts are offered under the same licence |
 
-`tools/build_sites.mjs` makes these two files. Changes made: solar and wind left out of the plant list (the satellite lists cover them), plants under 1 MW dropped, fuels grouped, Chinese names added for Taiwan, nuclear plants of Taiwan and Germany marked as closed, Linkou updated to its rebuilt units, Baihetan moved to its real position, two wrong Taiwanese entries removed. Chip plants are placed at their city, with positions from GeoNames (CC BY 4.0) or set by hand.
+`tools/build_sites.mjs` makes these two files. A plant of the 2021 list is matched to one on OpenStreetMap by fuel, distance and name, and fills in a missing capacity, year or English name; those without a match are kept and marked as unconfirmed, except in Taiwan. Nuclear plants of Taiwan and Germany are marked as closed. Chip plants are placed at their city, with positions from GeoNames (CC BY 4.0) or set by hand; exact sites come from OpenStreetMap.
 
 Changes made: positions rounded to about 2 m, outlines simplified to about 9 m, onshore points within 150 m of an offshore turbine removed.
 The country of an offshore turbine is estimated from the nearest coast with land installations.

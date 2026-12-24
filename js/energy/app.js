@@ -1,12 +1,12 @@
 import { TEXT } from './text.js';
 import { Glow } from './glow.js';
 import { rankSuggestions } from '../core/geo.js';
-import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals, plantSet, fabSet, centreSet } from './data.js';
+import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals, plantSet, fabSet, centreSet, factorySet } from './data.js';
 
 const $ = (id) => document.getElementById(id), L = window.L;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const KINDS = ['solar', 'roof', 'onshore', 'offshore', 'plant', 'fab', 'dc'];
-const COLOR = { solar: [1, 0.76, 0.2], roof: [1, 0.42, 0.67], onshore: [0.25, 0.92, 0.76], offshore: [0.36, 0.6, 1], plant: [1, 0.55, 0.28], fab: [0.75, 0.56, 1], dc: [0.82, 0.88, 1] };
+const KINDS = ['solar', 'roof', 'onshore', 'offshore', 'plant', 'fab', 'tech', 'dc'];
+const COLOR = { solar: [1, 0.76, 0.2], roof: [1, 0.42, 0.67], onshore: [0.25, 0.92, 0.76], offshore: [0.36, 0.6, 1], plant: [1, 0.55, 0.28], fab: [0.75, 0.56, 1], tech: [0.98, 0.45, 0.9], dc: [0.82, 0.88, 1] };
 const FUEL = ['nuclear', 'hydro', 'coal', 'gas', 'oil', 'geo', 'bio', 'store'], FUELC = [[0.86, 1, 0.32], [0.42, 0.85, 1], [0.72, 0.68, 0.66], [1, 0.55, 0.28], [0.86, 0.4, 0.36], [1, 0.36, 0.5], [0.6, 0.86, 0.38], [0.9, 0.9, 1]];
 const fuelCss = (f) => `rgb(${FUELC[f].map((v) => Math.round(v * 255)).join(' ')})`;
 const css = (k) => `rgb(${COLOR[k].map((v) => Math.round(v * 255)).join(' ')})`;
@@ -58,6 +58,7 @@ const LOOK = {
   offshore: (z) => ({ base: lerp(z, [[2, 3.2], [6, 4.5], [10, 7], [14, 13], [17, 22]]), alpha: lerp(z, [[2, 0.6], [6, 0.9]]) }),
   plant: (z) => ({ base: lerp(z, [[2, 2], [6, 3.6], [10, 7], [14, 13]]), alpha: lerp(z, [[2, 0.34], [5, 0.62], [8, 0.95]]), grow: 1.6 }),
   fab: (z) => ({ base: lerp(z, [[2, 8], [5, 13], [8.9, 16], [12, 9]]), alpha: z >= 9 ? 0.4 : 0.95, grow: 1.4 }),
+  tech: (z) => ({ base: lerp(z, [[2, 3], [6, 5], [10, 8], [14, 13]]), alpha: lerp(z, [[2, 0.6], [6, 0.9]]) }),
   dc: (z) => ({ base: lerp(z, [[2, 2], [6, 3.6], [10, 7], [14, 13]]), alpha: lerp(z, [[2, 0.3], [6, 0.8], [8, 0.95]]) }),
   roofGrid: (z) => (z >= 8 ? null : { base: lerp(z, [[2, 1.8], [5, 3], [8, 8]]), alpha: lerp(z, [[2, 0.16], [5, 0.36], [8, 0.5]]), grow: 1 }),
   roofTile: (z) => (z < 8 ? null : { base: lerp(z, [[8, 1.7], [9, 2.3], [12, 5], [15, 10], [18, 22]]), alpha: lerp(z, [[8, 0.35], [10, 0.7], [12, 0.95]]) }),
@@ -95,7 +96,7 @@ function countAt(k, q) {
 function numbers() {
   const on = KINDS.filter((k) => S.on[k]);
   $('num').textContent = num(on.reduce((n, k) => n + countAt(k, S.t), 0)); $('numL').textContent = on.length === 1 ? t(on[0]) : t('all');
-  $('layers').querySelectorAll('button').forEach((b) => { const k = b.dataset.k, every = k === 'every'; b.querySelector('i').textContent = num(every ? KINDS.reduce((n, x) => n + countAt(x, S.t), 0) : countAt(k, S.t)); b.setAttribute('aria-pressed', every ? on.length === KINDS.length : S.on[k]); });
+  $('dock').querySelectorAll('[data-k]').forEach((b) => { const k = b.dataset.k, every = k === 'every'; if (!every) b.querySelector('i').textContent = num(countAt(k, S.t)); b.setAttribute('aria-pressed', every ? on.length === KINDS.length : S.on[k]); });
   $('when').textContent = S.t >= LAST ? t('now') : S.t < 1 ? t('before') : String(quarter(Math.floor(S.t)).year);
   $('time').style.setProperty('--p', `${(S.t / LAST) * 100}%`); $('time').setAttribute('aria-valuetext', $('when').textContent);
 }
@@ -115,8 +116,8 @@ $('play').addEventListener('click', () => play());
 $('time').addEventListener('input', (e) => { if (playing) play(false); setTime(Number(e.target.value)); });
 
 // ---------- layer buttons ----------
-$('layers').addEventListener('click', (e) => {
-  const k = e.target.closest('button')?.dataset.k; if (!k) return;
+$('dock').addEventListener('click', (e) => {
+  const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
   const only = KINDS.every((x) => S.on[x]); // the first press on a full map isolates that kind
   if (k === 'every') for (const x of KINDS) S.on[x] = true;
   else for (const x of KINDS) S.on[x] = only ? x === k : x === k ? !S.on[x] : S.on[x];
@@ -157,7 +158,7 @@ const homes = (mw, k) => round(mw * (k === 'solar' ? 1400 : k === 'offshore' ? 3
 function pickAt(ll) {
   const z = map.getZoom(), lat = ll.lat, cx = xOf(((ll.lng + 540) % 360) - 180), cy = yOf(lat), perPx = GRID / (256 * 2 ** z); let best = (24 * perPx) ** 2, hit = null;
   const scan = (d, k) => { for (let i = 0; i < d.n; i++) { if (d.q && S.t < LAST && d.q[i] > S.t) continue; const dx = d.x[i] - cx, dy = d.y[i] - cy; let r = dx * dx + dy * dy; if (k === 'solar') { const size = Math.sqrt(hectares(d.s[i]) * 1e4 / Math.PI) / metresPerUnit(lat); r = Math.max(0, Math.sqrt(r) - size) ** 2; } if (r < best) { best = r; hit = { k, i, d }; } } };
-  for (const k of ['onshore', 'offshore', 'dc', 'plant', 'fab', 'solar']) if (S.on[k] && S.data[k]) scan(S.data[k], k);
+  for (const k of ['onshore', 'offshore', 'dc', 'tech', 'plant', 'fab', 'solar']) if (S.on[k] && S.data[k]) scan(S.data[k], k);
   if (S.on.roof && z >= 9) S.tiles.forEach((l) => l && scan(l.set, 'roof'));
   return hit && { k: hit.k, i: hit.i, d: hit.d, lon: lonOf(hit.d.x[hit.i]), lat: latOf(hit.d.y[hit.i]) };
 }
@@ -172,8 +173,11 @@ function show(p) {
   const g = `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/@${p.lat.toFixed(6)},${p.lon.toFixed(6)},${p.k === 'roof' ? 20 : p.k === 'offshore' ? 14 : 17}z/data=!3m1!1e3">${esc(t('google'))}</a>`;
   let rows = '', acts = g, title = t(`c_${p.k}`), tint = css(p.k);
   if (p.k === 'plant') {
-    const [, , mw, fuel, code, year, , , shut] = p.d.info[p.i]; title = plantName(p.d.info[p.i]); tint = fuelCss(fuel);
-    rows = (shut ? `<p class="warn">${esc(t('shut'))}</p>` : '') + row(t('fuel'), esc(t(FUEL[fuel]))) + row(t('power'), `${num(mw, mw < 10 ? 1 : 0)} MW`) + row(t('built'), year || esc(t('noYear'))) + row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) + `<p class="fine">${esc(t('plantNote'))}</p>`;
+    const [, , mw, fuel, code, year, , , , state] = p.d.info[p.i]; title = plantName(p.d.info[p.i]); tint = fuelCss(fuel);
+    rows = (state ? `<p class="warn">${esc(t(state === 1 ? 'shut' : 'unsure'))}</p>` : '') + row(t('fuel'), esc(t(FUEL[fuel]))) + row(t('power'), mw ? `${num(mw, mw < 10 ? 1 : 0)} MW` : esc(t('noYear'))) + row(t('built'), year || esc(t('noYear'))) + row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) + `<p class="fine">${esc(t('plantNote'))}</p>`;
+  } else if (p.k === 'tech') {
+    const [, , name, en, type, code] = p.d.info[p.i]; title = (lang !== 'zh' && lang !== 'ja' && en) || name;
+    rows = row(t('makes'), esc(t(`mk${type}`))) + (code ? row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
   } else if (p.k === 'dc') {
     const [, , name, by, code] = p.d.info[p.i]; title = name || title;
     rows = (by ? row(t('operator'), esc(by)) : '') + (code ? row(t('country'), esc(place(code))) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
@@ -240,7 +244,7 @@ $('q').addEventListener('input', () => {
       const asks = [...new Set([q, q.replace(/台(?=[北中南東灣])/g, '臺')])], c = map.getCenter();
       const got = await Promise.all(asks.map((x) => fetch(`https://photon.komoot.io/api/?limit=8&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&q=${encodeURIComponent(x)}`, { signal: sugCtl.signal }).then((r) => r.json())));
       if ($('q').value.trim() !== q || document.activeElement !== $('q')) return;
-      sug = [...own, ...rankSuggestions(got.flatMap((j) => j.features || []), q)].slice(0, 7); drawSug();
+      sug = [...own, ...rankSuggestions(got.flatMap((j) => j.features || []), q)].slice(0, 8); drawSug();
     } catch { /* the search button still works */ }
   }, 250);
 });
@@ -293,7 +297,9 @@ $('find').addEventListener('submit', async (e) => {
 });
 
 // ---------- power plants, chip plants ----------
-const plantName = (r) => (lang === 'zh' && r[7]) || r[6];
+// The name on the ground where the reader can read it, otherwise the English one.
+const EAST = { zh: ['TW', 'CN', 'HK', 'MO', 'JP'], ja: ['JP', 'TW', 'CN'] };
+const plantName = (r) => (lang === 'zh' && r[8]) || (EAST[lang]?.includes(r[4]) && r[6]) || (!/[a-z]{3}/i.test(r[6]) && r[7]) || r[6] || r[7] || t('unnamed', { f: t(FUEL[r[3]]) });
 const cityName = (c) => (lang === 'zh' && c.zh) || c.name;
 const maker = (f) => (lang === 'zh' && f[1]) || f[0];
 const siteName = (f) => (f[3] && (lang === 'ja' || lang === 'zh' && !/[\u3040-\u30ff]/.test(f[3])) ? f[3] : f[2]);
@@ -306,8 +312,13 @@ const credit = () => `<p class="fine">${esc(t('fabNote'))} <a href="https://www.
 /** All chip plants of one city. The list gives cities, not addresses, so the ring says "around here". */
 function city(p) {
   const c = p.d.info[p.i]; mark.remove(); ring?.remove(); ring = L.circle([p.lat, p.lon], { radius: 5000, color: css('fab'), weight: 1.5, dashArray: '3 7', fillOpacity: 0.06, interactive: false }).addTo(map); S.pick = p;
-  openCard(`<h2 style="--c:${css('fab')}">${esc(cityName(c))}</h2><p>${esc(t('fabN', { n: c.list.length }))} · <button type="button" class="link" data-nation="${esc(c.cc)}">${esc(place(c.cc))}</button></p><ul class="pubs fabs">${[...c.list].sort((a, b) => a[5] - b[5]).map((f) => fabLine(f, c.name)).join('')}</ul>${credit()}<div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
+  openCard(`<h2 style="--c:${css('fab')}">${esc(cityName(c))}</h2><p>${esc(t('fabN', { n: c.list.length }))} · <button type="button" class="link" data-nation="${esc(c.cc)}">${esc(place(c.cc))}</button></p><ul class="pubs fabs">${[...c.list].sort((a, b) => a[5] - b[5]).map((f) => fabLine(f, c.name)).join('')}</ul>${c.spots ? `<h3 class="sub">${esc(t('spots'))}</h3><div class="spots">${c.spots.map((x, i) => `<button type="button" data-spot="${i}">${esc(x[2])}</button>`).join('')}</div>` : ''}${credit()}<div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
 }
+$('cardBody').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-spot]'); if (!b || S.pick?.k !== 'fab') return; const x = S.pick.d.info[S.pick.i].spots[b.dataset.spot];
+  if (!S.sat) $('satBtn').click(); ring?.remove(); ring = null; mark.setLatLng([x[0], x[1]]).addTo(map); $('cardBody').querySelectorAll('[data-spot]').forEach((y) => y.setAttribute('aria-pressed', y === b));
+  const z = 15.5, small = innerWidth < 900, c = map.unproject(map.project([x[0], x[1]], z).add([small ? 0 : -210, small ? Math.min($('card').offsetHeight, innerHeight * 0.6) / 2 - 30 : 0]), z); go(c.lat, c.lng, z);
+});
 /** One company's plants around the world. */
 function company(name) {
   const d = S.data.fab, at = d.info.map((c, i) => ({ c, i, list: c.list.filter((f) => f[0] === name) })).filter((x) => x.list.length).sort((a, b) => b.list.length - a.list.length), first = at[0].list[0];
@@ -324,14 +335,15 @@ function known(q) {
     fab.makers ||= [...new Map(fab.info.flatMap((c) => c.list).map((f) => [f[0], f])).values()];
     for (const f of fab.makers) if (plain(f[0]).startsWith(w) || f[1].startsWith(q) || plain(f[0]).includes(` ${w}`)) out.push({ name: maker(f), detail: t('fab'), open: () => company(f[0]) });
   }
-  if (plant) { plant.low ||= plant.info.map((r) => `${plain(r[6])}\n${plain(r[7])}`); let n = 0; for (let i = 0; i < plant.n && n < 3; i++) if (plant.low[i].includes(w)) { n++; const r = plant.info[i]; out.push({ name: plantName(r), detail: `${t(FUEL[r[3]])} · ${place(r[4])}`, open: () => visit('plant', i) }); } }
-  return out.slice(0, 4);
+  if (plant) { plant.low ||= plant.info.map((r) => plain(`${r[6]}\n${r[7]}\n${r[8]}`)); let n = 0; for (let i = 0; i < plant.n && n < 3; i++) if (plant.low[i].includes(w)) { n++; const r = plant.info[i]; out.push({ name: plantName(r), detail: `${t(FUEL[r[3]])} · ${place(r[4])}`, open: () => visit('plant', i) }); } }
+  const tech = S.data.tech; if (tech) { tech.low ||= tech.info.map((r) => plain(`${r[2]}\n${r[3]}`)); let n = 0; for (let i = 0; i < tech.n && n < 2; i++) if (tech.low[i].includes(w)) { n++; out.push({ name: tech.info[i][2], detail: `${t(`mk${tech.info[i][4]}`)} · ${place(tech.info[i][5])}`, open: () => visit('tech', i) }); } }
+  return out.slice(0, 5);
 }
 function plantPart(code) {
   const d = S.data.plant; if (!d) return ''; const all = (S.sums ||= {}).plant ||= totals(d, S.countries, LAST), now = all.get(code)?.[LAST]; if (!now) return '';
   const by = FUEL.map(() => 0), mine = []; for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { by[d.info[i][3]] += d.w[i]; mine.push(i); }
   const parts = by.map((v, f) => [v, f]).filter(([v]) => v / now >= 0.005).sort((a, b) => b[0] - a[0]);
-  return `<section class="nat" style="--c:${css('plant')}"><h3>${esc(t('plant'))}<em>${esc(t('place', { n: [...all.values()].filter((b) => b[LAST] > now).length + 1 }))}</em></h3><p><b>${num(now / 1000, now < 1e4 ? 1 : 0)}</b> GW<span>${esc(t('plantN', { n: num(mine.length) }))}</span></p><div class="mix" aria-hidden="true">${parts.map(([v, f]) => `<i style="flex:${v / now};background:${fuelCss(f)}"></i>`).join('')}</div><ul class="key">${parts.map(([v, f]) => `<li style="--c:${fuelCss(f)}">${esc(t(FUEL[f]))} ${num((v / now) * 100)}%</li>`).join('')}</ul><ol class="big">${mine.slice(0, 5).map((i, n) => { const r = d.info[i]; return `<li><button type="button" data-plant="${i}"><em>${n + 1}</em><span>${esc(plantName(r))}<small>${esc(t(FUEL[r[3]]))} · ${num(r[2])} MW${r[8] ? ` · ${esc(t('shut'))}` : ''}</small></span><i aria-hidden="true">›</i></button></li>`; }).join('')}</ol><p class="fine">${esc(t('plantNote'))}</p></section>`;
+  return `<section class="nat" style="--c:${css('plant')}"><h3>${esc(t('plant'))}<em>${esc(t('place', { n: [...all.values()].filter((b) => b[LAST] > now).length + 1 }))}</em></h3><p><b>${num(now / 1000, now < 1e4 ? 1 : 0)}</b> GW<span>${esc(t('plantN', { n: num(mine.length) }))}</span></p><div class="mix" aria-hidden="true">${parts.map(([v, f]) => `<i style="flex:${v / now};background:${fuelCss(f)}"></i>`).join('')}</div><ul class="key">${parts.map(([v, f]) => `<li style="--c:${fuelCss(f)}">${esc(t(FUEL[f]))} ${num((v / now) * 100)}%</li>`).join('')}</ul><ol class="big">${mine.slice(0, 5).map((i, n) => { const r = d.info[i]; return `<li><button type="button" data-plant="${i}"><em>${n + 1}</em><span>${esc(plantName(r))}<small>${esc(t(FUEL[r[3]]))} · ${num(r[2])} MW${r[9] ? ` · ${esc(t(r[9] === 1 ? 'shut' : 'unsureS'))}` : ''}</small></span><i aria-hidden="true">›</i></button></li>`; }).join('')}</ol><p class="fine">${esc(t('plantNote'))}</p></section>`;
 }
 function fabPart(code) {
   const d = S.data.fab; if (!d) return ''; const mine = []; let n = 0; d.info.forEach((c, i) => { if (c.cc === code) { mine.push(i); n += c.list.length; } }); if (!n) return '';
@@ -370,7 +382,7 @@ function ranking(k = 'solar') {
   }
   const top = [...sum].sort((a, b) => b[1] - a[1]), mine = top.findIndex(([c]) => c === (/-(\w\w)$/.exec(navigator.language || '') || [])[1]?.toUpperCase());
   const line = ([c, v], i) => `<li><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(k === 'fab' ? v : round(v))}</b></button></li>`;
-  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${RANKED.map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(giga ? 'GW' : t(k === 'solar' ? 'ha' : k === 'fab' ? 'perF' : 'perW'))} · ${esc(t('until', { d: giga ? '2021' : k === 'fab' ? '2026' : S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t(giga ? 'plantNote' : k === 'fab' ? 'fabNote' : 'roofRank'))}</p>`);
+  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${RANKED.map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(giga ? 'GW' : t(k === 'solar' ? 'ha' : k === 'fab' ? 'perF' : 'perW'))} · ${esc(t('until', { d: giga ? '2026' : k === 'fab' ? '2026' : S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t(giga ? 'plantNote' : k === 'fab' ? 'fabNote' : 'roofRank'))}</p>`);
   $('cardBody').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => ranking(b.dataset.r)));
   $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => nation(b.dataset.c)));
 }
@@ -385,7 +397,8 @@ function words() {
   document.documentElement.lang = { zh: 'zh-Hant', en: 'en', ja: 'ja', es: 'es' }[lang];
   document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); $('q').placeholder = t('search'); $('q').setAttribute('aria-label', t('search')); $('time').setAttribute('aria-label', t('built')); $('map').setAttribute('aria-label', t('tag'));
   $('play').querySelector('.sr').textContent = t('play');
-  $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('') + `<button type="button" data-k="every" style="--c:#eef1ff"><span>${esc(t('every'))}</span><i></i></button>`;
+  $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
+  $('every').textContent = t('every');
   $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
   base(S.sat); numbers();
 }
@@ -412,7 +425,7 @@ const more = S.more = ready.then(async () => {
       if (glow) FUEL.forEach((_, f) => { const at = []; for (let i = 0; i < d.n; i++) if (rows[i][3] === f) at.push(i); const pick = (a, T) => T.from(at, (i) => a[i]); layers.push(glow.add({ n: at.length, x: pick(d.x, Float32Array), y: pick(d.y, Float32Array), q: pick(d.q, Uint8Array), s: pick(d.s, Uint8Array) }, FUELC[f], LOOK.plant)); });
       S.layer.plant = { set visible(v) { layers.forEach((l) => { l.visible = v; }); } }; S.layer.plant.visible = S.on.plant;
     }),
-    get('tech.json').then((j) => { put('dc', centreSet(j.dc, S.countries)); put('fab', fabSet(j.fabs, S.countries)); fabMarks(); }),
+    get('tech.json').then((j) => { put('dc', centreSet(j.dc, S.countries)); put('tech', factorySet(j.more, S.countries)); put('fab', fabSet(j.fabs, S.countries)); fabMarks(); }),
   ]);
 }).catch(() => {});
 
