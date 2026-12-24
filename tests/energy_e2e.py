@@ -7,7 +7,7 @@ with sync_playwright() as p:
     c = b.new_context(viewport={"width": 390, "height": 844}, locale="en-GB", has_touch=True, is_mobile=True, service_workers="block"); g = c.new_page(); g.on("pageerror", lambda e: errors.append(str(e) + " " + (e.stack or "")[:900]))
     g.route(re.compile(r"https://.*"), lambda r: r.abort())
     g.route("https://nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", body='[{"lat":"24.03","lon":"120.45","display_name":"<b>Fangyuan</b>, Changhua","boundingbox":["24.0","24.1","120.4","120.5"]}]'))
-    g.goto(B + "/index.html"); g.evaluate("localStorage.setItem('gridsight.energy','{\"seen\":1}')"); g.reload(); g.evaluate("window.__energy.more.then(() => 1)")
+    g.goto(B + "/index.html"); g.evaluate("localStorage.setItem('gridsight.energy','{\"seen\":1,\"flat\":true}')"); g.reload(); g.evaluate("window.__energy.more.then(() => 1)")
     n = lambda: int(re.sub(r"\D", "", g.text_content("#num")))
     now = n(); assert now > 1_700_000, now
     g.evaluate("window.__energy.setTime(0)"); old = n(); assert old < now and g.text_content("#when") == "By 2017", (old, g.text_content("#when"))

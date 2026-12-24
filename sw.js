@@ -1,8 +1,8 @@
 // GridSight service worker: caches the app shell so it opens offline and installs as an app.
 // Satellite data, map tiles and catalogue searches always go to the network.
-const VERSION = 'gridsight-v73';
+const VERSION = 'gridsight-v74';
 const SHELL = [
-  './', './index.html', './watch.html', './css/energy.css', './js/energy/app.js', './js/energy/data.js', './js/energy/glow.js', './js/energy/text.js', './data/meta.json', './data/solar.bin', './data/offshore.bin', './methods.html', './css/style.css', './manifest.webmanifest',
+  './', './index.html', './watch.html', './css/energy.css', './js/energy/app.js', './js/energy/data.js', './js/energy/glow.js', './js/energy/globe.js', './data/world.png', './data/lands.png', './data/lands.json', './js/energy/text.js', './data/meta.json', './data/solar.bin', './data/offshore.bin', './methods.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/presets.js', './js/stories.js', './js/worker.js',
   './js/core/analysis.js', './js/core/exporters.js', './js/core/geo.js', './js/core/i18n.js',
   './js/core/pipeline.js', './js/core/report.js', './js/core/fleet.js', './js/core/scenes.js', './js/core/fuzzy.js', './js/core/raster.js', './js/core/stac.js', './js/core/store.js', './js/core/importer.js', './js/core/portfolio.js', './js/core/build.js', './js/core/clip.js', './js/frames.js',

@@ -24,3 +24,4 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
           python tests/e2e.py
           python tests/energy_e2e.py
+          python tests/globe_e2e.py

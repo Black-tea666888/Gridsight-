@@ -1,5 +1,6 @@
 import { TEXT } from './text.js';
 import { Glow } from './glow.js';
+import { Globe, DIVE, vec } from './globe.js';
 import { rankSuggestions } from '../core/geo.js';
 import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals, plantSet, fabSet, centreSet, factorySet } from './data.js';
 
@@ -51,6 +52,55 @@ function fail(k) { $('load').hidden = true; $('toast').textContent = t(k); $('to
 let toastT = 0;
 function toast(k) { $('toast').textContent = t(k); $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 4000); }
 
+// ---------- the globe ----------
+let globe = null; S.flat = !!saved.flat;
+let roomAt = -1e9, roomIs = null;
+/** The free part of the screen, so the globe is never behind a panel. */
+function room() {
+  const now = performance.now(); if (roomIs && now - roomAt < 180) return roomIs; roomAt = now;
+  const w = innerWidth, h = innerHeight, small = w < 900, open = !$('card').hidden, dock = $('dock').getBoundingClientRect().top || h * 0.7, top = small ? 72 : 90, bottom = small && open ? h - $('card').offsetHeight - 26 : dock, left = !small && open ? 430 : 0;
+  // 0.7746 of the radius unit is what the eye sees of the globe
+  return roomIs = { x: (left + w) / 2, y: (top + bottom) / 2, r: Math.max(70, Math.min((w - left) * 0.47, (bottom - top) * 0.485)) / 0.7746 };
+}
+/** Hands over to the flat map at the same place and scale. */
+function toMap(lat, lon, z = DIVE) { map.setView([lat, lon], z, { animate: false }); globe.leave(); dimWords(); detail(); }
+async function dive(lat, lon) { if (await globe.turn(lat, lon, DIVE, 1250, true)) { toMap(lat, lon); return true; } return false; }
+function space(at) { globe.enter(at); dimWords(); history.replaceState(history.state, '', location.pathname + location.search); }
+const ICON = { flat: 'M3 6l6-2.500 6 2.500 6-2.500v14.500l-6 2.500-6-2.500-6 2.500zM9 3.500V18M15 6v14.500', solid: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.500 12h17M12 3c3.200 2.600 3.200 15.400 0 18M12 3c-3.200 2.600-3.200 15.400 0 18' };
+function dimWords() { const k = globe?.on ? 'flat' : 'solid'; $('dimBtn').hidden = !globe; $('dimBtn').lastElementChild.textContent = t(k); $('dimIcon').setAttribute('d', ICON[k]); $('globe').setAttribute('aria-label', t('globeL')); }
+try {
+  if (glow) globe = new Globe($('globe'), { room, calm, onLand: (lat, lon) => toMap(lat, lon), onTap: tapGlobe });
+  globe?.textures().then(() => globe.choose(S.nation)).catch(() => {});
+} catch { globe = null; }
+S.globe = globe;
+$('dimBtn').addEventListener('click', () => {
+  closeCard(); S.flat = globe.on; keep({ flat: S.flat }); if (globe.on) toMap(globe.lat, globe.lon, innerWidth < 700 ? 2.5 : 3); else { const c = map.getCenter(); space({ lat: c.lat, lng: c.lng, zoom: Math.min(6, map.getZoom()) }); }
+});
+map.on('zoomend', () => { if (globe && !S.flat && !globe.on && map.getZoom() < DIVE && $('card').hidden) { const c = map.getCenter(); space({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }); } });
+const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not allowed here */ } };
+function tapGlobe(x, y) {
+  $('menu').hidden = true; $('menuBtn').setAttribute('aria-expanded', false); if (!$('sug').hidden) { $('sug').hidden = true; return; } if (document.activeElement === $('q')) $('q').blur();
+  const at = globe.placeAt(x, y), code = at && globe.landAt(at.lat, at.lon), near = globe.towerAt(x, y, 12);
+  // A tower of the neighbours only counts when the finger is right on it.
+  const from = near?.k && S.countries[S.data[near.k].c[near.i]], hit = near && (!code || !from || from === code) ? near : globe.towerAt(x, y, 4);
+  if (hit) { buzz(); if (hit.k) visit(hit.k, hit.i); else { closeCard(); go(hit.lat, hit.lon, 7.5); } return; }
+  if (code) { buzz(); nation(code); } else closeCard();
+}
+/** Towers: the largest power plants and the chip cities; another kind on its own shows how much of it stands in each area. */
+function raise(grow = true) {
+  if (!globe) return; const on = KINDS.filter((k) => S.on[k]), list = [], seen = (q) => S.t >= LAST || q <= S.t, own = on.includes('plant') || on.includes('fab'), { plant, fab } = S.data;
+  if (S.on.plant && plant) for (let i = 0; i < plant.n && plant.w[i] >= 1000; i++) { const r = plant.info[i]; if (!r[9] && seen(plant.q[i])) list.push({ v: vec(r[0], r[1]), h: 0.3 * Math.sqrt(plant.w[i] / 22500), c: FUELC[r[3]], k: 'plant', i }); }
+  if (S.on.fab && fab) for (let i = 0; i < fab.n; i++) if (seen(fab.q[i])) list.push({ v: vec(fab.info[i].lat, fab.info[i].lon), h: 0.05 + 0.028 * Math.sqrt(fab.w[i]), c: COLOR.fab, k: 'fab', i });
+  if (!own) for (const k of on) list.push(...cells(k));
+  list.sort((a, b) => a.v[0] - b.v[0]); globe.build(list, grow); $('tall').textContent = t(own ? 'tallMw' : 'tallN');
+}
+function cells(k) {
+  const d = k === 'roof' ? S.layer.roof?.set : S.data[k]; if (!d) return []; const step = GRID / 240, sum = new Map(), all = new Map();
+  for (let i = 0; i < d.n; i++) { const key = Math.floor(d.x[i] / step) * 512 + Math.floor(d.y[i] / step), v = k === 'solar' ? hectares(d.s[i]) : k === 'roof' ? 2 ** ((d.s[i] - 1) / 14) : 1; all.set(key, (all.get(key) || 0) + v); if (S.t >= LAST || !d.q || d.q[i] <= S.t) sum.set(key, (sum.get(key) || 0) + v); }
+  let top = 1; all.forEach((v) => { if (v > top) top = v; });
+  return [...sum].sort((a, b) => b[1] - a[1]).slice(0, 1400).map(([key, v]) => { const lon = lonOf((Math.floor(key / 512) + 0.5) * step), lat = latOf(((key % 512) + 0.5) * step); return { v: vec(lat, lon), h: 0.012 + 0.32 * (v / top) ** 0.6, c: COLOR[k], lat, lon }; });
+}
+
 const lerp = (z, stops) => { for (let i = 1; i < stops.length; i++) if (z <= stops[i][0]) { const [a, b] = [stops[i - 1], stops[i]], f = Math.max(0, (z - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * f; } return stops.at(-1)[1]; };
 const LOOK = {
   solar: (z) => (z > 13.5 ? null : { base: lerp(z, [[2, 2.2], [6, 4], [10, 7], [14, 10]]), alpha: lerp(z, [[2, 0.2], [4, 0.36], [6, 0.7], [8, 0.95]]), grow: 1.5 }),
@@ -93,6 +143,7 @@ function countAt(k, q) {
   d.cum ||= (() => { const c = new Uint32Array(LAST + 1); for (let i = 0; i < d.n; i++) c[Math.min(LAST, d.q[i])]++; for (let i = 1; i <= LAST; i++) c[i] += c[i - 1]; return c; })();
   return d.cum[Math.min(LAST, Math.floor(q))];
 }
+function pop(e) { if (!calm) e.animate?.([{ transform: 'scale(1.09)', filter: 'brightness(1.5)' }, { transform: 'none', filter: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
 function numbers() {
   const on = KINDS.filter((k) => S.on[k]);
   $('num').textContent = num(on.reduce((n, k) => n + countAt(k, S.t), 0)); $('numL').textContent = on.length === 1 ? t(on[0]) : t('all');
@@ -100,7 +151,7 @@ function numbers() {
   $('when').textContent = S.t >= LAST ? t('now') : S.t < 1 ? t('before') : String(quarter(Math.floor(S.t)).year);
   $('time').style.setProperty('--p', `${(S.t / LAST) * 100}%`); $('time').setAttribute('aria-valuetext', $('when').textContent);
 }
-function setTime(q, flash = 0) { S.t = q; if (glow) { glow.t = q >= LAST ? 99 : q; glow.flash = flash; glow.soon(); } $('time').value = Math.round(q); numbers(); }
+function setTime(q, flash = 0) { const step = Math.floor(q) !== Math.floor(S.t); S.t = q; if (globe) { globe.t = q >= LAST ? 99 : q; globe.flash = flash; if (step) raise(false); globe.wake(); } if (glow) { glow.t = q >= LAST ? 99 : q; glow.flash = flash; glow.soon(); } $('time').value = Math.round(q); numbers(); }
 
 let playing = 0;
 function play(on = !playing) {
@@ -122,11 +173,11 @@ $('dock').addEventListener('click', (e) => {
   if (k === 'every') for (const x of KINDS) S.on[x] = true;
   else for (const x of KINDS) S.on[x] = only ? x === k : x === k ? !S.on[x] : S.on[x];
   if (!KINDS.some((x) => S.on[x])) for (const x of KINDS) S.on[x] = true;
-  showLayers(); keep({ on: S.on }); detail();
+  showLayers(); keep({ on: S.on }); detail(); buzz(); pop($('num'));
 });
 function showLayers() {
   for (const k of KINDS) if (S.layer[k]) S.layer[k].visible = S.on[k];
-  S.tiles.forEach((l) => { if (l) l.visible = S.on.roof; }); publicRoofs(); fabMarks(); if (glow) { glow.showLines = S.on.solar; glow.soon(); } numbers();
+  S.tiles.forEach((l) => { if (l) l.visible = S.on.roof; }); publicRoofs(); fabMarks(); if (globe) { for (const k of KINDS) { const l = globe.layers.get(k); if (l) l.visible = S.on[k]; } raise(); } if (glow) { glow.showLines = S.on.solar; glow.soon(); } numbers();
 }
 
 // ---------- card ----------
@@ -138,7 +189,7 @@ function openCard(html, from) {
 addEventListener('popstate', () => { if (!$('card').hidden) dropCard(); });
 /** Closes for good. dropCard only clears it, for when another card follows at once. */
 function closeCard() { if ($('card').hidden) { dropCard(); return; } dropCard(); if (history.state?.card) history.back(); }
-function dropCard() { $('card').hidden = true; $('card').style.transform = ''; document.body.classList.remove('has-card'); mark.remove(); ring?.remove(); ring = null; S.pick = null; S.nation = ''; }
+function dropCard() { $('card').hidden = true; $('card').style.transform = ''; document.body.classList.remove('has-card'); mark.remove(); ring?.remove(); ring = null; S.pick = null; S.nation = ''; if (globe) { globe.choose(''); globe.own = false; } }
 $('cardX').addEventListener('click', closeCard);
 // Pull the card down to put it away.
 let pull = null;
@@ -204,7 +255,7 @@ map.on('click', (e) => {
 
 // ---------- near a place ----------
 async function around(lat, lon, title) {
-  const km = 10; dropCard();
+  const km = 10; dropCard(); if (globe?.on && !await dive(lat, lon)) return;
   ring = L.circle([lat, lon], { radius: km * 1000, color: '#fff', weight: 1.5, dashArray: '3 7', fill: false, interactive: false }).addTo(map);
   map.fitBounds(ring.getBounds(), { paddingTopLeft: [10, 70], paddingBottomRight: [10, innerWidth < 900 ? Math.min(330, innerHeight * 0.45) : 10], animate: false });
   await Promise.all([ready, more, detail()]); await detail();
@@ -221,9 +272,14 @@ function frame(box, maxZoom) {
   const { x: w, y: h } = map.getSize(), small = w < 900, left = small ? 20 : 440, top = 80, right = 20, bottom = small ? Math.min($('card').offsetHeight + 20, h * 0.62) : Math.min(240, h * 0.35);
   const free = L.point(Math.max(60, w - left - right), Math.max(60, h - top - bottom)), a = map.project(box.getNorthWest(), 0), b = map.project(box.getSouthEast(), 0);
   const z = Math.max(2, Math.min(maxZoom, Math.floor(2 * Math.log2(Math.min(free.x / Math.max(1e-6, b.x - a.x), free.y / Math.max(1e-6, b.y - a.y)))) / 2));
+  if (globe && (globe.on || (!S.flat && z < DIVE))) { const m = map.unproject(a.add(b).divideBy(2), 0); go(m.lat, m.lng, Math.min(4.2, z)); return; } // a whole country looks best on the globe
   const c = map.unproject(map.project(map.unproject(a.add(b).divideBy(2), 0), z).add([(right - left) / 2, (bottom - top) / 2]), z); go(c.lat, c.lng, z);
 }
-const go = (lat, lon, z) => (calm ? map.setView([lat, lon], z) : map.flyTo([lat, lon], z, { duration: 1.6 }));
+function go(lat, lon, z) {
+  if (globe && !S.flat && z < DIVE) { if (!globe.on) { const c = map.getCenter(); space({ lat: c.lat, lng: c.lng, zoom: Math.min(6, map.getZoom()) }); } globe.turn(lat, lon, z); return; }
+  const on = () => (calm ? map.setView([lat, lon], z) : map.flyTo([lat, lon], z, { duration: 1.6 }));
+  if (globe?.on) dive(lat, lon).then((ok) => ok && on()); else on();
+}
 $('nearBtn').addEventListener('click', () => {
   if (!navigator.geolocation) { toast('noLoc'); return; }
   $('nearBtn').classList.add('busy');
@@ -263,7 +319,7 @@ function bars(a, k) {
 }
 async function nation(code) {
   await Promise.all([ready, more]); if (NATION.some((k) => !S.data[k])) return;
-  dropCard(); S.nation = code; if (playing) play(false);
+  dropCard(); S.nation = code; globe?.choose(code); if (playing) play(false);
   const xs = [], ys = [], big = []; let mwh = 0;
   for (const k of NATION) { const d = S.data[k]; for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { xs.push(d.x[i]); ys.push(d.y[i]); if (k === 'solar') big.push(i); } }
   for (const k of ['plant', 'fab']) { const d = S.data[k]; if (d) for (let i = 0; i < d.n; i++) if (S.countries[d.c[i]] === code) { xs.push(d.x[i]); ys.push(d.y[i]); } }
@@ -305,7 +361,8 @@ const maker = (f) => (lang === 'zh' && f[1]) || f[0];
 const siteName = (f) => (f[3] && (lang === 'ja' || lang === 'zh' && !/[\u3040-\u30ff]/.test(f[3])) ? f[3] : f[2]);
 function visit(k, i) {
   const d = S.data[k], p = { k, d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on[k]) { S.on[k] = true; showLayers(); }
-  go(p.lat, p.lon, k === 'fab' ? 10 : 14); show(p);
+  show(p); const z = k === 'fab' ? 10 : 14, c = innerWidth < 900 ? map.unproject(map.project([p.lat, p.lon], z).add([0, Math.min($('card').offsetHeight, innerHeight * 0.62) / 2]), z) : { lat: p.lat, lng: p.lon };
+  go(c.lat, c.lng, z);
 }
 const fabLine = (f, where, own) => { const bits = [t(`ty${f[4]}`), f[7] && `${f[7]} nm`, f[8] && t('inch', { n: Math.round(f[8] / 25) })].filter(Boolean).join(' · '); return `<li><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f[0]} ${f[2]} ${where}`)}"><b>${esc(own ? siteName(f) : maker(f))}</b>${own ? '' : `<small>${esc(siteName(f))}</small>`}<small>${esc(bits)}</small><em class="st${f[5]}">${esc(f[5] ? `${t(`st${f[5]}`)}${f[6] ? ` ${f[6]}` : ''}` : f[6] || t('st0'))}</em></a></li>`; };
 const credit = () => `<p class="fine">${esc(t('fabNote'))} <a href="https://www.xsciens.com/en/semi-fab-map-en/" target="_blank" rel="noopener">Xsciens</a></p>`;
@@ -317,6 +374,7 @@ function city(p) {
 $('cardBody').addEventListener('click', (e) => {
   const b = e.target.closest('[data-spot]'); if (!b || S.pick?.k !== 'fab') return; const x = S.pick.d.info[S.pick.i].spots[b.dataset.spot];
   if (!S.sat) $('satBtn').click(); ring?.remove(); ring = null; mark.setLatLng([x[0], x[1]]).addTo(map); $('cardBody').querySelectorAll('[data-spot]').forEach((y) => y.setAttribute('aria-pressed', y === b));
+  if (globe?.on) toMap(x[0], x[1]);
   const z = 15.5, small = innerWidth < 900, c = map.unproject(map.project([x[0], x[1]], z).add([small ? 0 : -210, small ? Math.min($('card').offsetHeight, innerHeight * 0.6) / 2 - 30 : 0]), z); go(c.lat, c.lng, z);
 });
 /** One company's plants around the world. */
@@ -406,17 +464,17 @@ function words() {
   $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
   $('every').textContent = t('every');
   $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
-  base(S.sat); numbers();
+  base(S.sat); numbers(); dimWords(); $('tall').textContent = t('tallMw');
 }
 words();
 
 // ---------- load ----------
-const put = (k, d, look = LOOK[k]) => { S.data[k] = d; if (glow && look) { S.layer[k] = glow.add(d, COLOR[k], look); S.layer[k].visible = S.on[k]; } numbers(); };
+const put = (k, d, look = LOOK[k]) => { S.data[k] = d; if (glow && look) { S.layer[k] = glow.add(d, COLOR[k], look); S.layer[k].visible = S.on[k]; } if (globe && look) globe.set(k, d, COLOR[k], look, k === 'solar' ? 1 : 0).visible = S.on[k]; numbers(); };
 const ready = (async () => {
   try {
     const meta = await (await fetch('data/meta.json')).json(); S.countries = meta.countries; S.roofTotal = meta.roofs; S.roofIndex = new Set(meta.roofTiles); S.panelIndex = new Set(meta.panelTiles); numbers();
     await Promise.all([loadPoints('solar').then((d) => put('solar', d)), loadPoints('offshore').then((d) => put('offshore', d))]); $('load').hidden = true;
-    await Promise.all([loadPoints('onshore').then((d) => put('onshore', d)), loadRoofGrid().then((d) => { if (glow) { S.layer.roof = glow.add(d, COLOR.roof, LOOK.roofGrid); S.layer.roof.visible = S.on.roof; } })]);
+    await Promise.all([loadPoints('onshore').then((d) => put('onshore', d)), loadRoofGrid().then((d) => { if (glow) { S.layer.roof = glow.add(d, COLOR.roof, LOOK.roofGrid); S.layer.roof.visible = S.on.roof; } if (globe) globe.set('roof', d, COLOR.roof, LOOK.roofGrid, 1).visible = S.on.roof; })]);
     detail();
     if (!saved.seen) { keep({ seen: 1 }); toast('tapHint'); if (!calm && !location.hash && !land) setTimeout(() => { if (S.t >= LAST && !S.pick && $('card').hidden) play(true); }, 900); }
   } catch { if (glow) fail('offline'); }
@@ -430,9 +488,11 @@ const more = S.more = ready.then(async () => {
       const d = plantSet(rows, S.countries), layers = []; put('plant', d, null);
       if (glow) FUEL.forEach((_, f) => { const at = []; for (let i = 0; i < d.n; i++) if (rows[i][3] === f) at.push(i); const pick = (a, T) => T.from(at, (i) => a[i]); layers.push(glow.add({ n: at.length, x: pick(d.x, Float32Array), y: pick(d.y, Float32Array), q: pick(d.q, Uint8Array), s: pick(d.s, Uint8Array) }, FUELC[f], LOOK.plant)); });
       S.layer.plant = { set visible(v) { layers.forEach((l) => { l.visible = v; }); } }; S.layer.plant.visible = S.on.plant;
+      if (globe) globe.set('plant', d, (i) => FUELC[rows[i][3]], LOOK.plant).visible = S.on.plant;
     }),
     get('tech.json').then((j) => { put('dc', centreSet(j.dc, S.countries)); put('tech', factorySet(j.more, S.countries)); put('fab', fabSet(j.fabs, S.countries)); fabMarks(); }),
   ]);
+  raise();
 }).catch(() => {});
 
 // A place in the address can be shared: #lat,lon,zoom
@@ -446,5 +506,11 @@ if (h) {
 }
 map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.replaceState(history.state, '', z > 3.5 ? `#${c.lat.toFixed(4)},${(((c.lng + 540) % 360) - 180).toFixed(4)},${z}` : location.pathname + location.search); });
 addEventListener('hashchange', () => { if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed
+if (globe && !S.flat && !h) space(); dimWords();
 S.map = map; S.around = around; S.setTime = setTime; S.show = show;
+// Panels lean a little towards the pointer, as if they had weight.
+if (!calm && matchMedia('(pointer: fine)').matches) for (const e of [$('dock'), $('card')]) {
+  e.addEventListener('pointermove', (m) => { const b = e.getBoundingClientRect(); e.style.setProperty('--ry', `${((m.clientX - b.left) / b.width - 0.5) * 3}deg`); e.style.setProperty('--rx', `${(0.5 - (m.clientY - b.top) / b.height) * (e.id === 'dock' ? 6 : 2)}deg`); });
+  e.addEventListener('pointerleave', () => { e.style.setProperty('--ry', '0deg'); e.style.setProperty('--rx', '0deg'); });
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === '127.0.0.1') navigator.serviceWorker?.register('sw.js').catch(() => {});

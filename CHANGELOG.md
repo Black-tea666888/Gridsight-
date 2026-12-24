@@ -2,6 +2,13 @@
 
 ## 2026-12-24
 
+### Upgrade 72: a living globe
+- GridSight opens on a globe in three dimensions: drag to turn with momentum, pinch or scroll to move closer. Close to the ground the flat map takes over at the same place and scale, and moving out brings the globe back. A button switches to the flat map for good.
+- Day and night are where the sun really is now; solar panels shine on the day side.
+- Towers of light: the largest power plants by output and the chip cities by number of plants. One kind on its own shows how much of it stands in each area, and the towers rise as the years play.
+- Tapping a country lights it up and opens its page; tapping a tower dives down to it.
+- Panels and keys have depth, move when used, and lean towards the pointer on a computer. All of it stays still for people who ask their device for less motion, and the globe stops turning after a minute and a half to save battery.
+
 ### Upgrade 71: Taiwan's technology companies
 - Named sites of Taiwanese chip, screen, battery and electronics companies, picked from OpenStreetMap by a list of known companies; arcades, shops, office towers and biotech firms that merely have "technology" in the name are left out. Chip designers are labelled as such, as they have no factory.
 - Every TSMC phase that is mapped can be opened from its city. Country pages count the other technology plants by what they make.
