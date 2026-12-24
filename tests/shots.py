@@ -1,10 +1,10 @@
-import os,json,gzip,urllib.request,urllib.parse
-os.makedirs('shots',exist_ok=True)
-q='[out:json][timeout:170];area["ISO3166-1"="TW"][admin_level=2]->.t;(nwr["landuse"="industrial"]["name"](area.t);nwr["man_made"="works"]["name"](area.t);nwr["building"~"^(industrial|factory|manufacture|office|commercial|yes)$"]["name"~"科技|電子|光電|半導體|積體|晶圓|台積|聯電|鴻海|電腦|精密|電池|能源|材料|面板|封測|微電|電機|廠$|Fab|TSMC",i](area.t);nwr["office"="company"]["name"~"科技|電子|光電|半導體|積體|晶圓|台積|聯電|鴻海|電腦|電池|微電|電機",i](area.t););out center tags;'
-try:
-    r=urllib.request.Request('https://overpass-api.de/api/interpreter',data=urllib.parse.urlencode({'data':q}).encode(),headers={'User-Agent':'GridSight/1.0 (github.com/Black-tea666888/Gridsight-)'})
-    j=json.load(urllib.request.urlopen(r,timeout=200)); e=j['elements']; log=f"{len(e)} {j.get('remark')} {j['osm3s'].get('timestamp_osm_base')}"
-except Exception as x: e=[]; log='ERR '+str(x)[:200]
-K=('name','name:en','operator','product','industrial','landuse','man_made','building','office','disused','abandoned','brand')
-gzip.open('shots/taiwan.json.gz','wt').write(json.dumps([[x['type'][0]+str(x['id']),round(x.get('lat',x.get('center',{}).get('lat',99)),5),round(x.get('lon',x.get('center',{}).get('lon',0)),5),{a:b for a,b in x.get('tags',{}).items() if a in K}] for x in e],ensure_ascii=False,separators=(',',':')))
-open('shots/log.txt','w').write(log)
+import os
+from playwright.sync_api import sync_playwright
+os.makedirs('shots',exist_ok=True); L=[]
+with sync_playwright() as p:
+    b=p.chromium.launch(args=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]); c=b.new_context(viewport={"width":390,"height":844},locale="zh-TW",has_touch=True,is_mobile=True,service_workers="block"); g=c.new_page(); g.set_default_timeout(20000); g.on("pageerror",lambda e:L.append("ERR "+str(e)[:300]))
+    g.add_init_script("if(!localStorage.getItem('gridsight.energy'))localStorage.setItem('gridsight.energy',JSON.stringify({seen:1}))")
+    g.goto("https://black-tea666888.github.io/Gridsight-/"); g.evaluate("__energy.more.then(()=>1)"); L.append(str(g.evaluate("[Math.round(performance.now()),!!__energy.globe?.on]"))); g.wait_for_timeout(3500); g.screenshot(path="shots/a.jpg",type="jpeg",quality=80)
+    g.click("#q"); g.fill("#q","台中"); g.wait_for_timeout(1500); g.fill("#q","台中火力"); g.wait_for_selector("#sug button"); g.locator("#sug button").first.click(); g.wait_for_timeout(700); g.screenshot(path="shots/b.jpg",type="jpeg",quality=80); g.wait_for_timeout(9000); g.screenshot(path="shots/c.jpg",type="jpeg",quality=80); L.append(str(g.evaluate("[__energy.globe.on,__energy.map.getZoom()]")))
+    g.click("#cardX"); g.wait_for_timeout(500); g.click("#dimBtn"); g.wait_for_timeout(2500); g.screenshot(path="shots/d.jpg",type="jpeg",quality=80)
+open('shots/log.txt','w').write('\n'.join(L))
