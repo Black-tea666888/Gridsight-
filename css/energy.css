@@ -72,3 +72,4 @@ button, .btn { touch-action: manipulation; transition: transform .12s, backgroun
 .seg button { font-size: 13.5px }
 #every { margin-inline-start: auto; align-self: center; min-height: 40px; padding: 0 18px; border-radius: 99px; background: rgba(255, 255, 255, .1); font-weight: 600; white-space: nowrap } #every[aria-pressed=true] { visibility: hidden }
 .spots { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 12px } .spots button { min-height: 44px; padding: 6px 15px; border-radius: 99px; background: rgba(191, 143, 255, .16); text-align: start } .spots [aria-pressed=true] { background: #bf8fff; color: #14092b; font-weight: 600 }
+.btn.only { width: 100%; margin-top: 8px } .nat .key { margin-top: 10px }

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { gunzipSync } from 'node:zlib';
-import { FUELS, NUKE, OWN, CITY, MAKER } from './names_sites.mjs';
+import { FUELS, NUKE, OWN, CITY, MAKER, TW_NOT, TW_TECH } from './names_sites.mjs';
 const [wri, fabEn, fabJa, eqEn, osmDir, citiesDir] = process.argv.slice(2), here = new URL('../data/', import.meta.url);
 const csv = (f) => { const s = readFileSync(f, 'utf8').replace(/^\uFEFF/, ''), rows = [[]]; let v = '', q = false; for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === '"') { if (s[i + 1] === '"') { v += c; i++; } else q = false; } else v += c; } else if (c === '"') q = true; else if (c === ',') { rows.at(-1).push(v); v = ''; } else if (c === '\n') { rows.at(-1).push(v.replace(/\r$/, '')); v = ''; rows.push([]); } else v += c; } if (v || rows.at(-1).length) rows.at(-1).push(v); const h = rows.shift(); return rows.filter((r) => r.length === h.length).map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]]))); };
 const iso = Object.fromEntries(JSON.parse(readFileSync(new URL('./iso3.json', import.meta.url))));
@@ -72,19 +72,20 @@ if (miss.size) throw new Error(`no position for ${[...miss].join('; ')}`);
 const box = (rows, d) => { const seen = new Set(); return rows.filter((r) => { const k = `${r[1].toFixed(d)},${r[2].toFixed(d)}`; if (seen.has(k)) return false; seen.add(k); return true; }); };
 const dc = box(osm('dc'), 3).map(([, lat, lon, t]) => { const name = t['name:zh-Hant'] && /[\u4e00-\u9fff]/.test(t.name || '') ? t.name : t.name || ''; return [Number(lat.toFixed(5)), Number(lon.toFixed(5)), /^(data ?cent(er|re)|rechenzentrum|server ?room|unnamed.*|unknown.*)$/i.test(name) ? '' : name.slice(0, 80), (t.operator || '').slice(0, 60), countryAt(lat, lon)]; });
 const NOT = /變電所|北京东方|subesta|pita|tortilla|nutrition|石油|再生水|umspann|substation|parking|停車|potato|wood|vegetable|throwable|writing_surf|宿舍|dormitor|solar ?park|spielplatz/i, spots = [], more = [];
-for (const [id, lat, lon, t] of box([...osm('works'), ...osm('named')].filter((r, i, a) => a.findIndex((x) => x[0] === r[0]) === i), 3)) {
-  const names = [t.name, t['name:en'], t.operator, t['operator:en'], t.brand].filter(Boolean).join(' '), what = `${t.product || ''} ${t.industrial || ''}`; if (NOT.test(names + what) || t.disused || t.abandoned || !names.trim() || /^\W*chips\W*$/i.test(t.product || '')) continue;
+const twType = (name) => TW_TECH.find(([re]) => re.test(name))?.[1], taiwan = osm('taiwan').filter(([, , , t]) => !TW_NOT.test(t.name) && twType(t.name) !== undefined);
+for (const [id, lat, lon, t] of box([...osm('works'), ...osm('named'), ...taiwan].filter((r, i, a) => a.findIndex((x) => x[0] === r[0]) === i), 3)) {
+  const names = [t.name, t['name:en'], t.operator, t['operator:en'], t.brand].filter(Boolean).join(' '), what = `${t.product || ''} ${t.industrial || ''}`; if (NOT.test(names + what) || (countryAt(lat, lon) === 'TW' && TW_NOT.test(t.name || '')) || t.disused || t.abandoned || !names.trim() || /^\W*chips\W*$/i.test(t.product || '')) continue;
   const name = t.name || t['name:en'] || t.operator || t.brand || t['operator:en'];
   const who = OWN.find(([re]) => re.test(names))?.[1], at = [Number(lat.toFixed(5)), Number(lon.toFixed(5))], cc = countryAt(lat, lon);
   const c = who && [...byCity.values()].filter((x) => x.cc === cc && x.list.some((f) => f[0] === who)).map((x) => [Math.hypot(x.lat - lat, (x.lon - lon) * Math.cos(lat / 57.3)) * 111, x]).filter(([d]) => d < 45).sort((a, b) => a[0] - b[0])[0]?.[1];
   if (c) { (c.spots ||= []).push([...at, (/^P\d+$/.test(t.name || '') ? `${who} ${t.name}` : name).slice(0, 70)]); spots.push(id); continue; }
-  const type = /batter|catl|宁德|gigafactory/i.test(what + names) ? 1 : /display|lcd|panel_|友達|群創|(?<!北)京东方|\bboe\b|디스플레이/i.test(what + names) ? 2 : /solar/i.test(what) ? 3 : /semicon|integrated|chips|microelec|microchip|wafer|華邦|旺宏|世界先進|南亞科|矽品|半導體|半导体|ローム/i.test(what + names) || (who && who !== 'Samsung') ? 0 : 4;
+  const type = cc === 'TW' && twType(name) !== undefined ? twType(name) : /batter|catl|宁德|gigafactory/i.test(what + names) ? 1 : /display|lcd|panel_|友達|群創|(?<!北)京东方|\bboe\b|디스플레이/i.test(what + names) ? 2 : /solar/i.test(what) ? 3 : /semicon|integrated|chips|microelec|microchip|wafer|華邦|旺宏|世界先進|南亞科|矽品|半導體|半导体|ローム/i.test(what + names) || (who && who !== 'Samsung') ? 0 : 4;
   more.push([...at, name.slice(0, 80), t['name:en'] && t['name:en'] !== t.name ? t['name:en'].slice(0, 80) : '', type, cc]);
 }
 { const at = index(more, (r) => r); for (let i = more.length - 1; i >= 0; i--) if (at(more[i][0], more[i][1], 3, (x) => x !== more[i] && x[2] === more[i][2] && more.indexOf(x) < i)) more.splice(i, 1); }
-for (const c of byCity.values()) if (c.spots) { const seen = new Set(); c.spots = c.spots.filter((x) => !seen.has(x[2]) && seen.add(x[2])); }
+for (const c of byCity.values()) if (c.spots) { const seen = new Set(); c.spots = c.spots.filter((x) => !seen.has(x[2]) && seen.add(x[2])).sort((a, b) => a[2].localeCompare(b[2], 'zh-Hant', { numeric: true })); }
 writeFileSync(new URL('tech.json', here), JSON.stringify({ fabs: [...byCity.values()].sort((a, b) => b.list.length - a.list.length), dc, more }));
-console.log(spots.length, 'exact sites of the makers;', more.length, 'other factories', [0, 1, 2, 3, 4].map((x) => more.filter((m) => m[4] === x).length));
+console.log(spots.length, 'exact sites of the makers;', more.length, 'other factories', [0, 1, 2, 3, 4, 5].map((x) => more.filter((m) => m[4] === x).length));
 
 const n = {}; for (const p of plants) n[p[3]] = (n[p[3]] || 0) + 1;
 console.log(plants.length, n, plants.filter((p) => !p[4]).length, 'no country;', byCity.size, 'cities', [...byCity.values()].reduce((s, c) => s + c.list.length, 0), 'chip plants;', dc.length, 'data centres'); console.log([...byCity.values()].filter((c) => !c.zh).map((c) => `${c.name}|${c.cc}`).join('; '));

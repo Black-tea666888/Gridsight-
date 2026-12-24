@@ -2,6 +2,10 @@
 
 ## 2026-12-24
 
+### Upgrade 71: Taiwan's technology companies
+- Named sites of Taiwanese chip, screen, battery and electronics companies, picked from OpenStreetMap by a list of known companies; arcades, shops, office towers and biotech firms that merely have "technology" in the name are left out. Chip designers are labelled as such, as they have no factory.
+- Every TSMC phase that is mapped can be opened from its city. Country pages count the other technology plants by what they make.
+
 ### Upgrade 70: twice the power plants, exact factories
 - Power plants now come from OpenStreetMap (December 2026) with the 2021 list only filling gaps. A plant found only in the old list says so, as it may have closed.
 - New: screen, battery, solar panel and electronics factories, and more than four times as many data centres.

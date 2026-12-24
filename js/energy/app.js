@@ -177,7 +177,7 @@ function show(p) {
     rows = (state ? `<p class="warn">${esc(t(state === 1 ? 'shut' : 'unsure'))}</p>` : '') + row(t('fuel'), esc(t(FUEL[fuel]))) + row(t('power'), mw ? `${num(mw, mw < 10 ? 1 : 0)} MW` : esc(t('noYear'))) + row(t('built'), year || esc(t('noYear'))) + row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) + `<p class="fine">${esc(t('plantNote'))}</p>`;
   } else if (p.k === 'tech') {
     const [, , name, en, type, code] = p.d.info[p.i]; title = (lang !== 'zh' && lang !== 'ja' && en) || name;
-    rows = row(t('makes'), esc(t(`mk${type}`))) + (code ? row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
+    rows = row(t(type === 5 ? 'does' : 'makes'), esc(t(`mk${type}`))) + (code ? row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
   } else if (p.k === 'dc') {
     const [, , name, by, code] = p.d.info[p.i]; title = name || title;
     rows = (by ? row(t('operator'), esc(by)) : '') + (code ? row(t('country'), esc(place(code))) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
@@ -273,7 +273,7 @@ async function nation(code) {
     const mw = now * POWER[k], at = [...all.values()].filter((b) => b[UPTO[k]] > now).length + 1, more = now - a[0]; mwh += homes(mw, k);
     return `<section class="nat" style="--c:${css(k)}"><h3>${esc(t(k))}<em>${esc(t('place', { n: at }))}</em></h3><p><b>${num(round(now))}</b> ${esc(t(k === 'solar' ? 'ha' : 'perW'))}${more >= 1 ? `<span>${esc(t('more', { n: num(round(more)) }))}</span>` : ''}</p>${bars(a, k)}</section>`;
   }).join('');
-  const others = plantPart(code) + fabPart(code);
+  const others = plantPart(code) + fabPart(code) + techPart(code);
   const d = S.data.solar; big.sort((a, b) => d.s[b] - d.s[a]);
   openCard(`<h2>${esc(place(code))}</h2>${mwh ? `<p>${esc(t('natHomes', { n: num(round(mwh)) }))}</p>` : ''}${parts}${others}${big.length ? `<h3 class="sub">${esc(t('biggest'))}</h3><ol class="big">${big.slice(0, 5).map((i, n) => `<li><button type="button" data-i="${i}"><em>${n + 1}</em><span>${num(round(hectares(d.s[i])))} ${esc(t('ha'))}<small>${esc(d.q[i] <= 0 ? t('since') : t('around', { d: when(d.q[i]) }))}</small></span><i aria-hidden="true">›</i></button></li>`).join('')}</ol>` : ''}<p class="fine">${esc(t('natNote'))}</p><div class="acts"><button type="button" class="btn share">${esc(t('share'))}</button></div>`);
   $('cardBody').querySelectorAll('.big [data-i]').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.i), p = { k: 'solar', d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on.solar) { S.on.solar = true; showLayers(); } go(p.lat, p.lon, 13.5); show(p); }));
@@ -336,8 +336,8 @@ function known(q) {
     for (const f of fab.makers) if (plain(f[0]).startsWith(w) || f[1].startsWith(q) || plain(f[0]).includes(` ${w}`)) out.push({ name: maker(f), detail: t('fab'), open: () => company(f[0]) });
   }
   if (plant) { plant.low ||= plant.info.map((r) => plain(`${r[6]}\n${r[7]}\n${r[8]}`)); let n = 0; for (let i = 0; i < plant.n && n < 3; i++) if (plant.low[i].includes(w)) { n++; const r = plant.info[i]; out.push({ name: plantName(r), detail: `${t(FUEL[r[3]])} · ${place(r[4])}`, open: () => visit('plant', i) }); } }
-  const tech = S.data.tech; if (tech) { tech.low ||= tech.info.map((r) => plain(`${r[2]}\n${r[3]}`)); let n = 0; for (let i = 0; i < tech.n && n < 2; i++) if (tech.low[i].includes(w)) { n++; out.push({ name: tech.info[i][2], detail: `${t(`mk${tech.info[i][4]}`)} · ${place(tech.info[i][5])}`, open: () => visit('tech', i) }); } }
-  return out.slice(0, 5);
+  const tech = S.data.tech; if (tech) { tech.low ||= tech.info.map((r) => plain(`${r[2]}\n${r[3]}`)); let n = 0; for (let i = 0; i < tech.n && n < 4; i++) if (tech.low[i].includes(w)) { n++; out.push({ name: tech.info[i][2], detail: `${t(`mk${tech.info[i][4]}`)} · ${place(tech.info[i][5])}`, open: () => visit('tech', i) }); } }
+  return out.slice(0, 6);
 }
 function plantPart(code) {
   const d = S.data.plant; if (!d) return ''; const all = (S.sums ||= {}).plant ||= totals(d, S.countries, LAST), now = all.get(code)?.[LAST]; if (!now) return '';
@@ -349,6 +349,12 @@ function fabPart(code) {
   const d = S.data.fab; if (!d) return ''; const mine = []; let n = 0; d.info.forEach((c, i) => { if (c.cc === code) { mine.push(i); n += c.list.length; } }); if (!n) return '';
   return `<section class="nat" style="--c:${css('fab')}"><h3>${esc(t('fab'))}<em>${esc(t('fabN', { n }))}</em></h3><ol class="big">${mine.slice(0, 8).map((i) => { const c = d.info[i]; return `<li><button type="button" data-fab="${i}"><em>${c.list.length}</em><span>${esc(cityName(c))}<small>${esc([...new Set(c.list.map(maker))].slice(0, 4).join('、'))}</small></span><i aria-hidden="true">›</i></button></li>`; }).join('')}</ol></section>`;
 }
+function techPart(code) {
+  const d = S.data.tech; if (!d) return ''; const mine = d.info.filter((r) => r[5] === code); if (!mine.length) return '';
+  const by = [0, 1, 2, 3, 4, 5].map((k) => [k, mine.filter((r) => r[4] === k).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  return `<section class="nat" style="--c:${css('tech')}"><h3>${esc(t('tech'))}<em>${esc(t('fabN', { n: num(mine.length) }))}</em></h3><ul class="key">${by.map(([k, n]) => `<li style="--c:${css('tech')}">${esc(t(`mk${k}`))} ${num(n)}</li>`).join('')}</ul><button type="button" class="btn only" data-only="tech">${esc(t('only'))}</button></section>`;
+}
+$('cardBody').addEventListener('click', (e) => { const k = e.target.closest('[data-only]')?.dataset.only; if (!k) return; for (const x of KINDS) S.on[x] = x === k; showLayers(); keep({ on: S.on }); closeCard(); });
 const fabLayer = L.layerGroup(); let fabDone = 0;
 function fabMarks() {
   if (!S.data.fab || !S.on.fab || map.getZoom() < 9) { fabLayer.remove(); return; }

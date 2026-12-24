@@ -64,5 +64,6 @@ test('power plants, chip plants and data centres are complete rows in the right 
   const three = rows.find((r) => r[8].startsWith('核三')); assert.equal(three[9], 1); assert.ok(rows.length > 35000 && rows.filter((r) => !r[4]).length < 40);
   const f = E.fabSet(tech.fabs, names); assert.equal(f.cum[29], 323); assert.ok(tech.fabs.every((c) => c.zh && c.list.every((x) => x.length === 9 && x[4] >= 0 && x[5] >= 0)));
   assert.ok(tech.fabs.filter((c) => c.cc === 'TW').every((c) => c.lat > 21.8 && c.lat < 25.4 && c.lon > 119.9 && c.lon < 122.1));
-  assert.ok(E.centreSet(tech.dc, names).n > 4000); assert.ok(E.factorySet(tech.more, names).n > 700); assert.ok(tech.more.every((m) => m[2] && m[4] >= 0 && m[4] <= 4 && !/pita|北京东方/i.test(m[2])));
+  for (const w of ['鴻海', '群創', '友達', '聯發科', '廣達', '欣興']) assert.ok(tech.more.some((m) => m[2].includes(w) && m[5] === 'TW'), w);
+  assert.ok(E.centreSet(tech.dc, names).n > 4000); assert.ok(E.factorySet(tech.more, names).n > 1000); assert.ok(tech.more.every((m) => m[2] && m[4] >= 0 && m[4] <= 5 && !/pita|北京东方|遊戲|水煎包|大學|停車/i.test(m[2])));
 });

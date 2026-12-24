@@ -3,7 +3,7 @@ export const FUELS = [['Nuclear'], ['Hydro', 'Wave and Tidal'], ['Coal', 'Petcok
 // Taiwan's nuclear plants by the names people use.
 export const NUKE = { 第一核能發電廠: '核一廠（金山）', 第二核能發電廠: '核二廠（國聖）', 第三核能發電廠: '核三廠（馬鞍山）' };
 // How OpenStreetMap writes the makers of the chip list.
-export const OWN = [[/tsmc|台積電|台积电/i, 'TSMC'], [/samsung electronics|삼성전자/i, 'Samsung'], [/\bintel\b/i, 'Intel'], [/sk ?hynix|SK하이닉스/i, 'SK hynix'], [/\bmicron\b|美光/i, 'Micron'], [/kioxia|キオクシア/i, 'Kioxia'], [/中芯|\bsmic\b/i, 'SMIC'], [/globalfoundries/i, 'GlobalFoundries'], [/聯華電子|聯電|\bumc\b/i, 'UMC'], [/力積電|psmc/i, 'PSMC'], [/texas instruments|德州儀器/i, 'Texas Instruments'], [/stmicro/i, 'STMicroelectronics'], [/infineon/i, 'Infineon'], [/\bnxp\b/i, 'NXP'], [/renesas|ルネサス/i, 'Renesas'], [/日月光/, 'ASE'], [/amkor|艾克爾/i, 'Amkor'], [/长江存储|長江存儲/, 'YMTC'], [/globalwafers|環球晶/i, 'GlobalWafers']];
+export const OWN = [[/tsmc|台積電|台积电/i, 'TSMC'], [/samsung electronics|삼성전자/i, 'Samsung'], [/\bintel\b/i, 'Intel'], [/sk ?hynix|SK하이닉스/i, 'SK hynix'], [/\bmicron\b|美光/i, 'Micron'], [/kioxia|キオクシア/i, 'Kioxia'], [/中芯|\bsmic\b/i, 'SMIC'], [/globalfoundries/i, 'GlobalFoundries'], [/聯華電子|(?<!群)聯電|\bumc\b/i, 'UMC'], [/力積電|psmc/i, 'PSMC'], [/texas instruments|德州儀器/i, 'Texas Instruments'], [/stmicro/i, 'STMicroelectronics'], [/infineon/i, 'Infineon'], [/\bnxp\b/i, 'NXP'], [/renesas|ルネサス/i, 'Renesas'], [/日月光/, 'ASE'], [/amkor|艾克爾/i, 'Amkor'], [/长江存储|長江存儲/, 'YMTC'], [/globalwafers|環球晶/i, 'GlobalWafers']];
 export const MAKER = { TSMC: '台積電', Samsung: '三星', Intel: '英特爾', 'SK hynix': 'SK 海力士', Micron: '美光', Kioxia: '鎧俠', SMIC: '中芯國際', 'Hua Hong': '華虹', YMTC: '長江存儲', CXMT: '長鑫存儲', GlobalFoundries: '格芯', UMC: '聯電', PSMC: '力積電', 'Texas Instruments': '德州儀器', STMicroelectronics: '意法半導體', Infineon: '英飛凌', NXP: '恩智浦', Renesas: '瑞薩', Sony: '索尼', ASE: '日月光', Amkor: '艾克爾', 'Tokyo Electron': '東京威力科創', 'Shin-Etsu Chemical': '信越化學', SUMCO: '勝高', 'Applied Materials': '應用材料', 'Lam Research': '科林研發', KLA: '科磊', ASML: '艾司摩爾', 'ASM International': '先藝', AMEC: '中微', Siltronic: '世創', GlobalWafers: '環球晶', Entegris: '英特格', 'Merck KGaA (EMD Electronics)': '默克' };
 // Cities of the chip plants: Chinese name, and a position or state where the name alone is not enough.
 export const CITY = {
@@ -177,3 +177,14 @@ export const CITY = {
   "Villach|AT": {"zh": "菲拉赫"},
   "Newport, Wales|GB": {"zh": "紐波特", "at": [51.588, -2.998]},
 };
+
+// Taiwan: which named places are technology companies, and what they make (the numbers of js/energy/text.js, mk0 to mk5). Only known companies, or names that say electronics, optoelectronics or semiconductor.
+export const TW_NOT = /大樓|園區|辦公|停車|工務|再生水|變電|遊|彩券|專賣|回收|郵局|大學|學系|倉庫|倉儲|光電場|光電廠|光電能源|案場|球場|^全國電子|電子館|電子工場|電機電子|電子工廠|文書|水煎包|Education|物流|服務中心|社區店|生技|生物|環保|地磅|附屬建物|廠房$|汽車保養|莒光電機|光電線|鈊象|CUP$|Fab22 Office/;
+export const TW_TECH = [
+  [/瑞昱|聯發科|聯詠|聯陽|群聯電子|奇景光電|智原|義隆電子|松翰|慧榮|原相|晶豪|致新科技|天鈺/, 5],
+  [/友達|群創|瀚宇彩晶|凌巨|中華映管|^華映|康寧|和鑫光電|錸寶|達輝光電|奇美材料/, 2],
+  [/湯淺電池|新普科技|有量科技|統力電池|杰士電池|必翔電能/, 1],
+  [/元晶太陽能|國碩科技|太陽能科技/, 3],
+  [/台積電|TSMC|Fab22|(?<!群)聯電|聯華電子|力晶|力積電|世界先進|旺宏|華邦|南亞科技|矽品|日月光|美光(台灣|晶圓|科技)|穩懋|茂矽|嘉晶|半導體|環球晶圓|中美矽晶|合晶科技|力成科技|南茂|頎邦|京元電|超豐電子|矽格|欣銓|采鈺|精材科技|同欣電子|久元電子|艾克爾|新唐科技|元隆電子|敦南科技|信越(電子|)|默克|台灣應用材料|艾司摩爾|京鼎|帆宣|旺矽|關東鑫林|世界精測|矽晶電子/, 0],
+  [/鴻海|Foxconn|廣達電腦|和碩|仁寶電腦|緯創|英業達|華碩|技嘉|微星科技|台達電|光寶科技|研華科技|欣興電子|景碩|華通電腦|燿華|嘉聯益|旭德科技|台光電子|聯茂|台燿科技|玉晶光電|正崴|正文科技|啟碁|智邦|明泰科技|智易科技|神達電腦|美超微電腦|群光|致茂|億光|晶元光電|隆達|金士頓|康舒科技|合勤科技|友訊科技|建漢科技|達邁科技|華晶科技|致伸科技|威聯通|群暉|宏正自動科技|錸德|環隆科技|台灣表面黏著|捷普|達運|電子|光電/, 4],
+];
