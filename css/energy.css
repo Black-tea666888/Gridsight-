@@ -92,3 +92,4 @@ header, .dock, .card, .side > button { box-shadow: 0 18px 44px -14px rgba(0, 0, 
 .bars rect { transform-origin: 0 100%; transform-box: view-box; animation: grow .7s cubic-bezier(.2, .8, .2, 1) backwards } @keyframes grow { from { transform: scaleY(0) } }
 .rank u { transform-origin: 0 50%; animation: wide .7s cubic-bezier(.2, .8, .2, 1) backwards } @keyframes wide { from { transform: scaleX(0) } }
 @media (prefers-reduced-motion: reduce) { .card :is(section, .row, li), .bars rect, .rank u, .playing #play { animation: none } .dock, .card, #globe, .space #globe { transition: none } }
+.leaflet-overlay-pane { transition: opacity .35s } .zooming .leaflet-overlay-pane { opacity: 0; transition: none }

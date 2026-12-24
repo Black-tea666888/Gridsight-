@@ -2,6 +2,9 @@
 
 ## 2026-12-24
 
+### Upgrade 73
+- The ring around a place no longer swells across the screen while diving; it fades in on arrival.
+
 ### Upgrade 72: a living globe
 - GridSight opens on a globe in three dimensions: drag to turn with momentum, pinch or scroll to move closer. Close to the ground the flat map takes over at the same place and scale, and moving out brings the globe back. A button switches to the flat map for good.
 - Day and night are where the sun really is now; solar panels shine on the day side.

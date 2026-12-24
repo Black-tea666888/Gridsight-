@@ -134,6 +134,7 @@ async function detail() {
   await Promise.all(jobs);
 }
 map.on('moveend zoomend', detail);
+map.on('zoomstart', () => document.body.classList.add('zooming')); map.on('zoomend moveend', () => document.body.classList.remove('zooming')); // Leaflet would blow the ring up on the way down
 map.on('movestart zoomstart', () => glow?.move(true)); map.on('moveend', () => { if (!playing) glow?.move(false); });
 
 // ---------- numbers ----------
