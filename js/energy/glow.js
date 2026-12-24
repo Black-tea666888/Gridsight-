@@ -65,7 +65,7 @@ export class Glow {
   }
 
   fit() {
-    const { x, y } = this.map.getSize(), d = Math.min(this.moving && this.slow ? 1 : 2, window.devicePixelRatio || 1);
+    const { x, y } = this.map.getSize(), d = Math.min(this.moving && this.slow ? 1 : this.slow ? 2 : 3, window.devicePixelRatio || 1);
     this.w = x; this.h = y; this.dpr = d; this.canvas.width = Math.round(x * d); this.canvas.height = Math.round(y * d);
   }
 

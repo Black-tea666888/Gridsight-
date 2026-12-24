@@ -6,7 +6,8 @@
 | `offshore.bin` | DeepOWT v3.25.1, offshore turbines to 2025 Q1. Hoeser, Bachofer, Kuenzer 2026, DLR. https://doi.org/10.5281/zenodo.18735421 | CC BY 4.0 |
 | `roof.bin`, `roof/` | © OpenStreetMap contributors: solar generators on roofs, fetched 23 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; these files are offered under the same licence |
 | `taipei.json` | 臺北市再生能源設置資料 (schools, agencies, state property), Taipei City Government. https://data.gov.tw/dataset/144658 | Open Government Data License, Taiwan, version 1.0 |
-| `world.png`, `lands.png`, `lands.json` | Natural Earth 1:50m countries, by way of the world-atlas package; made by `tools/build_world.py` | Public domain |
+| `earth-day.webp`, `earth-lamps.webp`, `earth-relief.webp` | NASA Blue Marble, Earth at Night and topography, by way of the three-globe package; made by `tools/build_photo.py` | Public domain |
+| `lines.bin`, `world.png`, `lands.png`, `lands.json` | Natural Earth 1:50m countries, by way of the world-atlas package; made by `tools/build_world.py` | Public domain |
 | `plants.json` | © OpenStreetMap contributors: power plants other than solar and wind, fetched 24 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; this file is offered under the same licence |
 | `plants.json`, gaps | Global Power Plant Database v1.3.0, World Resources Institute and others, 2021. https://github.com/wri/global-power-plant-database | CC BY 4.0 |
 | `tech.json`, `fabs` | World Semiconductor Fab Map, Xsciens, 19 December 2026. https://www.xsciens.com/en/semi-fab-map-en/ | CC BY 4.0 |

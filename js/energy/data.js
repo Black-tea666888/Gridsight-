@@ -1,7 +1,7 @@
 // Loads the packed point files made by tools/build_energy.py. Positions are web-mercator integers, 2^24 across the world.
 export const GRID = 2 ** 24;
 
-async function unpack(url) {
+export async function unpack(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   const buf = await res.arrayBuffer(), head = new Uint8Array(buf, 0, 2);

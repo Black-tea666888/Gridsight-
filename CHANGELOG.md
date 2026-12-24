@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-25
+
+### Upgrade 74: a sharper world
+- The globe wears NASA's real pictures of the ground at twice the former resolution: hills that catch the light, sunset along the edge of the day, city lamps at night, sunlight on the sea. They load after the map is ready and fade in; people who save data keep the plain globe.
+- Coasts and borders are exact lines instead of a picture, so they stay fine at any size.
+- The globe and the flat map draw at the full sharpness of the screen, up to three times, and step down only on phones that cannot keep up. Satellite pictures on sharp screens come one level finer.
+- Crowded places keep the colours of what stands there instead of turning white.
+
 ## 2026-12-24
 
 ### Upgrade 73

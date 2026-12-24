@@ -1,4 +1,5 @@
 // A globe in three dimensions, drawn with plain WebGL. It holds the wide views; the flat map takes over close to the ground at the same scale.
+import { unpack } from './data.js';
 const G = 2 ** 24, TAU = Math.PI * 2, RAD = Math.PI / 180, EYE = 4; // the eye stands four radii from the middle
 export const DIVE = 4.5; // the zoom at which the flat map takes over
 
@@ -41,29 +42,51 @@ const HEAD = `precision highp float; uniform vec2 view, mid; uniform float R, dp
 vec3 see(vec3 p) { vec3 v = M * p; float k = R * 3. / (4. - v.z); return vec3((mid + vec2(v.x, -v.y) * k) / view * 2. - 1., v.z); }
 vec4 put(vec3 s) { return vec4(s.x, -s.y, 0., 1.); }`;
 const QUAD = `attribute vec2 c; void main() { gl_Position = vec4(c, 0., 1.); }`;
-const WORLD = `precision highp float; uniform vec2 view, mid; uniform float R, dpr, chosen, warm; uniform mat3 M; uniform vec3 sun; uniform sampler2D world, lands;
+const WORLD = `#extension GL_OES_standard_derivatives : enable
+precision highp float; uniform vec2 view, mid; uniform float R, dpr, chosen, warm, photo, lined; uniform mat3 M; uniform vec3 sun; uniform sampler2D world, lands, dayPic, lamps, relief;
+float isit(vec2 at) { return step(abs(floor(texture2D(lands, (at + .5) / vec2(2048., 1024.)).r * 255. + .5) - chosen), .5); }
 void main() {
   vec2 p = (vec2(gl_FragCoord.x, view.y * dpr - gl_FragCoord.y) / dpr - mid) / R * vec2(1., -1.);
   float r = length(p), rim = 3. / sqrt(15.);
   vec3 toSun = M * sun; vec2 d = p / 3.; float A = dot(d, d) + 1., q = 16. - A * 15.;
   float side = smoothstep(-.55, .75, dot(normalize(vec3(p, .25)), toSun));
   float edge = (r - rim) * R; // pixels outside the rim
-  float halo = exp(-max(edge, 0.) / (R * .075)) * (.2 + .62 * side) + exp(-max(edge, 0.) / (R * .22)) * .16;
-  vec3 air = mix(vec3(.16, .26, .78), vec3(.36, .66, 1.), side) * halo;
-  float cover = clamp(.5 - edge, 0., 1.);
-  if (cover <= 0.) { gl_FragColor = vec4(air, clamp(max(air.r, max(air.g, air.b)), 0., 1.)); return; }
-  float s = (4. - sqrt(max(q, 0.))) / A; vec3 v = vec3(d * s, 4. - s), w = v * M; // v * M is the way back, as M only turns
-  vec2 uv = vec2(atan(w.x, w.z) / 6.2831853 + .5, .5 - asin(clamp(w.y, -1., 1.)) / 3.14159265);
-  vec3 t = texture2D(world, uv).bgr; float day = smoothstep(-.12, .22, dot(w, sun)), id = floor(texture2D(lands, uv).r * 255. + .5);
-  vec3 sea = mix(vec3(.012, .02, .055), vec3(.03, .075, .17), day), ground = mix(vec3(.075, .09, .175), vec3(.15, .215, .37), day);
-  vec3 c = mix(sea, ground, t.b);
-  float close = smoothstep(120., 520., R);
-  c += t.g * mix(vec3(.10, .15, .34), vec3(.24, .40, .66), day) * (.55 + .45 * close) + t.r * vec3(.16, .2, .34) * (.25 + .75 * close);
-  if (chosen > .5 && abs(id - chosen) < .5) c += vec3(.10, .13, .36) * warm + (t.g + t.r) * vec3(.26, .32, .5) * warm;
-  c += vec3(.55, .62, .8) * pow(max(dot(reflect(-toSun, v), normalize(vec3(0., 0., 4.) - v)), 0.), 22.) * .16 * (1. - t.b); // sunlight on the sea
-  float turn = dot(normalize(vec3(0., 0., 4.) - v), v); c += vec3(.22, .44, .95) * pow(1. - clamp(turn, 0., 1.), 3.2) * (.18 + .8 * day);
+  float halo = exp(-max(edge, 0.) / (R * .045)) * (.16 + .7 * side) + exp(-max(edge, 0.) / (R * .17)) * (.07 + .14 * side);
+  vec3 air = mix(vec3(.12, .22, .74), vec3(.36, .66, 1.), side) * halo;
+  float cover = clamp(.5 - edge * dpr, 0., 1.);
+  if (edge > 4.) { gl_FragColor = vec4(air, clamp(max(air.r, max(air.g, air.b)), 0., 1.)); return; }
+  float s = (4. - sqrt(max(q, 0.))) / A; vec3 v = vec3(d * s, 4. - s), w = normalize(v * M); // v * M is the way back, as M only turns
+  float sunny = dot(w, sun), day = smoothstep(-.1, .2, sunny);
+  // Two ways to count the turns; the one without a jump here keeps the date line free of a seam.
+  float u0 = atan(w.x, w.z) / 6.2831853 + .5, u1 = fract(u0 + .5) - .5; vec2 uv = vec2(fwidth(u0) <= fwidth(u1) + 1e-5 ? u0 : u1, .5 - asin(clamp(w.y, -1., 1.)) / 3.14159265), at = vec2(fract(uv.x), uv.y);
+  vec3 t = texture2D(world, uv).bgr; float close = smoothstep(120., 520., R);
+  vec3 c = mix(mix(vec3(.012, .02, .055), vec3(.03, .075, .17), day), mix(vec3(.075, .09, .175), vec3(.15, .215, .37), day), t.b);
+  if (photo > 0.) {
+    // Hills catch the light: the ground leans by the slope of the relief.
+    vec3 east = normalize(vec3(w.z, 0., -w.x) + vec3(1e-5, 0., 0.)), north = cross(w, east); vec2 e = vec2(1. / 2048., 1. / 1024.);
+    float dx = texture2D(relief, uv + vec2(e.x, 0.)).r - texture2D(relief, uv - vec2(e.x, 0.)).r, dy = texture2D(relief, uv - vec2(0., e.y)).r - texture2D(relief, uv + vec2(0., e.y)).r;
+    float lit = dot(normalize(w - (east * dx + north * dy) * 2.4), sun), slope = clamp(lit - sunny, -.35, .35);
+    vec3 pic = texture2D(dayPic, uv).rgb; pic = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.12); pic = pic / (1. + .55 * pic); // snow and sand do not outshine the data
+    vec3 bright = pic * (.34 + .72 * clamp(sunny, 0., 1.) + slope * .9) + vec3(.02, .035, .07);
+    vec3 dark = pic * vec3(.17, .22, .36) + vec3(.010, .015, .036);
+    float dusk = exp(-pow((sunny - .03) / .09, 2.));
+    vec3 real = mix(dark, bright, day) + vec3(.34, .13, .05) * dusk * (.25 + dot(pic, vec3(.5))) * .5;
+    real += vec3(1., .80, .56) * texture2D(lamps, uv).r * (1. - smoothstep(-.12, .06, sunny)) * .5;
+    c = mix(c, real, photo);
+  }
+  c += (t.g * mix(vec3(.10, .15, .34), vec3(.24, .40, .66), day) * (.55 + .45 * close) + t.r * vec3(.16, .2, .34) * (.25 + .75 * close)) * (1. - lined);
+  if (chosen > .5 && warm > 0.) {
+    vec2 g = at * vec2(2048., 1024.) - .5, f = fract(g), o = floor(g); // the four nearest cells, blended, give the country a smooth edge
+    float inside = smoothstep(.3, .7, mix(mix(isit(o), isit(o + vec2(1., 0.)), f.x), mix(isit(o + vec2(0., 1.)), isit(o + 1.), f.x), f.y));
+    c = mix(c, c * 1.15 + vec3(.11, .15, .40), inside * warm); c *= 1. - .35 * warm * (1. - inside);
+  }
+  vec3 eye = normalize(vec3(0., 0., 4.) - v); float shine = max(dot(reflect(-toSun, v), eye), 0.);
+  c += (vec3(1., .92, .78) * pow(shine, 90.) * .30 + vec3(.55, .66, .85) * pow(shine, 14.) * .13) * (1. - t.b) * day; // the sun on the sea
+  float turn = clamp(dot(eye, v), 0., 1.); c = mix(c, vec3(.30, .55, 1.) * (.10 + .85 * day), pow(1. - turn, 2.6) * .78);
   gl_FragColor = vec4(mix(air, c, cover), 1.);
 }`;
+const LINEV = `${HEAD} attribute vec2 a; uniform vec3 sun; varying float l; void main() { float o = a.x * .000095897; float n = a.y * .000047949; vec3 p = vec3(cos(n) * sin(o), sin(n), cos(n) * cos(o)), s = see(p * 1.0006); gl_Position = s.z < .25 ? vec4(9., 9., 9., 1.) : put(s); l = smoothstep(.25, .5, s.z) * (.55 + .45 * smoothstep(-.1, .2, dot(p, sun))); }`;
+const LINEF = `precision mediump float; uniform vec4 ink; varying float l; void main() { float g = ink.a * l; gl_FragColor = vec4(ink.rgb * g, g); }`;
 const STARV = `${HEAD} attribute vec4 a; uniform float drift; varying float l; void main() { vec2 s = fract(a.xy + vec2(drift * a.z, 0.)) * 2. - 1.; gl_Position = vec4(s, 0., 1.); gl_PointSize = a.w * dpr; l = a.z; }`;
 const STARF = `precision mediump float; varying float l; void main() { float g = smoothstep(1., 0., length(gl_PointCoord - .5) * 2.) * l; gl_FragColor = vec4(vec3(.75, .84, 1.) * g, g); }`;
 const DOTV = `${HEAD} attribute vec3 p; attribute vec3 e; attribute vec4 col; uniform float t, base, grow, a, flash, sunny; uniform vec3 sun; varying vec4 c;
@@ -73,7 +96,7 @@ void main() {
   gl_Position = e.y > t || s.z < .25 ? vec4(9., 9., 9., 1.) : put(s); gl_PointSize = clamp(base * (1. + grow * e.z / 160.) * (.8 + .2 * face) * (1. + .1 * log2(e.x)), 1., 48.) * (1. + hot);
   c = vec4(mix(col.rgb, vec3(1.), hot * .7), min(1., v * (1. + hot)));
 }`;
-const DOTF = `precision mediump float; varying vec4 c; void main() { float g = smoothstep(1., 0., length(gl_PointCoord - .5) * 2.) * c.a; if (g < .01) discard; gl_FragColor = vec4(c.rgb * g, g); }`;
+const DOTF = `precision mediump float; varying vec4 c; void main() { float d = length(gl_PointCoord - .5) * 2., h = max(0., 1. - d), g = min(1., smoothstep(.62, .3, d) * .85 + h * h * .5) * c.a; if (g < .01) discard; gl_FragColor = vec4(c.rgb * g * (1. + .25 * h * h), g * .86); }`;
 // A tower is a flat ribbon that always turns its face to the eye. k: which end, which edge, when it starts to rise.
 const TOWV = `${HEAD} attribute vec3 p; attribute vec4 k; attribute vec4 col; uniform float rise, wide; varying vec4 c; varying vec2 at;
 void main() {
@@ -81,28 +104,29 @@ void main() {
   vec3 s = mix(b, q, k.x); s.xy += n * k.y * wide / view * 2.; gl_Position = up <= 0. || b.z < .25 ? vec4(9., 9., 9., 1.) : put(s); c = vec4(col.rgb, smoothstep(.25, .4, b.z)); at = k.xy;
 }`;
 const TOWF = `precision mediump float; uniform float time; varying vec4 c; varying vec2 at;
-void main() { float edge = 1. - at.y * at.y, run = smoothstep(.16, 0., abs(at.x - fract(time * .35 + c.r * 3.) * 1.4)) * .5, top = smoothstep(.8, 1., at.x), g = (.05 + .5 * at.x * at.x + run * .6 + top * .5) * edge * c.a; gl_FragColor = vec4(mix(c.rgb, vec3(1.), top * .4 + run * .25) * g, g); }`;
+void main() { float edge = 1. - at.y * at.y, run = smoothstep(.16, 0., abs(at.x - fract(time * .35 + c.r * 3.) * 1.4)) * .5, top = smoothstep(.8, 1., at.x), g = (.05 + .5 * at.x * at.x + run * .6 + top * .5) * edge * c.a; gl_FragColor = vec4(mix(c.rgb, vec3(1.), top * .4 + run * .25) * g, g * .8); }`;
 
 export class Globe {
   /** room() → { x, y, r }: the middle and the size the free part of the screen allows. */
   constructor(canvas, { room, onTap, onLand, onMove, calm }) {
-    Object.assign(this, { canvas, room, onTap, onLand, onMove, calm, on: false, lat: 18, lon: 100, spinning: true, layers: new Map(), towers: null, t: 99, flash: 0, rise: 0, chosen: 0, warm: 0, vx: 0, vy: 0, touched: 0, last: 0, pace: 16, sharp: 2, codes: [] });
+    Object.assign(this, { canvas, room, onTap, onLand, onMove, calm, on: false, lat: 18, lon: 100, spinning: true, layers: new Map(), towers: null, t: 99, flash: 0, rise: 0, chosen: 0, warm: 0, vx: 0, vy: 0, touched: 0, last: 0, pace: 16, sharp: 3, codes: [], photo: 0, lined: 0 });
     const gl = this.gl = canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(this.raf); this.raf = 0; });
-    canvas.addEventListener('webglcontextrestored', () => { this.setup(); this.layers.forEach((l) => this.upload(l)); if (this.stand) this.build(this.stand); this.textures(); this.wake(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.photo = this.lined = 0; this.pics = this.lines = null; this.setup(); this.layers.forEach((l) => this.upload(l)); if (this.stand) this.build(this.stand); this.textures(); if (this.asked) this.sharpen(); this.wake(); });
     this.setup(); this.hands(); this.fit(); this.r = this.room().r; this.cx = this.room().x; this.cy = this.room().y;
     addEventListener('resize', () => { this.fit(); this.wake(); });
   }
 
   setup() {
+    this.gl.getExtension('OES_standard_derivatives'); this.fine = this.gl.getExtension('EXT_texture_filter_anisotropic');
     const gl = this.gl, make = (v, f, attrs) => {
       const pr = gl.createProgram(); for (const [ty, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(ty); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(pr, s); }
       attrs.forEach((n, i) => gl.bindAttribLocation(pr, i, n)); gl.linkProgram(pr); const u = {}, n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS) || 0; for (let i = 0; i < n; i++) { const { name } = gl.getActiveUniform(pr, i); u[name] = gl.getUniformLocation(pr, name); } return { pr, u };
     };
-    this.P = { world: make(QUAD, WORLD, ['c']), star: make(STARV, STARF, ['a']), dot: make(DOTV, DOTF, ['p', 'e', 'col']), tower: make(TOWV, TOWF, ['p', 'k', 'col']) };
+    this.P = { world: make(QUAD, WORLD, ['c']), star: make(STARV, STARF, ['a']), line: make(LINEV, LINEF, ['a']), dot: make(DOTV, DOTF, ['p', 'e', 'col']), tower: make(TOWV, TOWF, ['p', 'k', 'col']) };
     const buf = (d) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return b; }; this.buf = buf;
     this.quad = buf(new Float32Array([-1, -1, 3, -1, -1, 3])); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    this.stars = buf(Float32Array.from({ length: 420 * 4 }, (_, i) => (i % 4 === 2 ? 0.12 + rnd() ** 3 * 0.6 : i % 4 === 3 ? 1.2 + rnd() * 1.5 : rnd()))); this.white = [this.pixel([40, 0, 0]), this.pixel([0, 0, 0])]; gl.enable(gl.BLEND);
+    this.stars = buf(Float32Array.from({ length: 1100 * 4 }, (_, i) => (i % 4 === 2 ? 0.1 + rnd() ** 5 * 0.85 : i % 4 === 3 ? 1 + rnd() ** 4 * 2 : rnd()))); this.white = [this.pixel([40, 0, 0]), this.pixel([0, 0, 0])]; gl.enable(gl.BLEND);
   }
 
   pixel(c) { const gl = this.gl, x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(c)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); return x; }
@@ -113,6 +137,21 @@ export class Globe {
     const load = (img, how) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, how], [gl.TEXTURE_MAG_FILTER, how], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return x; };
     this.white = [load(world, gl.LINEAR), load(lands, gl.NEAREST)];
     const c = document.createElement('canvas'); c.width = lands.width; c.height = lands.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(lands, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; this.ids = new Uint8Array(d.length / 4); for (let i = 0; i < this.ids.length; i++) this.ids[i] = d[i * 4]; this.idw = c.width; this.idh = c.height; this.wake();
+  }
+
+  /** Real pictures of the ground, relief and exact borders. They come after everything else and fade in. */
+  async sharpen() {
+    this.asked = true; const gl = this.gl, small = gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 || (navigator.deviceMemory || 4) < 3;
+    const get = async (f) => createImageBitmap(await (await fetch(f)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(small ? { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: 'high' } : {}) });
+    const load = (img, how) => {
+      const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, how, how, gl.UNSIGNED_BYTE, img); img.close?.(); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (this.fine) gl.texParameterf(gl.TEXTURE_2D, this.fine.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(this.fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); return x;
+    };
+    const [day, lamps, relief, raw] = await Promise.all([get('data/earth-day.webp'), get('data/earth-lamps.webp'), get('data/earth-relief.webp'), unpack('data/lines.bin')]);
+    const coast = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), all = new Int16Array(raw.slice(4).buffer), xy = new Int16Array(all.length), rest = all.length / 2 - coast;
+    for (let i = 0; i < coast; i++) { xy[i * 2] = all[i]; xy[i * 2 + 1] = all[coast + i]; } for (let i = 0, o = coast * 2; i < rest; i++) { xy[o + i * 2] = all[o + i]; xy[o + i * 2 + 1] = all[o + rest + i]; }
+    this.lines = { b: this.buf(xy), coast, rest }; this.pics = [load(day, gl.RGB), load(lamps, gl.LUMINANCE), load(relief, gl.LUMINANCE)]; this.wake();
   }
 
   /** The country at a place, as a two-letter code. */
@@ -151,7 +190,7 @@ export class Globe {
 
   frame(now) {
     this.raf = 0; if (!this.on) return; const gap = Math.min(80, now - (this.last || now)), dt = gap / 1000; this.last = now;
-    if (gap > 0 && gap < 80) this.pace += (gap - this.pace) * 0.06; if (this.pace > 27 && this.sharp > 1) { this.sharp = this.sharp > 1.5 ? 1.4 : 1; this.pace = 16; this.fit(); }
+    if (gap > 0 && gap < 80) this.pace += (gap - this.pace) * 0.06; if (this.pace > 27 && this.sharp > 1) { this.sharp = this.sharp > 2 ? Math.min(2, this.dpr * 0.75) : this.sharp > 1.5 ? 1.4 : 1; this.pace = 16; this.fit(); }
     const m = this.room(), idle = now - this.touched; let busy = false; const ease = (a, b, k) => { const d = b - a; if (Math.abs(d) < 0.002) return b; busy = true; return a + d * (1 - Math.exp(-dt * k)); };
     if (this.move) {
       const o = this.move; o.t0 ||= now; const u = Math.min(1, (now - o.t0) / o.ms), e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2; busy = true;
@@ -166,6 +205,7 @@ export class Globe {
     this.lat = Math.max(-82, Math.min(82, this.lat)); this.lon = (((this.lon % 360) + 540) % 360) - 180;
     const [tx, ty] = this.move?.dive ? [this.w / 2, this.h / 2] : [m.x, m.y]; this.cx = ease(this.cx, tx, 5); this.cy = ease(this.cy, ty, 5);
     this.warm = ease(this.warm, this.lit ? 1 : 0, 7); if (this.towers && this.rise < 1) { this.rise = Math.min(1, this.rise + dt / 1.9); busy = true; }
+    if (this.pics && this.photo < 1) { this.photo = this.calm ? 1 : Math.min(1, this.photo + dt / 1.4); this.lined = this.photo; busy = true; }
     this.draw(now); this.onMove?.(this);
     if (busy || this.fingers.size || (this.towers && this.showTowers !== false && idle < 9e4 && !this.calm)) this.wake(); else this.last = 0;
   }
@@ -176,10 +216,15 @@ export class Globe {
     const use = (p) => { gl.useProgram(p.pr); const { u } = p; if (u.view) gl.uniform2f(u.view, this.w, this.h); if (u.mid) gl.uniform2f(u.mid, this.cx, this.cy); if (u.R) gl.uniform1f(u.R, this.r); if (u.dpr) gl.uniform1f(u.dpr, this.dpr); if (u.M) gl.uniformMatrix3fv(u.M, false, M); if (u.sun) gl.uniform3f(u.sun, ...sun); return u; };
     const at = (b, list, stride) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); for (const [i, size, type, norm, off] of list) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, norm, stride, off); } };
     gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(0.012, 0.016, 0.038, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
-    gl.blendFunc(gl.ONE, gl.ONE); let u = use(P.star); gl.uniform1f(u.drift, -this.lon / 900); at(this.stars, [[0, 4, gl.FLOAT, false, 0]], 0); gl.drawArrays(gl.POINTS, 0, 420);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); u = use(P.world); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.white[0]); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.white[1]); gl.uniform1i(u.world, 0); gl.uniform1i(u.lands, 1); gl.uniform1f(u.chosen, this.chosen); gl.uniform1f(u.warm, this.warm);
+    gl.blendFunc(gl.ONE, gl.ONE); let u = use(P.star); gl.uniform1f(u.drift, -this.lon / 900); at(this.stars, [[0, 4, gl.FLOAT, false, 0]], 0); gl.drawArrays(gl.POINTS, 0, 1100);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); u = use(P.world); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.white[0]); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.white[1]); gl.uniform1i(u.world, 0); gl.uniform1i(u.lands, 1); gl.uniform1f(u.chosen, this.chosen); gl.uniform1f(u.warm, this.warm); gl.uniform1f(u.photo, this.photo); gl.uniform1f(u.lined, this.lined);
+    ['dayPic', 'lamps', 'relief'].forEach((k, i) => { gl.activeTexture(gl.TEXTURE2 + i); gl.bindTexture(gl.TEXTURE_2D, this.pics?.[i] || this.white[1]); gl.uniform1i(u[k], 2 + i); });
     at(this.quad, [[0, 2, gl.FLOAT, false, 0]], 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); u = use(P.dot); gl.uniform1f(u.t, this.t); gl.uniform1f(u.flash, this.flash); const z = Math.max(2, this.zoom);
+    if (this.lines) {
+      u = use(P.line); at(this.lines.b, [[0, 2, gl.SHORT, false, 0]], 0); const near = Math.min(1, Math.max(0, (this.r - 150) / 450)); gl.uniform4f(u.ink, 0.62, 0.8, 1, (0.3 + 0.4 * near) * this.lined); gl.drawArrays(gl.LINES, 0, this.lines.coast); gl.uniform4f(u.ink, 0.86, 0.9, 1, (0.12 + 0.36 * near) * this.lined); gl.drawArrays(gl.LINES, this.lines.coast, this.lines.rest);
+    }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); u = use(P.dot); // covering, not adding: crowded places keep their colour instead of turning white
+    gl.uniform1f(u.t, this.t); gl.uniform1f(u.flash, this.flash); const z = Math.max(2, this.zoom);
     for (const l of this.layers.values()) {
       const v = l.visible && l.look(Math.min(z, 7)); if (!v) continue; gl.uniform1f(u.base, v.base * this.dpr); gl.uniform1f(u.a, Math.min(0.95, v.alpha * (0.62 + 0.38 * Math.min(1, Math.max(0, (z - 2.4) / 2))))); gl.uniform1f(u.grow, v.grow || 0); gl.uniform1f(u.sunny, l.sunny);
       at(l.b[0], [[0, 3, gl.FLOAT, false, 0], [1, 3, gl.FLOAT, false, 12]], 24); at(l.b[1], [[2, 4, gl.UNSIGNED_BYTE, true, 0]], 0); gl.drawArrays(gl.POINTS, 0, l.n);

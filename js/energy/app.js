@@ -36,8 +36,10 @@ if (matchMedia('(min-width: 900px) and (pointer: fine)').matches) L.control.zoom
 L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 map.createPane('names').style.cssText = 'z-index:640;pointer-events:none';
 // Esri's dark canvas; its tiles stop at zoom 16 and are enlarged beyond that.
-const dark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Map &copy; Esri', className: 'night' });
-const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
+// On a sharp screen the map takes tiles of one level deeper, so pictures and names are as fine as the screen.
+const retina = window.devicePixelRatio > 1.4 && !navigator.connection?.saveData, deep = (native) => ({ maxZoom: retina ? 20 : 19, maxNativeZoom: retina ? native - 1 : native, detectRetina: retina });
+const dark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { ...deep(16), attribution: 'Map &copy; Esri', className: 'night' });
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...deep(19), attribution: 'Imagery &copy; Esri' });
 const names = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, pane: 'names', opacity: 0.8 });
 dark.addTo(map); names.addTo(map);
 map.attributionControl.addAttribution('&copy; OpenStreetMap · GRW · DeepOWT · WRI · Xsciens');
@@ -493,7 +495,7 @@ const more = S.more = ready.then(async () => {
     }),
     get('tech.json').then((j) => { put('dc', centreSet(j.dc, S.countries)); put('tech', factorySet(j.more, S.countries)); put('fab', fabSet(j.fabs, S.countries)); fabMarks(); }),
   ]);
-  raise();
+  raise(); if (!navigator.connection?.saveData) globe?.sharpen().catch(() => {});
 }).catch(() => {});
 
 // A place in the address can be shared: #lat,lon,zoom
