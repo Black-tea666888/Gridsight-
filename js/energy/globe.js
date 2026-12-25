@@ -106,10 +106,12 @@ void main() {
 const TOWF = `precision mediump float; uniform float time; varying vec4 c; varying vec2 at;
 void main() { float edge = 1. - at.y * at.y, run = smoothstep(.16, 0., abs(at.x - fract(time * .35 + c.r * 3.) * 1.4)) * .5, top = smoothstep(.8, 1., at.x), g = (.05 + .5 * at.x * at.x + run * .6 + top * .5) * edge * c.a; gl_FragColor = vec4(mix(c.rgb, vec3(1.), top * .4 + run * .25) * g, g * .8); }`;
 
+const ENDS = [0, 0, 1, 1, 0, 1], SIDES = [-1, 1, -1, -1, 1, 1];
+
 export class Globe {
   /** room() → { x, y, r }: the middle and the size the free part of the screen allows. */
-  constructor(canvas, { room, onTap, onLand, onMove, calm }) {
-    Object.assign(this, { canvas, room, onTap, onLand, onMove, calm, on: false, lat: 18, lon: 100, spinning: true, layers: new Map(), towers: null, t: 99, flash: 0, rise: 0, chosen: 0, warm: 0, vx: 0, vy: 0, touched: 0, last: 0, pace: 16, sharp: 3, codes: [], photo: 0, lined: 0 });
+  constructor(canvas, { room, onTap, onLand, onCarry, onMove, calm }) {
+    Object.assign(this, { canvas, room, onTap, onLand, onCarry, carry: false, onMove, calm, on: false, lat: 18, lon: 100, spinning: true, layers: new Map(), towers: null, t: 99, flash: 0, rise: 0, chosen: 0, warm: 0, vx: 0, vy: 0, touched: 0, last: 0, pace: 16, sharp: 3, codes: [], photo: 0, lined: 0 });
     const gl = this.gl = canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(this.raf); this.raf = 0; });
     canvas.addEventListener('webglcontextrestored', () => { this.photo = this.lined = 0; this.pics = this.lines = null; this.setup(); this.layers.forEach((l) => this.upload(l)); if (this.stand) this.build(this.stand); this.textures(); if (this.asked) this.sharpen(); this.wake(); });
@@ -164,13 +166,16 @@ export class Globe {
   /** list: { v, h, c, i }: unit vector, height in radii, colour, and whatever the tap should get back. */
   build(list, grow = true) {
     const gl = this.gl, n = list.length, a = new Float32Array(n * 6 * 7), col = new Uint8Array(n * 6 * 4); this.stand = list;
-    list.forEach((o, i) => [[0, -1], [0, 1], [1, -1], [1, -1], [0, 1], [1, 1]].forEach(([end, side], j) => { const at = i * 6 + j; a.set([...o.v, end, side, o.h, i / n], at * 7); col.set([o.c[0] * 255, o.c[1] * 255, o.c[2] * 255, 255], at * 4); }));
+    for (let i = 0, p = 0, q = 0; i < n; i++) {
+      const { v, h, c } = list[i];
+      for (let j = 0; j < 6; j++) { a[p++] = v[0]; a[p++] = v[1]; a[p++] = v[2]; a[p++] = ENDS[j]; a[p++] = SIDES[j]; a[p++] = h; a[p++] = i / n; col[q++] = c[0] * 255; col[q++] = c[1] * 255; col[q++] = c[2] * 255; col[q++] = 255; }
+    }
     this.towers?.b.forEach((b) => gl.deleteBuffer(b)); this.towers = { n: n * 6, b: [this.buf(a), this.buf(col)] }; if (grow) this.rise = this.calm ? 1 : 0; this.wake();
   }
 
   fit() { const d = Math.min(this.sharp, window.devicePixelRatio || 1); this.w = innerWidth; this.h = innerHeight; this.dpr = d; this.canvas.width = Math.round(this.w * d); this.canvas.height = Math.round(this.h * d); }
   get zoom() { return zoomAt(this.r, this.lat); }
-  touch() { this.touched = performance.now(); this.move = null; this.wake(); }
+  touch() { this.touched = performance.now(); this.move?.done?.(false); this.move = null; this.wake(); }
 
   /** Shows the globe above the flat map, at the same place and scale when given. */
   enter(at) {
@@ -245,14 +250,16 @@ export class Globe {
   hands() {
     const c = this.canvas; this.fingers = new Map(); let far = 0, t0 = 0, prev = null;
     const turnBy = (dx, dy) => { const k = 1 / (this.r * RAD); this.lon -= (dx * k) / Math.max(0.35, Math.cos(this.lat * RAD)); this.lat += dy * k; return k; };
-    const scale = (f) => { this.own = true; this.r = Math.max(this.room().r * 0.5, this.r * f); if (this.zoom >= DIVE) this.onLand(this.lat, this.lon); };
-    c.addEventListener('pointerdown', (e) => { c.setPointerCapture?.(e.pointerId); this.move?.done?.(false); this.touch(); this.fingers.set(e.pointerId, [e.clientX, e.clientY]); if (this.fingers.size === 1) { far = 0; t0 = e.timeStamp; prev = [e.clientX, e.clientY, performance.now()]; } else far = 99; this.vx = this.vy = 0; });
+    const scale = (f) => { this.own = true; this.r = Math.max(this.room().r * 0.5, this.r * f); if (this.zoom >= DIVE) { this.carry = this.fingers.size > 1; this.onLand(this.lat, this.lon); } };
+    c.addEventListener('pointerdown', (e) => { c.setPointerCapture?.(e.pointerId); this.touch(); this.fingers.set(e.pointerId, [e.clientX, e.clientY]); if (this.fingers.size === 1) { far = 0; t0 = e.timeStamp; prev = [e.clientX, e.clientY, performance.now()]; } else far = 99; this.vx = this.vy = 0; });
     c.addEventListener('pointermove', (e) => {
-      const a = this.fingers.get(e.pointerId); if (!a || !this.on) return; const dx = e.clientX - a[0], dy = e.clientY - a[1]; this.touch();
+      const a = this.fingers.get(e.pointerId); if (!a || !(this.on || this.carry)) return; const dx = e.clientX - a[0], dy = e.clientY - a[1]; this.touch();
       if (this.fingers.size === 1) { far += Math.hypot(dx, dy); if (far > 4) turnBy(dx, dy); const now = performance.now(), dt = Math.max(8, now - prev[2]) / 1000, k = 1 / (this.r * RAD); this.vx = this.vx * 0.6 - ((e.clientX - prev[0]) * k) / Math.max(0.35, Math.cos(this.lat * RAD)) / dt * 0.4; this.vy = this.vy * 0.6 + ((e.clientY - prev[1]) * k) / dt * 0.4; prev = [e.clientX, e.clientY, now]; a[0] = e.clientX; a[1] = e.clientY; return; }
-      const span = () => { const [p, q] = [...this.fingers.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); }, was = span(); a[0] = e.clientX; a[1] = e.clientY; turnBy(dx / 2, dy / 2); if (was > 10) scale(span() / was);
+      const span = () => { const [p, q] = [...this.fingers.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); }, was = span(); a[0] = e.clientX; a[1] = e.clientY;
+      if (this.carry) { if (was > 10) this.onCarry(span() / was, dx / 2, dy / 2); return; } // the same pinch goes on in the flat map
+      turnBy(dx / 2, dy / 2); if (was > 10) scale(span() / was);
     });
-    const up = (e) => { if (!this.fingers.delete(e.pointerId)) return; const now = performance.now(); if (e.type === 'pointerup' && far < 8 && e.timeStamp - t0 < 450 && !this.fingers.size) { this.vx = this.vy = 0; this.touch(); this.onTap(e.clientX, e.clientY); return; } else if (now - prev[2] > 90 || far > 98) this.vx = this.vy = 0; if (this.calm) this.vx = this.vy = 0; const top = 260; this.vx = Math.max(-top, Math.min(top, this.vx)); this.vy = Math.max(-top, Math.min(top, this.vy)); this.touch(); };
+    const up = (e) => { if (!this.fingers.delete(e.pointerId)) return; if (this.carry) { this.carry = false; this.fingers.clear(); this.onCarry(0); return; } const now = performance.now(); if (e.type === 'pointerup' && far < 8 && e.timeStamp - t0 < 450 && !this.fingers.size) { this.vx = this.vy = 0; this.touch(); this.onTap(e.clientX, e.clientY); return; } else if (now - prev[2] > 90 || far > 98) this.vx = this.vy = 0; if (this.calm) this.vx = this.vy = 0; const top = 260; this.vx = Math.max(-top, Math.min(top, this.vx)); this.vy = Math.max(-top, Math.min(top, this.vy)); this.touch(); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', (e) => { e.preventDefault(); this.touch(); scale(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0022)); }, { passive: false });
     c.addEventListener('keydown', (e) => { const s = { ArrowLeft: [-9, 0], ArrowRight: [9, 0], ArrowUp: [0, 7], ArrowDown: [0, -7] }[e.key]; if (s) { e.preventDefault(); this.turn(this.lat + s[1], this.lon + s[0], this.zoom, 260); } else if (e.key === '+' || e.key === '=') { this.touch(); scale(1.35); } else if (e.key === '-') { this.touch(); scale(1 / 1.35); } else if (e.key === 'Enter') { e.preventDefault(); this.onTap(this.cx, this.cy); } });

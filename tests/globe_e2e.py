@@ -12,6 +12,8 @@ with sync_playwright() as p:
     g.wait_for_function("__energy.globe.photo === 1", timeout=30000); assert E("G.lines.coast") > 1e5 and E("G.gl.getError()") == 0
     # dragging turns it the way the finger goes
     E("(G.spinning = false, G.vx = 0)"); lon = E("G.lon"); g.mouse.move(120, 320); g.mouse.down(); g.mouse.move(200, 320, steps=6); g.wait_for_timeout(200); g.mouse.up(); assert E("G.lon") < lon - 5, (lon, E("G.lon")); assert g.is_hidden("#card"), "a drag is not a tap"
+    # folding gives the globe more room
+    y = E("G.cy"); g.click("#fold"); g.wait_for_timeout(1500); assert not g.is_visible("#layers") and E("G.cy") > y + 30; g.click("#fold"); g.wait_for_timeout(500); assert g.is_visible("#layers")
     # one kind alone raises its own towers, and time lowers them
     g.click('[data-k="offshore"]'); assert "數量" in g.text_content("#tall"); many = E("G.stand.length"); assert 50 < many < 1400; g.evaluate("__energy.setTime(0)"); assert E("G.stand.length") < many; g.evaluate("__energy.setTime(29)"); g.click("#every")
     # a country lights up and stays on the globe
@@ -20,6 +22,17 @@ with sync_playwright() as p:
     # a tower dives to its plant on the flat map
     E("(G.turn(29, 111, 3.2, 50), 1)"); g.wait_for_timeout(900); at = E("(() => { const o = G.stand.find((o) => o.k === 'plant' && S.data.plant.info[o.i][2] === 22500), t = 1 + o.h, la = G.lat * Math.PI / 180, lo = G.lon * Math.PI / 180, z1 = o.v[0] * Math.sin(lo) + o.v[2] * Math.cos(lo), x = o.v[0] * Math.cos(lo) - o.v[2] * Math.sin(lo), y = o.v[1] * Math.cos(la) - z1 * Math.sin(la), z = o.v[1] * Math.sin(la) + z1 * Math.cos(la), k = 3 / (4 - z * t); return [G.cx + x * t * k * G.r, G.cy - y * t * k * G.r]; })()")
     g.mouse.click(*at); g.wait_for_selector("#card:not([hidden])"); assert "22,500" in g.text_content("#cardBody"), g.text_content("#cardBody")[:120]; g.wait_for_function("!__energy.globe.on", timeout=9000); g.wait_for_timeout(2300); assert not g.evaluate("document.body.classList.contains('zooming')"); assert E("map.getZoom()") > 12 and g.is_visible("#satBtn"); g.click("#cardX"); g.wait_for_timeout(300)
+    # one pinch goes from the globe to the ground without lifting the fingers
+    if E("G.on") is False: g.click("#dimBtn"); g.wait_for_function("__energy.globe.on"); g.wait_for_timeout(1300)
+    t = c.new_cdp_session(g); X, Y = E("G.cx"), E("G.cy"); F = lambda d: [{"x": X - d, "y": Y, "id": 0}, {"x": X + d, "y": Y, "id": 1}]
+    zooms = []
+    for _ in range(2):
+        t.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": F(14)})
+        for i in range(1, 25): t.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": F(14 + i * 7)}); zooms.append((E("G.on"), E("map.getZoom()"))) if i % 6 == 0 else None
+        t.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); g.wait_for_timeout(700)
+        if not E("G.on"): break
+    assert not E("G.on") and max(z for on, z in zooms if not on) > 5, zooms; assert E("map.getZoom()") % 0.5 == 0 and g.is_hidden("#card"); g.wait_for_timeout(300); g.mouse.click(5, 420)
+    if g.is_visible("#card"): g.click("#cardX"); g.wait_for_timeout(300)
     # moving out far enough brings the globe back; the wheel goes down again; the switch is remembered
     g.evaluate("__energy.map.setView([30, 111], 4, { animate: false })"); g.wait_for_function("__energy.globe.on"); g.wait_for_timeout(1300); assert abs(E("G.lon") - 111) < 6; g.mouse.move(195, 300)
     for _ in range(30):
@@ -27,4 +40,6 @@ with sync_playwright() as p:
         g.mouse.wheel(0, -120); g.wait_for_timeout(40)
     assert not E("G.on") and E("map.getZoom()") == 4.5; g.wait_for_timeout(600); g.click("#dimBtn"); g.wait_for_function("__energy.globe.on"); g.wait_for_timeout(500); g.click("#dimBtn"); assert not E("G.on"); g.reload(); g.evaluate("__energy.more.then(() => 1)"); assert not E("G.on") and "立體地球" in g.text_content("#dimBtn")
     g.click("#dimBtn"); g.focus("#globe"); lon = E("G.lon"); g.keyboard.press("ArrowRight"); g.wait_for_timeout(700); assert E("G.lon") > lon + 5
+    # on its side nothing covers the globe
+    g.set_viewport_size({"width": 844, "height": 390}); g.wait_for_timeout(1500); assert E("G.cx - G.r * .7746") > g.evaluate("(() => { const b = document.querySelector('#dock').getBoundingClientRect(); return b.right; })()") - 12; assert g.evaluate("['play', 'dimBtn', 'nearBtn', 'rankBtn'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('button')?.id === id; })")
     assert g.evaluate("document.documentElement.scrollWidth <= innerWidth"); assert not errors, errors; print("GLOBE PASS"); b.close()

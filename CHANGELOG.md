@@ -2,6 +2,14 @@
 
 ## 2026-12-25
 
+### Upgrade 75: smoother under the fingers
+- One pinch now goes all the way from the globe to the ground; it used to stop where the flat map takes over.
+- The panel folds down with a swipe or a tap on its handle, and the globe grows into the room. Short phones start folded.
+- A phone on its side gets its own layout, panels at the left and the world at the right. Before, the panel covered the globe.
+- Every tap on the globe is answered at once with a ring, and first-time visitors are told in one line what the globe can do.
+- Towers are rebuilt about eight times faster while the years play; names for the search are prepared in advance.
+- Fixed: the panel was cut off on narrow phones in Spanish and English; the credits ran under the panel.
+
 ### Upgrade 74: a sharper world
 - The globe wears NASA's real pictures of the ground at twice the former resolution: hills that catch the light, sunset along the edge of the day, city lamps at night, sunlight on the sea. They load after the map is ready and fade in; people who save data keep the plain globe.
 - Coasts and borders are exact lines instead of a picture, so they stay fine at any size.

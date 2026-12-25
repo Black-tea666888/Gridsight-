@@ -93,3 +93,23 @@ header, .dock, .card, .side > button { box-shadow: 0 18px 44px -14px rgba(0, 0, 
 .rank u { transform-origin: 0 50%; animation: wide .7s cubic-bezier(.2, .8, .2, 1) backwards } @keyframes wide { from { transform: scaleX(0) } }
 @media (prefers-reduced-motion: reduce) { .card :is(section, .row, li), .bars rect, .rank u, .playing #play { animation: none } .dock, .card, #globe, .space #globe { transition: none } }
 .leaflet-overlay-pane { transition: opacity .35s } .zooming .leaflet-overlay-pane { opacity: 0; transition: none }
+
+/* Folding, hints, touch answers */
+.dock { grid-template-columns: minmax(0, 1fr) } #time { min-width: 0 } #globe { pointer-events: none } .space #globe { pointer-events: auto }
+#fold { display: none } .hint { position: fixed; z-index: 890; left: 50%; top: 84px; translate: -50% 0; margin: 0; width: max-content; max-width: calc(100vw - 40px); padding: 10px 18px; border-radius: 99px; background: rgba(13, 17, 32, .94); border: 1px solid var(--line); font-size: 14.5px; pointer-events: none; animation: hint .5s .8s backwards } @keyframes hint { from { opacity: 0; transform: translateY(-10px) } }
+.ripple { position: fixed; z-index: 4; width: 12px; height: 12px; margin: -6px; border-radius: 50%; border: 2px solid #cfe0ff; pointer-events: none; animation: ripple .6s ease-out forwards } @keyframes ripple { to { transform: scale(6); opacity: 0 } }
+@media (max-width: 899px) and (min-height: 521px), (max-width: 899px) and (orientation: portrait) {
+  #fold { display: block; justify-self: center; width: 120px; height: 28px; margin: -12px 0 -10px; padding: 0; position: relative; background: none } #fold::before { content: ""; position: absolute; left: 40px; top: 12px; width: 40px; height: 4px; border-radius: 9px; background: rgba(255, 255, 255, .28) } #fold::after { content: ""; position: absolute; inset: -8px 0 }
+  .folded :is(.layers, .tall) { display: none } .folded #num { font-size: 26px } .folded { gap: 6px }
+}
+@media (max-width: 899px) { #credit { left: 10px; right: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px } }
+@media (max-width: 379px), (max-height: 640px) and (max-width: 899px) { .side > button { width: 46px; padding: 0; justify-content: center } .side > button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .layers button { font-size: 12px } }
+/* A phone on its side: panels at the left, the world at the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  header { left: 10px; right: auto; top: 8px; width: 352px } .logo b { display: none }
+  .dock, .card, .has-card .dock { left: 10px; right: auto; width: 352px; margin: 0; top: 72px; bottom: auto; max-height: calc(100dvh - 82px); border-radius: 22px } .dock { padding: 10px 12px; gap: 7px; overflow: auto; align-content: start } .has-card .dock { visibility: hidden }
+  .layers { grid-template-columns: repeat(4, minmax(0, 1fr)) } .layers button { min-height: 44px; font-size: 12px } #num { font-size: 26px } .tall { font-size: 12px; margin: 0 }
+  .side { right: 10px; top: 10px; grid-auto-flow: row } .side > button { width: 46px; padding: 0; justify-content: center } .side > button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .leaflet-control-zoom { display: none } #credit { left: auto; right: 8px; bottom: 1px; max-width: 45vw } .hint { max-width: 40vw }
+}
+.layers button { overflow-wrap: anywhere; hyphens: auto }

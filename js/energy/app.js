@@ -57,21 +57,33 @@ function toast(k) { $('toast').textContent = t(k); $('toast').hidden = false; cl
 // ---------- the globe ----------
 let globe = null; S.flat = !!saved.flat;
 let roomAt = -1e9, roomIs = null;
+/** tall: a phone upright. low: a phone on its side, panels at the left. wide: everything else. */
+function shape() { return innerHeight <= 520 && innerWidth > innerHeight ? 'low' : innerWidth < 900 ? 'tall' : 'wide'; }
+/** How far the middle of the free part lies from the middle of the screen when a card is open. */
+function aside() { const m = shape(); return m === 'tall' ? [0, Math.min($('card').offsetHeight, innerHeight * 0.62) / 2] : [m === 'low' ? -186 : -215, 0]; }
 /** The free part of the screen, so the globe is never behind a panel. */
 function room() {
   const now = performance.now(); if (roomIs && now - roomAt < 180) return roomIs; roomAt = now;
-  const w = innerWidth, h = innerHeight, small = w < 900, open = !$('card').hidden, dock = $('dock').getBoundingClientRect().top || h * 0.7, top = small ? 72 : 90, bottom = small && open ? h - $('card').offsetHeight - 26 : dock, left = !small && open ? 430 : 0;
+  const w = innerWidth, h = innerHeight, open = !$('card').hidden, dock = $('dock').getBoundingClientRect().top || h * 0.7, m = shape(); let left = 0, top = 72, bottom = dock;
+  if (m === 'low') { left = 372; top = 8; bottom = h - 14; } else if (m === 'wide') { top = 90; left = open ? 430 : 0; } else if (open) bottom = h - $('card').offsetHeight - 26;
   // 0.7746 of the radius unit is what the eye sees of the globe
-  return roomIs = { x: (left + w) / 2, y: (top + bottom) / 2, r: Math.max(70, Math.min((w - left) * 0.47, (bottom - top) * 0.485)) / 0.7746 };
+  return roomIs = { x: (left + w) / 2, y: (top + bottom) / 2, r: Math.max(60, Math.min((w - left) * 0.47, (bottom - top) * 0.485)) / 0.7746 };
 }
 /** Hands over to the flat map at the same place and scale. */
 function toMap(lat, lon, z = DIVE) { map.setView([lat, lon], z, { animate: false }); globe.leave(); dimWords(); detail(); }
 async function dive(lat, lon) { if (await globe.turn(lat, lon, DIVE, 1250, true)) { toMap(lat, lon); return true; } return false; }
+// A pinch that began on the globe goes on here, the way Leaflet moves the map under two fingers.
+let held = null;
+function onCarry(f, dx = 0, dy = 0) {
+  if (!f) { if (held) { const { c, z } = held; held = null; const to = map._limitZoom(z); if (map.options.zoomAnimation && !calm) map._animateZoom(c, to, true, true); else map._resetView(c, to); } return; }
+  if (!held) { map._stop(); held = { c: map.getCenter(), z: map.getZoom() }; map._moveStart(true, false); }
+  held.z = Math.max(DIVE, Math.min(19, held.z + Math.log2(f))); held.c = map.unproject(map.project(held.c, held.z).subtract([dx, dy]), held.z); map._move(held.c, held.z, { pinch: true });
+}
 function space(at) { globe.enter(at); dimWords(); history.replaceState(history.state, '', location.pathname + location.search); }
 const ICON = { flat: 'M3 6l6-2.500 6 2.500 6-2.500v14.500l-6 2.500-6-2.500-6 2.500zM9 3.500V18M15 6v14.500', solid: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.500 12h17M12 3c3.200 2.600 3.200 15.400 0 18M12 3c-3.200 2.600-3.200 15.400 0 18' };
 function dimWords() { const k = globe?.on ? 'flat' : 'solid'; $('dimBtn').hidden = !globe; $('dimBtn').lastElementChild.textContent = t(k); $('dimIcon').setAttribute('d', ICON[k]); $('globe').setAttribute('aria-label', t('globeL')); }
 try {
-  if (glow) globe = new Globe($('globe'), { room, calm, onLand: (lat, lon) => toMap(lat, lon), onTap: tapGlobe });
+  if (glow) globe = new Globe($('globe'), { room, calm, onLand: (lat, lon) => toMap(lat, lon), onCarry, onTap: tapGlobe });
   globe?.textures().then(() => globe.choose(S.nation)).catch(() => {});
 } catch { globe = null; }
 S.globe = globe;
@@ -80,7 +92,10 @@ $('dimBtn').addEventListener('click', () => {
 });
 map.on('zoomend', () => { if (globe && !S.flat && !globe.on && map.getZoom() < DIVE && $('card').hidden) { const c = map.getCenter(); space({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }); } });
 const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not allowed here */ } };
+/** A ring where the finger went down, so a tap is answered before anything has loaded. */
+function ripple(x, y) { if (calm) return; const e = document.createElement('i'); e.className = 'ripple'; e.style.cssText = `left:${x}px;top:${y}px`; document.body.append(e); e.addEventListener('animationend', () => e.remove()); setTimeout(() => e.remove(), 900); }
 function tapGlobe(x, y) {
+  ripple(x, y);
   $('menu').hidden = true; $('menuBtn').setAttribute('aria-expanded', false); if (!$('sug').hidden) { $('sug').hidden = true; return; } if (document.activeElement === $('q')) $('q').blur();
   const at = globe.placeAt(x, y), code = at && globe.landAt(at.lat, at.lon), near = globe.towerAt(x, y, 12);
   // A tower of the neighbours only counts when the finger is right on it.
@@ -196,7 +211,7 @@ function dropCard() { $('card').hidden = true; $('card').style.transform = ''; d
 $('cardX').addEventListener('click', closeCard);
 // Pull the card down to put it away.
 let pull = null;
-$('card').addEventListener('touchstart', (e) => { pull = innerWidth < 900 && $('card').scrollTop <= 0 && e.touches.length === 1 ? { y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
+$('card').addEventListener('touchstart', (e) => { pull = shape() !== 'wide' && $('card').scrollTop <= 0 && e.touches.length === 1 ? { y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
 $('card').addEventListener('touchmove', (e) => { if (!pull) return; pull.d = e.touches[0].clientY - pull.y; if (pull.d < 0) { pull = null; $('card').style.transform = ''; return; } $('card').style.transition = 'none'; $('card').style.transform = `translateY(${pull.d}px)`; }, { passive: true });
 const letGo = () => { if (!pull) return; const far = pull.d > 90; pull = null; $('card').style.transition = 'transform .22s ease'; if (!far) { $('card').style.transform = ''; return; } $('card').style.transform = 'translateY(110%)'; setTimeout(() => { closeCard(); $('card').style.transition = ''; }, calm ? 0 : 200); };
 $('card').addEventListener('touchend', letGo); $('card').addEventListener('touchcancel', letGo);
@@ -260,7 +275,7 @@ map.on('click', (e) => {
 async function around(lat, lon, title) {
   const km = 10; dropCard(); if (globe?.on && !await dive(lat, lon)) return;
   ring = L.circle([lat, lon], { radius: km * 1000, color: '#fff', weight: 1.5, dashArray: '3 7', fill: false, interactive: false }).addTo(map);
-  map.fitBounds(ring.getBounds(), { paddingTopLeft: [10, 70], paddingBottomRight: [10, innerWidth < 900 ? Math.min(330, innerHeight * 0.45) : 10], animate: false });
+  map.fitBounds(ring.getBounds(), { paddingTopLeft: [shape() === 'low' ? 380 : 10, shape() === 'low' ? 10 : 70], paddingBottomRight: [10, shape() === 'tall' ? Math.min(330, innerHeight * 0.45) : 10], animate: false });
   await Promise.all([ready, more, detail()]); await detail();
   const list = KINDS.map((k) => {
     if (k === 'roof') { let n = 0, at = null; S.tiles.forEach((l) => { if (!l) return; const r = nearby(l.set, lon, lat, km); n += r.n; if (r.km != null && (!at || r.km < at.km)) at = { km: r.km, set: l.set, i: r.at }; }); return { k, n, near: at }; }
@@ -272,7 +287,7 @@ async function around(lat, lon, title) {
 }
 /** Shows an area in the part of the screen the open card leaves free. */
 function frame(box, maxZoom) {
-  const { x: w, y: h } = map.getSize(), small = w < 900, left = small ? 20 : 440, top = 80, right = 20, bottom = small ? Math.min($('card').offsetHeight + 20, h * 0.62) : Math.min(240, h * 0.35);
+  const { x: w, y: h } = map.getSize(), small = shape() === 'tall', low = shape() === 'low', left = small ? 20 : low ? 385 : 440, top = low ? 15 : 80, right = 20, bottom = low ? 15 : small ? Math.min($('card').offsetHeight + 20, h * 0.62) : Math.min(240, h * 0.35);
   const free = L.point(Math.max(60, w - left - right), Math.max(60, h - top - bottom)), a = map.project(box.getNorthWest(), 0), b = map.project(box.getSouthEast(), 0);
   const z = Math.max(2, Math.min(maxZoom, Math.floor(2 * Math.log2(Math.min(free.x / Math.max(1e-6, b.x - a.x), free.y / Math.max(1e-6, b.y - a.y)))) / 2));
   if (globe && (globe.on || (!S.flat && z < DIVE))) { const m = map.unproject(a.add(b).divideBy(2), 0); go(m.lat, m.lng, Math.min(4.2, z)); return; } // a whole country looks best on the globe
@@ -364,7 +379,7 @@ const maker = (f) => (lang === 'zh' && f[1]) || f[0];
 const siteName = (f) => (f[3] && (lang === 'ja' || lang === 'zh' && !/[\u3040-\u30ff]/.test(f[3])) ? f[3] : f[2]);
 function visit(k, i) {
   const d = S.data[k], p = { k, d, i, lon: lonOf(d.x[i]), lat: latOf(d.y[i]) }; S.nation = ''; if (!S.on[k]) { S.on[k] = true; showLayers(); }
-  show(p); const z = k === 'fab' ? 10 : 14, c = innerWidth < 900 ? map.unproject(map.project([p.lat, p.lon], z).add([0, Math.min($('card').offsetHeight, innerHeight * 0.62) / 2]), z) : { lat: p.lat, lng: p.lon };
+  show(p); const z = k === 'fab' ? 10 : 14, c = map.unproject(map.project([p.lat, p.lon], z).add(aside()), z);
   go(c.lat, c.lng, z);
 }
 const fabLine = (f, where, own) => { const bits = [t(`ty${f[4]}`), f[7] && `${f[7]} nm`, f[8] && t('inch', { n: Math.round(f[8] / 25) })].filter(Boolean).join(' · '); return `<li><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f[0]} ${f[2]} ${where}`)}"><b>${esc(own ? siteName(f) : maker(f))}</b>${own ? '' : `<small>${esc(siteName(f))}</small>`}<small>${esc(bits)}</small><em class="st${f[5]}">${esc(f[5] ? `${t(`st${f[5]}`)}${f[6] ? ` ${f[6]}` : ''}` : f[6] || t('st0'))}</em></a></li>`; };
@@ -378,7 +393,7 @@ $('cardBody').addEventListener('click', (e) => {
   const b = e.target.closest('[data-spot]'); if (!b || S.pick?.k !== 'fab') return; const x = S.pick.d.info[S.pick.i].spots[b.dataset.spot];
   if (!S.sat) $('satBtn').click(); ring?.remove(); ring = null; mark.setLatLng([x[0], x[1]]).addTo(map); $('cardBody').querySelectorAll('[data-spot]').forEach((y) => y.setAttribute('aria-pressed', y === b));
   if (globe?.on) toMap(x[0], x[1]);
-  const z = 15.5, small = innerWidth < 900, c = map.unproject(map.project([x[0], x[1]], z).add([small ? 0 : -210, small ? Math.min($('card').offsetHeight, innerHeight * 0.6) / 2 - 30 : 0]), z); go(c.lat, c.lng, z);
+  const z = 15.5, c = map.unproject(map.project([x[0], x[1]], z).add(aside()), z); go(c.lat, c.lng, z);
 });
 /** One company's plants around the world. */
 function company(name) {
@@ -467,7 +482,7 @@ function words() {
   $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
   $('every').textContent = t('every');
   $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
-  base(S.sat); numbers(); dimWords(); $('tall').textContent = t('tallMw');
+  base(S.sat); numbers(); dimWords(); $('fold').firstElementChild.textContent = t($('dock').classList.contains('folded') ? 'unfold' : 'foldIt'); $('tall').textContent = t('tallMw');
 }
 words();
 
@@ -511,6 +526,24 @@ map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.
 addEventListener('hashchange', () => { if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed
 if (globe && !S.flat && !h) space(); dimWords();
 S.map = map; S.around = around; S.setTime = setTime; S.show = show;
+// On an upright phone the panel folds down to the total and the years, and the globe takes the room.
+function fold(on, quick) {
+  const d = $('dock'), was = d.offsetHeight; d.classList.toggle('folded', on); $('fold').setAttribute('aria-expanded', !on); $('fold').firstElementChild.textContent = t(on ? 'unfold' : 'foldIt'); roomAt = -1e9; globe?.wake();
+  if (!quick) { keep({ fold: on }); const by = was - d.offsetHeight; if (!calm && by) d.animate([{ transform: `translateY(${-by}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.85,.25,1)' }); }
+}
+$('fold').addEventListener('click', () => fold(!$('dock').classList.contains('folded')));
+let slide = null;
+$('dock').addEventListener('touchstart', (e) => { slide = shape() === 'tall' && e.touches.length === 1 && e.target.id !== 'time' ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('dock').addEventListener('touchend', (e) => { if (!slide) return; const x = e.changedTouches[0].clientX - slide[0], y = e.changedTouches[0].clientY - slide[1]; slide = null; if (Math.abs(y) > 36 && Math.abs(y) > Math.abs(x) * 1.4) { const on = y > 0; if (on !== $('dock').classList.contains('folded')) fold(on); } }, { passive: true });
+fold(saved.fold ?? innerHeight < 660, true); // short phones start folded, so the globe is what one sees
+// Told once: what the globe can do. It goes away at the first touch.
+if (globe?.on && !saved.hinted) {
+  $('hint').textContent = t('hint'); $('hint').hidden = false; const m = room(); $('hint').style.cssText = `left:${m.x}px;top:${m.y + m.r * 0.5}px`; const done = () => { $('hint').hidden = true; keep({ hinted: 1 }); };
+  $('globe').addEventListener('pointerdown', done, { once: true }); setTimeout(done, 9000);
+}
+// Names are made ready for the search while nothing else happens.
+more.then(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => known('zz'), { timeout: 6000 }));
+
 // Panels lean a little towards the pointer, as if they had weight.
 if (!calm && matchMedia('(pointer: fine)').matches) for (const e of [$('dock'), $('card')]) {
   e.addEventListener('pointermove', (m) => { const b = e.getBoundingClientRect(); e.style.setProperty('--ry', `${((m.clientX - b.left) / b.width - 0.5) * 3}deg`); e.style.setProperty('--rx', `${(0.5 - (m.clientY - b.top) / b.height) * (e.id === 'dock' ? 6 : 2)}deg`); });

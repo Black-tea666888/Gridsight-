@@ -34,12 +34,14 @@
 </header>
 <div class="side"><button id="dimBtn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path id="dimIcon" stroke-linejoin="round" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.500 12h17M12 3c3.200 2.600 3.200 15.400 0 18M12 3c-3.200 2.600-3.200 15.400 0 18"/></svg><span></span></button><button id="nearBtn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 4 4 11l7 2 2 7z" fill="currentColor"/></svg><span data-t="near"></span></button><button id="rankBtn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span data-t="rank"></span></button><button id="satBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2 8.500l10 5.500 10-5.500zM4 13l8 4.500 8-4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span></span></button></div>
 <section class="dock" id="dock">
+  <button id="fold" type="button" aria-expanded="true" aria-controls="layers"><span class="sr"></span></button>
   <div class="total" aria-live="off"><strong id="num">0</strong><span id="numL"></span><button type="button" id="every" data-k="every"></button></div>
   <p class="tall" id="tall"></p>
   <div class="layers" id="layers" role="group"></div>
   <div class="time"><button id="play" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path id="playIcon" d="M7 4v16l13-8z" fill="currentColor"/></svg><span class="sr"></span></button><input id="time" type="range" min="0" max="29" step="1" value="29"><output id="when" for="time"></output></div>
 </section>
 <section class="card" id="card" hidden tabindex="-1"><button class="x" id="cardX" type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></svg><span class="sr" data-t="close"></span></button><div id="cardBody"></div></section>
+<p class="hint" id="hint" hidden></p>
 <p class="toast" id="toast" role="status" hidden></p><p class="load" id="load" data-t="loading"></p>
 <script src="vendor/leaflet/leaflet.js"></script><script type="module" src="js/energy/app.js"></script>
 </body>
