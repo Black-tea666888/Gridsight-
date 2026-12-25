@@ -19,6 +19,10 @@ with sync_playwright() as p:
     # a country lights up and stays on the globe
     E("(G.turn(-25, 134, 2.6, 50), 1)"); g.wait_for_timeout(900); g.mouse.click(E("G.cx - 12"), E("G.cy")); g.wait_for_selector(".nat"); assert "澳洲" in g.text_content("#cardBody h2"), g.text_content("#cardBody h2"); assert E("G.on && G.lit && G.codes[G.chosen] === 'AU'")
     g.wait_for_timeout(1800); assert E("G.cy + 60") < g.evaluate("document.querySelector('#card').getBoundingClientRect().top"), "the country stays clear of the card"; g.click("#cardX"); assert not E("G.lit")
+    # after a card is put away every key of the panel is there again, and the notice in the middle never catches a finger
+    assert g.evaluate("getComputedStyle(document.querySelector('#toast')).pointerEvents") == "none"
+    for k in range(4):
+        g.wait_for_timeout(900); g.click("#tabGo"); g.click("#tabKind"); g.click('[data-k="offshore"]', timeout=5000); g.click("#every"); E("(G.turn(-25, 134, 2.6, 50), 1)"); g.wait_for_timeout(900); g.mouse.click(E("G.cx - 12"), E("G.cy")); g.wait_for_selector(".nat"); g.click("#cardX")
     # a tower dives to its plant on the flat map
     E("(G.turn(29, 111, 3.2, 50), 1)"); g.wait_for_timeout(900); at = E("(() => { const o = G.stand.find((o) => o.k === 'plant' && S.data.plant.info[o.i][2] === 22500), t = 1 + o.h, la = G.lat * Math.PI / 180, lo = G.lon * Math.PI / 180, z1 = o.v[0] * Math.sin(lo) + o.v[2] * Math.cos(lo), x = o.v[0] * Math.cos(lo) - o.v[2] * Math.sin(lo), y = o.v[1] * Math.cos(la) - z1 * Math.sin(la), z = o.v[1] * Math.sin(la) + z1 * Math.cos(la), k = 3 / (4 - z * t); return [G.cx + x * t * k * G.r, G.cy - y * t * k * G.r]; })()")
     g.mouse.click(*at); g.wait_for_selector("#card:not([hidden])"); assert "22,500" in g.text_content("#cardBody"), g.text_content("#cardBody")[:120]; g.wait_for_function("!__energy.globe.on", timeout=9000); g.wait_for_timeout(2300); assert not g.evaluate("document.body.classList.contains('zooming')"); assert E("map.getZoom()") > 12 and g.is_visible("#satBtn"); g.click("#cardX"); g.wait_for_timeout(300)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26
+
+### Upgrade 79: the panel comes back whole
+- After a card was closed the panel could come back empty, its keys still hidden. Each key now shows itself again.
+- The notice in the middle of the globe no longer catches taps meant for the country behind it.
+
 ## 2026-12-25
 
 ### Upgrade 78: everything one can do, in plain sight

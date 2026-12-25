@@ -199,10 +199,10 @@ $('dock').addEventListener('click', (e) => {
 });
 // ---------- the panel's three pages ----------
 function tab(k, by) {
-  for (const x of ['go', 'kind', 'time']) { const on = x === k, id = x[0].toUpperCase() + x.slice(1); $(`tab${id}`).setAttribute('aria-selected', on); $(`tab${id}`).tabIndex = on ? 0 : -1; $(`pane${id}`).hidden = !on; }
+  for (const x of ['go', 'kind', 'time']) { const on = x === k, id = x[0].toUpperCase() + x.slice(1); $(`tab${id}`).setAttribute('aria-selected', on); $(`tab${id}`).tabIndex = on ? 0 : -1; $(`pane${id}`).hidden = !on; $(`pane${id}`).classList.remove('in'); }
   roomAt = -1e9; globe?.wake(); if (!by) return; keep({ tab: k }); buzz();
   if (k !== 'time') { if (playing) play(false); if (S.t < LAST) setTime(LAST); } // the past belongs to its own page
-  if ($('dock').classList.contains('folded')) fold(false); if (!calm) $(`pane${k[0].toUpperCase()}${k.slice(1)}`).animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  if ($('dock').classList.contains('folded')) fold(false); $(`pane${k[0].toUpperCase()}${k.slice(1)}`).classList.add('in');
 }
 $('tabs').addEventListener('click', (e) => { const k = e.target.closest('[data-tab]')?.dataset.tab; if (k) tab(k, true); });
 $('tabs').addEventListener('keydown', (e) => { const l = ['go', 'kind', 'time'], i = l.indexOf(document.activeElement.dataset.tab), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && i >= 0) { e.preventDefault(); const k = l[(i + d + 3) % 3]; tab(k, true); $('tabs').querySelector(`[data-tab=${k}]`).focus(); } });
