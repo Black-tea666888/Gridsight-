@@ -10,6 +10,8 @@ with sync_playwright() as p:
     g.wait_for_function("__energy.globe.ids && __energy.globe.rise === 1"); assert E("G.on") and E("G.stand.length") > 1000 and not g.is_visible("#satBtn")
     assert E("G.landAt(23.7, 121)") == "TW" and E("G.landAt(48, 2)") == "FR" and E("G.landAt(0, -150)") == "" and E("G.landAt(65, 100)") == "RU"
     g.wait_for_function("__energy.globe.photo === 1", timeout=30000); assert E("G.lines.coast") > 1e5 and E("G.gl.getError()") == 0
+    # the opening flight ends at the size the screen allows, and a finger may cut it short
+    g.wait_for_function("Math.abs(__energy.globe.r - __energy.globe.room().r) < 2", timeout=30000); E("(G.arrive(), 1)"); assert E("G.r < G.room().r * .5"); g.wait_for_function("!__energy.globe.move && !__energy.globe.own && Math.abs(__energy.globe.r - __energy.globe.room().r) < 2", timeout=30000)
     # dragging turns it the way the finger goes
     E("(G.spinning = false, G.vx = 0)"); lon = E("G.lon"); g.mouse.move(120, 320); g.mouse.down(); g.mouse.move(200, 320, steps=6); g.wait_for_timeout(200); g.mouse.up(); assert E("G.lon") < lon - 5, (lon, E("G.lon")); assert g.is_hidden("#card"), "a drag is not a tap"
     # folding gives the globe more room

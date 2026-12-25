@@ -2,6 +2,12 @@
 
 ## 2026-12-26
 
+### Upgrade 80: a sky, a sun and light
+- The site opens with the globe coming near from far away.
+- Behind the globe: the Milky Way, and stars in their own colours that twinkle.
+- The real sun stands where it is right now and spills its light over the rim; evening glows where day meets night.
+- City lights have a soft glow, a chosen country has a shining border, and the pillars have a bright core instead of a flat stripe.
+
 ### Upgrade 79: the panel comes back whole
 - After a card was closed the panel could come back empty, its keys still hidden. Each key now shows itself again.
 - The notice in the middle of the globe no longer catches taps meant for the country behind it.

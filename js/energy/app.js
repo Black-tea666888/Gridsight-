@@ -556,7 +556,7 @@ if (h) {
 }
 map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.replaceState(history.state, '', z > 3.5 ? `#${c.lat.toFixed(4)},${(((c.lng + 540) % 360) - 180).toFixed(4)},${z}` : location.pathname + location.search); });
 addEventListener('hashchange', () => { if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed
-if (globe && !S.flat && !h) space(); dimWords();
+if (globe && !S.flat && !h) { space(); globe.arrive(); } dimWords();
 S.map = map; S.around = around; S.setTime = setTime; S.show = show;
 // ---------- a tour of the largest there is ----------
 const REST = 9000;
