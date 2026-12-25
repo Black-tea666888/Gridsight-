@@ -40,6 +40,11 @@ with sync_playwright() as p:
         g.mouse.wheel(0, -120); g.wait_for_timeout(40)
     assert not E("G.on") and E("map.getZoom()") == 4.5; g.wait_for_timeout(600); g.click("#dimBtn"); g.wait_for_function("__energy.globe.on"); g.wait_for_timeout(500); g.click("#dimBtn"); assert not E("G.on"); g.reload(); g.evaluate("__energy.more.then(() => 1)"); assert not E("G.on") and "立體地球" in g.text_content("#dimBtn")
     g.click("#dimBtn"); g.focus("#globe"); lon = E("G.lon"); g.keyboard.press("ArrowRight"); g.wait_for_timeout(700); assert E("G.lon") > lon + 5
+    # the tour flies by itself, goes on when told, and the back button leaves it on the globe
+    g.click("#tourBtn"); g.wait_for_function("document.querySelector('#tour').classList.contains('rest')", timeout=30000); assert "22,500" in g.text_content("#tourP") and g.text_content("#tourN") == "1 / 6" and E("S.sat && !G.on") and not g.is_visible("#dock")
+    g.mouse.click(195, 250); g.wait_for_timeout(200); assert not g.evaluate("document.querySelector('#tour').classList.contains('rest')") and g.is_hidden("#card"), "touching the map only stops the clock"
+    for _ in range(4): g.click("#tourR"); g.wait_for_timeout(150)
+    assert g.text_content("#tourT") == "新竹"; g.wait_for_function("__energy.map.getZoom() === 11.5 && !__energy.globe.on", timeout=30000); g.go_back(); g.wait_for_function("__energy.globe.on"); assert g.is_hidden("#tour") and g.is_visible("#dock") and not E("S.sat") and "index.html" in g.url
     # on its side nothing covers the globe
     g.set_viewport_size({"width": 844, "height": 390}); g.wait_for_timeout(1500); assert E("G.cx - G.r * .7746") > g.evaluate("(() => { const b = document.querySelector('#dock').getBoundingClientRect(); return b.right; })()") - 12; assert g.evaluate("['play', 'dimBtn', 'nearBtn', 'rankBtn'].every((id) => { const b = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('button')?.id === id; })")
     assert g.evaluate("document.documentElement.scrollWidth <= innerWidth"); assert not errors, errors; print("GLOBE PASS"); b.close()

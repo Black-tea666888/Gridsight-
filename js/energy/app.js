@@ -56,15 +56,15 @@ function toast(k) { $('toast').textContent = t(k); $('toast').hidden = false; cl
 
 // ---------- the globe ----------
 let globe = null; S.flat = !!saved.flat;
-let roomAt = -1e9, roomIs = null;
+let roomAt = -1e9, roomIs = null, tour = null;
 /** tall: a phone upright. low: a phone on its side, panels at the left. wide: everything else. */
 function shape() { return innerHeight <= 520 && innerWidth > innerHeight ? 'low' : innerWidth < 900 ? 'tall' : 'wide'; }
 /** How far the middle of the free part lies from the middle of the screen when a card is open. */
-function aside() { const m = shape(); return m === 'tall' ? [0, Math.min($('card').offsetHeight, innerHeight * 0.62) / 2] : [m === 'low' ? -186 : -215, 0]; }
+function aside() { const m = shape(); if (m === 'wide' && tour) return [0, 60]; return m === 'tall' ? [0, Math.min($(tour ? 'tour' : 'card').offsetHeight, innerHeight * 0.62) / 2] : [m === 'low' ? -186 : -215, 0]; }
 /** The free part of the screen, so the globe is never behind a panel. */
 function room() {
   const now = performance.now(); if (roomIs && now - roomAt < 180) return roomIs; roomAt = now;
-  const w = innerWidth, h = innerHeight, open = !$('card').hidden, dock = $('dock').getBoundingClientRect().top || h * 0.7, m = shape(); let left = 0, top = 72, bottom = dock;
+  const w = innerWidth, h = innerHeight, open = !$('card').hidden, dock = $(tour ? 'tour' : 'dock').getBoundingClientRect().top || h * 0.7, m = shape(); let left = 0, top = 72, bottom = dock;
   if (m === 'low') { left = 372; top = 8; bottom = h - 14; } else if (m === 'wide') { top = 90; left = open ? 430 : 0; } else if (open) bottom = h - $('card').offsetHeight - 26;
   // 0.7746 of the radius unit is what the eye sees of the globe
   return roomIs = { x: (left + w) / 2, y: (top + bottom) / 2, r: Math.max(60, Math.min((w - left) * 0.47, (bottom - top) * 0.485)) / 0.7746 };
@@ -97,6 +97,7 @@ function ripple(x, y) { if (calm) return; const e = document.createElement('i');
 function tapGlobe(x, y) {
   ripple(x, y);
   $('menu').hidden = true; $('menuBtn').setAttribute('aria-expanded', false); if (!$('sug').hidden) { $('sug').hidden = true; return; } if (document.activeElement === $('q')) $('q').blur();
+  if (tour) return;
   const at = globe.placeAt(x, y), code = at && globe.landAt(at.lat, at.lon), near = globe.towerAt(x, y, 12);
   // A tower of the neighbours only counts when the finger is right on it.
   const from = near?.k && S.countries[S.data[near.k].c[near.i]], hit = near && (!code || !from || from === code) ? near : globe.towerAt(x, y, 4);
@@ -202,9 +203,9 @@ function showLayers() {
 const mark = L.circleMarker([0, 0], { radius: 15, color: '#fff', weight: 2.5, fill: false, interactive: false });
 let ring = null;
 function openCard(html, from) {
-  $('sug').hidden = true; if (!history.state?.card) history.pushState({ card: 1 }, '', location.href); // the phone's back button closes the card, not the site
+  endTour();  $('sug').hidden = true; if (!history.state?.card) history.pushState({ card: 1 }, '', location.href); // the phone's back button closes the card, not the site
   $('cardBody').innerHTML = html; $('card').hidden = false; document.body.classList.add('has-card'); $('card').scrollTop = 0; $('card').focus({ preventScroll: true }); openCard.from = from || document.activeElement; }
-addEventListener('popstate', () => { if (!$('card').hidden) dropCard(); });
+addEventListener('popstate', () => { if (tour) endTour(true); if (!$('card').hidden) dropCard(); });
 /** Closes for good. dropCard only clears it, for when another card follows at once. */
 function closeCard() { if ($('card').hidden) { dropCard(); return; } dropCard(); if (history.state?.card) history.back(); }
 function dropCard() { $('card').hidden = true; $('card').style.transform = ''; document.body.classList.remove('has-card'); mark.remove(); ring?.remove(); ring = null; S.pick = null; S.nation = ''; if (globe) { globe.choose(''); globe.own = false; } }
@@ -220,7 +221,7 @@ $('cardBody').addEventListener('click', async (e) => {
   const p = S.pick, z = Math.max(4, map.getZoom()), c = p ? { lat: p.lat, lng: p.lon } : map.getCenter(), url = S.nation ? `${location.origin}${location.pathname}#country=${S.nation}` : `${location.origin}${location.pathname}#${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}${p ? ',p' : ''}`, title = $('cardBody').querySelector('h2').textContent;
   try { if (navigator.share) await navigator.share({ title: `GridSight · ${title}`, url }); else { await navigator.clipboard.writeText(url); toast('copied'); } } catch (err) { if (err?.name !== 'AbortError') toast('copyFail'); }
 });
-addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('menu').hidden = true; closeCard(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('menu').hidden = true; endTour(); closeCard(); } });
 const row = (k, v, small) => `<div class="row"><dt>${esc(k)}</dt><dd>${v}${small ? `<small>${esc(small)}</small>` : ''}</dd></div>`;
 const homes = (mw, k) => round(mw * (k === 'solar' ? 1400 : k === 'offshore' ? 3700 : 2400) / 3.6); // yearly MWh per MW over a home's 3.6 MWh
 
@@ -245,7 +246,7 @@ function show(p) {
     const [, , mw, fuel, code, year, , , , state] = p.d.info[p.i]; title = plantName(p.d.info[p.i]); tint = fuelCss(fuel);
     rows = (state ? `<p class="warn">${esc(t(state === 1 ? 'shut' : 'unsure'))}</p>` : '') + row(t('fuel'), esc(t(FUEL[fuel]))) + row(t('power'), mw ? `${num(mw, mw < 10 ? 1 : 0)} MW` : esc(t('noYear'))) + row(t('built'), year || esc(t('noYear'))) + row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) + `<p class="fine">${esc(t('plantNote'))}</p>`;
   } else if (p.k === 'tech') {
-    const [, , name, en, type, code] = p.d.info[p.i]; title = (lang !== 'zh' && lang !== 'ja' && en) || name;
+    const [, , name, en, type, code] = p.d.info[p.i]; title = techName(p.d.info[p.i]);
     rows = row(t(type === 5 ? 'does' : 'makes'), esc(t(`mk${type}`))) + (code ? row(t('country'), `<button type="button" class="link" data-nation="${esc(code)}">${esc(place(code))}</button>`) : '') + `<p class="fine">${esc(t('dcNote'))}</p>`;
   } else if (p.k === 'dc') {
     const [, , name, by, code] = p.d.info[p.i]; title = name || title;
@@ -262,7 +263,7 @@ function show(p) {
   }
   openCard(`<h2 style="--c:${tint}">${esc(title)}</h2><dl>${rows}</dl><div class="acts">${acts}<button type="button" class="btn share">${esc(t('share'))}</button></div>`);
 }
-map.on('click', (e) => {
+map.on('click', (e) => { if (tour) return;
   $('menu').hidden = true; $('menuBtn').setAttribute('aria-expanded', false);
   if (!$('sug').hidden) { $('sug').hidden = true; return; }
   const p = pickAt(e.latlng);
@@ -372,6 +373,8 @@ $('find').addEventListener('submit', async (e) => {
 
 // ---------- power plants, chip plants ----------
 // The name on the ground where the reader can read it, otherwise the English one.
+// Korean names only help those who read them; an English one is better where there is one.
+const techName = ([, , name, en]) => (en && (/[\uac00-\ud7af]/.test(name) || (lang !== 'zh' && lang !== 'ja')) ? en : name);
 const EAST = { zh: ['TW', 'CN', 'HK', 'MO', 'JP'], ja: ['JP', 'TW', 'CN'] };
 const plantName = (r) => (lang === 'zh' && r[8]) || (EAST[lang]?.includes(r[4]) && r[6]) || (!/[a-z]{3}/i.test(r[6]) && r[7]) || r[6] || r[7] || t('unnamed', { f: t(FUEL[r[3]]) });
 const cityName = (c) => (lang === 'zh' && c.zh) || c.name;
@@ -412,7 +415,7 @@ function known(q) {
     for (const f of fab.makers) if (plain(f[0]).startsWith(w) || f[1].startsWith(q) || plain(f[0]).includes(` ${w}`)) out.push({ name: maker(f), detail: t('fab'), open: () => company(f[0]) });
   }
   if (plant) { plant.low ||= plant.info.map((r) => plain(`${r[6]}\n${r[7]}\n${r[8]}`)); let n = 0; for (let i = 0; i < plant.n && n < 3; i++) if (plant.low[i].includes(w)) { n++; const r = plant.info[i]; out.push({ name: plantName(r), detail: `${t(FUEL[r[3]])} · ${place(r[4])}`, open: () => visit('plant', i) }); } }
-  const tech = S.data.tech; if (tech) { tech.low ||= tech.info.map((r) => plain(`${r[2]}\n${r[3]}`)); let n = 0; for (let i = 0; i < tech.n && n < 4; i++) if (tech.low[i].includes(w)) { n++; out.push({ name: tech.info[i][2], detail: `${t(`mk${tech.info[i][4]}`)} · ${place(tech.info[i][5])}`, open: () => visit('tech', i) }); } }
+  const tech = S.data.tech; if (tech) { tech.low ||= tech.info.map((r) => plain(`${r[2]}\n${r[3]}`)); let n = 0; for (let i = 0; i < tech.n && n < 4; i++) if (tech.low[i].includes(w)) { n++; out.push({ name: techName(tech.info[i]), detail: `${t(`mk${tech.info[i][4]}`)} · ${place(tech.info[i][5])}`, open: () => visit('tech', i) }); } }
   return out.slice(0, 6);
 }
 function plantPart(code) {
@@ -526,6 +529,47 @@ map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.
 addEventListener('hashchange', () => { if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed
 if (globe && !S.flat && !h) space(); dimWords();
 S.map = map; S.around = around; S.setTime = setTime; S.show = show;
+// ---------- a tour of the largest there is ----------
+const REST = 9000;
+/** The stops come from the data itself, so they stay right when it changes. */
+function stops() {
+  const { plant, solar, offshore, fab } = S.data, out = [], best = (f) => plant.info.findIndex((r) => r[3] === f && !r[9]);
+  const at = (d, i) => ({ lat: latOf(d.y[i]), lon: lonOf(d.x[i]) }), big = (f, key) => { const i = best(f); if (i >= 0) out.push({ ...at(plant, i), z: 13.5, title: plantName(plant.info[i]), text: t(key, { n: num(plant.w[i]), c: place(plant.info[i][4]) }) }); };
+  big(1, 'tHydro'); big(0, 'tNuke');
+  let s = 0; for (let i = 1; i < solar.n; i++) if (solar.s[i] > solar.s[s]) s = i; const ha = hectares(solar.s[s]);
+  out.push({ ...at(solar, s), z: 11.5, title: t('tSolarT'), text: t('tSolar', { n: num(Math.floor(ha / 1000) * 1000), f: num(Math.floor(ha / 714) * 1000), c: place(S.countries[solar.c[s]]) }) });
+  const cell = new Map(); for (let i = 0; i < offshore.n; i++) { const k = `${Math.floor(offshore.x[i] / (GRID / 720))},${Math.floor(offshore.y[i] / (GRID / 720))}`, o = cell.get(k) || { n: 0, x: 0, y: 0, i }; o.n++; o.x += offshore.x[i]; o.y += offshore.y[i]; cell.set(k, o); }
+  const w = [...cell.values()].sort((a, b) => b.n - a.n)[0]; out.push({ lat: latOf(w.y / w.n), lon: lonOf(w.x / w.n), z: 9.5, title: t('tWindT'), text: t('tWind', { n: num(w.n), c: place(S.countries[offshore.c[w.i]]) }) });
+  const f = fab.info[0]; out.push({ lat: f.lat, lon: f.lon, z: 11.5, title: cityName(f), text: t('tFab', { n: f.list.length, m: [...new Set(f.list.map(maker))].slice(0, 3).join('、') }) });
+  big(5, 'tGeo'); return out;
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function startTour() {
+  $('menu').hidden = true; closeCard(); if (playing) play(false); await Promise.all([ready, more]); if (tour || !S.data.plant || !S.data.fab) return;
+  if (S.t < LAST) setTime(LAST); tour = { list: stops(), i: -1, run: 0, sat: S.sat, auto: !calm }; $('hint').hidden = true; roomAt = -1e9;
+  document.body.classList.add('touring'); $('tour').hidden = false; if (!history.state?.card) history.pushState({ card: 1 }, '', location.href); stop(0); $('tourR').focus({ preventScroll: true });
+}
+function endTour(back) {
+  if (!tour) return; const { sat } = tour; tour = null; roomAt = -1e9; document.body.classList.remove('touring'); $('tour').hidden = true; mark.remove(); if (S.sat !== sat) base(sat); if (globe && !S.flat && !globe.on && $('card').hidden) { const c = map.getCenter(); space({ lat: c.lat, lng: c.lng, zoom: Math.min(6, map.getZoom()) }); } if (globe) { globe.own = !globe.on; globe.wake(); } if (back !== true && history.state?.card && $('card').hidden) history.replaceState(null, '', location.href);
+}
+async function stop(i) {
+  const o = tour, run = ++o.run, x = o.list[o.i = i], live = () => tour === o && o.run === run, last = i === o.list.length - 1; mark.remove(); $('tour').classList.remove('rest');
+  $('tourN').textContent = `${i + 1} / ${o.list.length}`; $('tourT').textContent = x.title; $('tourP').textContent = x.text; $('tourL').disabled = !i; $('tourR').lastElementChild.textContent = t(last ? 'finish' : 'next'); roomAt = -1e9; if (!calm) for (const e of [$('tourT'), $('tourP')]) e.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' });
+  const c = map.unproject(map.project([x.lat, x.lon], x.z).add(aside()), x.z);
+  if (!globe || S.flat || calm) { if (globe?.on) toMap(x.lat, x.lon); if (calm) map.setView(c, x.z, { animate: false }); else map.flyTo(c, x.z, { duration: 3 }); await wait(calm ? 50 : 3100); } else {
+    if (!globe.on) { const m = map.getCenter(); map._stop(); if (map.getZoom() > 5) { map.flyTo(m, 5, { duration: 1.1 }); await wait(1200); if (!live()) return; } if (!globe.on) { const n = map.getCenter(); space({ lat: n.lat, lng: n.lng, zoom: Math.min(5, map.getZoom()) }); } await wait(650); if (!live()) return; }
+    if (!await globe.turn(x.lat, x.lon, 3, 1900) || !live()) return; await wait(250); if (!live()) return;
+    if (!await dive(x.lat, x.lon) || !live()) return; if (!S.sat) base(true); map.flyTo(c, x.z, { duration: 2.2 }); await wait(2300);
+  }
+  if (!live()) return; if (!S.sat) base(true); mark.setLatLng([x.lat, x.lon]).addTo(map); if (!o.auto) return;
+  $('tour').classList.add('rest'); await wait(REST); if (live() && o.auto) { if (last) endTour(); else stop(i + 1); }
+}
+$('tourBtn').addEventListener('click', startTour); $('tourX').addEventListener('click', () => endTour());
+$('tourL').addEventListener('click', () => tour && stop(Math.max(0, tour.i - 1))); $('tourR').addEventListener('click', () => { if (!tour) return; if (tour.i === tour.list.length - 1) endTour(); else stop(tour.i + 1); });
+// Whoever takes hold of the world looks around at their own pace; "next" still goes on.
+for (const id of ['map', 'globe']) $(id).addEventListener('pointerdown', () => { if (tour) { tour.auto = false; $('tour').classList.remove('rest'); } });
+S.tour = () => tour;
+
 // On an upright phone the panel folds down to the total and the years, and the globe takes the room.
 function fold(on, quick) {
   const d = $('dock'), was = d.offsetHeight; d.classList.toggle('folded', on); $('fold').setAttribute('aria-expanded', !on); $('fold').firstElementChild.textContent = t(on ? 'unfold' : 'foldIt'); roomAt = -1e9; globe?.wake();

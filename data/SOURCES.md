@@ -11,7 +11,7 @@
 | `plants.json` | © OpenStreetMap contributors: power plants other than solar and wind, fetched 24 December 2026 through Overpass. https://www.openstreetmap.org/copyright | ODbL 1.0; this file is offered under the same licence |
 | `plants.json`, gaps | Global Power Plant Database v1.3.0, World Resources Institute and others, 2021. https://github.com/wri/global-power-plant-database | CC BY 4.0 |
 | `tech.json`, `fabs` | World Semiconductor Fab Map, Xsciens, 19 December 2026. https://www.xsciens.com/en/semi-fab-map-en/ | CC BY 4.0 |
-| `tech.json`, `dc`, `more`, `spots` | © OpenStreetMap contributors: data centres and technology factories, fetched 24 December 2026 | ODbL 1.0; these parts are offered under the same licence |
+| `tech.json`, `dc`, `more`, `spots` | © OpenStreetMap contributors: data centres and technology factories, fetched 24 and 25 December 2026 | ODbL 1.0; these parts are offered under the same licence |
 
 `tools/build_sites.mjs` makes these two files. A plant of the 2021 list is matched to one on OpenStreetMap by fuel, distance and name, and fills in a missing capacity, year or English name; those without a match are kept and marked as unconfirmed, except in Taiwan. Nuclear plants of Taiwan and Germany are marked as closed. Chip plants are placed at their city, with positions from GeoNames (CC BY 4.0) or set by hand; exact sites come from OpenStreetMap.
 

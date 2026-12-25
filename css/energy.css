@@ -113,3 +113,12 @@ header, .dock, .card, .side > button { box-shadow: 0 18px 44px -14px rgba(0, 0, 
   .leaflet-control-zoom { display: none } #credit { left: auto; right: 8px; bottom: 1px; max-width: 45vw } .hint { max-width: 40vw }
 }
 .layers button { overflow-wrap: anywhere; hyphens: auto }
+
+/* The tour */
+.tour { position: fixed; z-index: 940; left: 10px; right: 10px; bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px)); max-width: 620px; margin: 0 auto; padding: 16px 18px; border-radius: 26px; background: rgba(13, 17, 32, .985); border: 1px solid var(--line); box-shadow: 0 18px 44px -14px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .13); animation: up .4s cubic-bezier(.2, .8, .2, 1) } .tour[hidden] { display: none }
+.tour .x { position: absolute; right: 12px; top: 12px } .tourN { margin: 0; color: var(--soft); font-size: 13.5px; font-variant-numeric: tabular-nums } .tour h2 { margin: 2px 52px 5px 0; font-size: 22px; line-height: 1.25 } #tourP { margin: 0 0 14px; font-size: 16px; line-height: 1.55; color: #dfe4f7; min-height: 3.1em }
+.tourB { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px } .tourB .btn { min-height: 50px; position: relative; overflow: hidden } .tourB .btn:disabled { opacity: .35 } .tourB .go { background: #eef1ff; color: #0a0e1d; font-weight: 700 } .tourB .go span { position: relative } .tourB .go i { position: absolute; inset: 0; background: #b9c7ff; transform: scaleX(0); transform-origin: 0 50% } .tour.rest .go i { animation: fill 9s linear forwards } @keyframes fill { to { transform: scaleX(1) } }
+.touring :is(.dock, .side, .card) { visibility: hidden }
+@media (max-height: 520px) and (orientation: landscape) { .tour { left: 10px; right: auto; width: 352px; margin: 0; bottom: 14px; padding: 12px 14px } .tour h2 { font-size: 18px } #tourP { font-size: 14.5px; margin-bottom: 10px } .tourB .btn { min-height: 44px } }
+@media (prefers-reduced-motion: reduce) { .tour { animation: none } }
+@media (max-width: 899px) { .has-card #tourBtn { display: none } } /* leaves the satellite key above the card */

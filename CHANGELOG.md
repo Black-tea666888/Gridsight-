@@ -2,6 +2,11 @@
 
 ## 2026-12-25
 
+### Upgrade 76: show me around
+- "Show me around" flies to the largest there is, from the globe down to the satellite picture and back up: the strongest water, nuclear and geothermal plants, a sea of solar panels, the densest wind farm at sea and the city with the most chip plants. The stops are worked out from the data. Touching the map stops the clock.
+- About two hundred more technology factories in mainland China and Korea, chosen by a list of known companies; exact sites for Samsung, SK hynix, TSMC and SMIC.
+- Chinese names of power plants and factories in mainland China appear in traditional characters.
+
 ### Upgrade 75: smoother under the fingers
 - One pinch now goes all the way from the globe to the ground; it used to stop where the flat map takes over.
 - The panel folds down with a swipe or a tap on its handle, and the globe grows into the room. Short phones start folded.
