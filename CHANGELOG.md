@@ -2,6 +2,9 @@
 
 ## 2026-12-25
 
+### Upgrade 77
+- The tour's solar stop says what a satellite photograph shows: the outline in the data is far larger than the ground covered with panels.
+
 ### Upgrade 76: show me around
 - "Show me around" flies to the largest there is, from the globe down to the satellite picture and back up: the strongest water, nuclear and geothermal plants, a sea of solar panels, the densest wind farm at sea and the city with the most chip plants. The stops are worked out from the data. Touching the map stops the clock.
 - About two hundred more technology factories in mainland China and Korea, chosen by a list of known companies; exact sites for Samsung, SK hynix, TSMC and SMIC.
