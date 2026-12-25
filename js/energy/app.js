@@ -52,10 +52,11 @@ let glow = null;
 try { glow = new Glow(map, $('glow')); } catch { fail('noGl'); }
 function fail(k) { $('load').hidden = true; $('toast').textContent = t(k); $('toast').hidden = false; }
 let toastT = 0;
-function toast(k) { $('toast').textContent = t(k); $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 4000); }
+function toast(k) { say(t(k)); }
+function say(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 4000); }
 
 // ---------- the globe ----------
-let globe = null; S.flat = !!saved.flat;
+let globe = null; S.flat = !!saved.flat; S.home = saved.home || null;
 let roomAt = -1e9, roomIs = null, tour = null;
 /** tall: a phone upright. low: a phone on its side, panels at the left. wide: everything else. */
 function shape() { return innerHeight <= 520 && innerWidth > innerHeight ? 'low' : innerWidth < 900 ? 'tall' : 'wide'; }
@@ -164,6 +165,7 @@ function countAt(k, q) {
 }
 function pop(e) { if (!calm) e.animate?.([{ transform: 'scale(1.09)', filter: 'brightness(1.5)' }, { transform: 'none', filter: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
 function numbers() {
+  { const n = KINDS.filter((k) => S.on[k]).length; $('tabKind').textContent = n === KINDS.length ? t('tabKind') : `${t('tabKind')} ${n}/${KINDS.length}`; }
   const on = KINDS.filter((k) => S.on[k]);
   $('num').textContent = num(on.reduce((n, k) => n + countAt(k, S.t), 0)); $('numL').textContent = on.length === 1 ? t(on[0]) : t('all');
   $('dock').querySelectorAll('[data-k]').forEach((b) => { const k = b.dataset.k, every = k === 'every'; if (!every) b.querySelector('i').textContent = num(countAt(k, S.t)); b.setAttribute('aria-pressed', every ? on.length === KINDS.length : S.on[k]); });
@@ -192,8 +194,18 @@ $('dock').addEventListener('click', (e) => {
   if (k === 'every') for (const x of KINDS) S.on[x] = true;
   else for (const x of KINDS) S.on[x] = only ? x === k : x === k ? !S.on[x] : S.on[x];
   if (!KINDS.some((x) => S.on[x])) for (const x of KINDS) S.on[x] = true;
+  if (only && k !== 'every' && (saved.told || 0) < 3) { saved.told = (saved.told || 0) + 1; keep({ told: saved.told }); say(t('onlyT', { k: t(k) })); }
   showLayers(); keep({ on: S.on }); detail(); buzz(); pop($('num'));
 });
+// ---------- the panel's three pages ----------
+function tab(k, by) {
+  for (const x of ['go', 'kind', 'time']) { const on = x === k, id = x[0].toUpperCase() + x.slice(1); $(`tab${id}`).setAttribute('aria-selected', on); $(`tab${id}`).tabIndex = on ? 0 : -1; $(`pane${id}`).hidden = !on; }
+  roomAt = -1e9; globe?.wake(); if (!by) return; keep({ tab: k }); buzz();
+  if (k !== 'time') { if (playing) play(false); if (S.t < LAST) setTime(LAST); } // the past belongs to its own page
+  if ($('dock').classList.contains('folded')) fold(false); if (!calm) $(`pane${k[0].toUpperCase()}${k.slice(1)}`).animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+}
+$('tabs').addEventListener('click', (e) => { const k = e.target.closest('[data-tab]')?.dataset.tab; if (k) tab(k, true); });
+$('tabs').addEventListener('keydown', (e) => { const l = ['go', 'kind', 'time'], i = l.indexOf(document.activeElement.dataset.tab), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && i >= 0) { e.preventDefault(); const k = l[(i + d + 3) % 3]; tab(k, true); $('tabs').querySelector(`[data-tab=${k}]`).focus(); } });
 function showLayers() {
   for (const k of KINDS) if (S.layer[k]) S.layer[k].visible = S.on[k];
   S.tiles.forEach((l) => { if (l) l.visible = S.on.roof; }); publicRoofs(); fabMarks(); if (globe) { for (const k of KINDS) { const l = globe.layers.get(k); if (l) l.visible = S.on[k]; } raise(); } if (glow) { glow.showLines = S.on.solar; glow.soon(); } numbers();
@@ -273,8 +285,9 @@ map.on('click', (e) => { if (tour) return;
 });
 
 // ---------- near a place ----------
-async function around(lat, lon, title) {
-  const km = 10; dropCard(); if (globe?.on && !await dive(lat, lon)) return;
+const homeSub = () => { $('nearBtnS').textContent = S.home ? t('nearHome', { n: S.home.n || t('home') }) : t('nearS'); };
+async function around(lat, lon, title, km = S.km || 10) {
+  S.km = km; dropCard(); if (globe?.on && !await dive(lat, lon)) return;
   ring = L.circle([lat, lon], { radius: km * 1000, color: '#fff', weight: 1.5, dashArray: '3 7', fill: false, interactive: false }).addTo(map);
   map.fitBounds(ring.getBounds(), { paddingTopLeft: [shape() === 'low' ? 380 : 10, shape() === 'low' ? 10 : 70], paddingBottomRight: [10, shape() === 'tall' ? Math.min(330, innerHeight * 0.45) : 10], animate: false });
   await Promise.all([ready, more, detail()]); await detail();
@@ -282,8 +295,11 @@ async function around(lat, lon, title) {
     if (k === 'roof') { let n = 0, at = null; S.tiles.forEach((l) => { if (!l) return; const r = nearby(l.set, lon, lat, km); n += r.n; if (r.km != null && (!at || r.km < at.km)) at = { km: r.km, set: l.set, i: r.at }; }); return { k, n, near: at }; }
     const d = S.data[k]; if (!d) return { k, n: 0 }; const r = nearby(d, lon, lat, km); if (k === 'fab') { const m = r.at < 0 ? 0 : [...d.info].reduce((n, c) => n + (map.distance([lat, lon], [c.lat, c.lon]) <= km * 1000 ? c.list.length : 0), 0); return { k, n: m, near: r.at < 0 ? null : { km: r.km, set: d, i: r.at } }; } return { k, n: r.n, near: r.at < 0 ? null : { km: r.km, set: d, i: r.at } };
   });
-  openCard(`<h2>${esc(title || t('near'))}</h2><p>${esc(t('nearT', { k: km }))}</p><ul class="near">${list.map((x, i) => `<li><button type="button" data-n="${i}" ${x.near ? '' : 'disabled'} style="--c:${css(x.k)}"><b>${num(x.n)}</b><span>${esc(t(x.k))}<small>${x.near ? `${esc(t('nearest'))} ${esc(t('km', { n: num(x.near.km, x.near.km < 10 ? 1 : 0) }))}` : esc(t('none'))}</small></span></button></li>`).join('')}</ul><p class="fine">${esc(t('nearNote'))} <a href="https://www.openstreetmap.org/edit#map=19/${lat.toFixed(5)}/${lon.toFixed(5)}" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></p>`);
-  S.near = list;
+  openCard(`<h2>${esc(title || t('near'))}</h2><p class="lead">${t('nearSum', { k: km, n: `<b>${num(list.reduce((n, x) => n + x.n, 0))}</b>` })}</p><div class="seg three" role="group">${[5, 10, 30].map((x) => `<button type="button" data-km="${x}" aria-pressed="${x === km}" style="--c:#5ee0a0">${esc(t('km', { n: x }))}</button>`).join('')}</div><ul class="near">${list.map((x, i) => `<li><button type="button" data-n="${i}" ${x.near ? '' : 'disabled'} style="--c:${css(x.k)}"><b>${num(x.n)}</b><span>${esc(t(x.k))}<small>${x.near ? `${esc(t('nearest'))} ${esc(t('km', { n: num(x.near.km, x.near.km < 10 ? 1 : 0) }))}` : esc(t('none'))}</small></span></button></li>`).join('')}</ul><p class="fine">${esc(t('nearNote'))} <a href="https://www.openstreetmap.org/edit#map=19/${lat.toFixed(5)}/${lon.toFixed(5)}" target="_blank" rel="noopener">${esc(t('addRoof'))}</a></p>`);
+  S.near = list; const isHome = S.home && Math.abs(S.home.lat - lat) < 1e-4 && Math.abs(S.home.lon - lon) < 1e-4, acts = document.createElement('div'); acts.className = 'acts';
+  acts.innerHTML = `<button type="button" class="btn" data-home>${esc(t(isHome ? 'forget' : 'keepHome'))}</button>${isHome ? `<button type="button" class="btn" data-here>${esc(t('here'))}</button>` : ''}`; $('cardBody').querySelector('.three').after(acts);
+  acts.querySelector('[data-home]').addEventListener('click', () => { S.home = isHome ? null : { lat, lon, n: title || '' }; keep({ home: S.home }); homeSub(); say(t(isHome ? 'forgot' : 'kept')); around(lat, lon, title, km); }); acts.querySelector('[data-here]')?.addEventListener('click', locate);
+  $('cardBody').querySelectorAll('[data-km]').forEach((b) => b.addEventListener('click', () => around(lat, lon, title, Number(b.dataset.km))));
   $('cardBody').querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { const x = list[b.dataset.n], p = { k: x.k, d: x.near.set, i: x.near.i }; p.lon = lonOf(p.d.x[p.i]); p.lat = latOf(p.d.y[p.i]); if (!S.on[p.k]) { S.on[p.k] = true; showLayers(); } go(p.lat, p.lon, p.k === 'roof' ? 18 : p.k === 'fab' ? 11 : 15); show(p); }));
 }
 /** Shows an area in the part of the screen the open card leaves free. */
@@ -299,17 +315,30 @@ function go(lat, lon, z) {
   const on = () => (calm ? map.setView([lat, lon], z) : map.flyTo([lat, lon], z, { duration: 1.6 }));
   if (globe?.on) dive(lat, lon).then((ok) => ok && on()); else on();
 }
-$('nearBtn').addEventListener('click', () => {
+$('nearBtn').addEventListener('click', () => { if (S.home) around(S.home.lat, S.home.lon, S.home.n || t('home')); else locate(); });
+function locate() {
   if (!navigator.geolocation) { toast('noLoc'); return; }
   $('nearBtn').classList.add('busy');
   navigator.geolocation.getCurrentPosition((p) => { $('nearBtn').classList.remove('busy'); around(p.coords.latitude, p.coords.longitude); }, () => { $('nearBtn').classList.remove('busy'); toast('noLoc'); $('q').focus(); }, { timeout: 12000, maximumAge: 6e5 });
-});
+}
 // Countries answer at once from the map's own data; places follow from the geocoder.
 let sugT = 0, sugCtl = null, sug = [];
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/臺/g, '台');
+/** Before a word is typed: what was looked for last, and things worth a look. */
+function picks() {
+  const fab = S.data.fab, plant = S.data.plant, land = home2(), out = (saved.recent || []).map((n) => ({ name: n, detail: t('recent'), open: () => { $('q').value = n; $('q').focus(); $('q').dispatchEvent(new Event('input')); } }));
+  const make = (n) => { const f = fab?.info.flatMap((c) => c.list).find((x) => x[0] === n); if (f) out.push({ name: maker(f), detail: t('seeAll'), open: () => company(n) }); };
+  make('TSMC'); if (land) out.push({ name: place(land), detail: t('seeLand'), code: land }); make('Samsung'); if (plant) out.push({ name: plantName(plant.info[0]), detail: t('seeTop'), open: () => visit('plant', 0) });
+  sug = out.slice(0, 6); drawSug(); if (sug.length) $('sug').insertAdjacentHTML('afterbegin', `<li class="sugH">${esc(t('tryIt'))}</li>`);
+}
+/** The reader's own country, as far as the browser says. */
+const home2 = () => { const c = (/-(\w\w)$/.exec(navigator.language || '') || [])[1]?.toUpperCase(); return c && S.countries.includes(c) ? c : ''; };
+$('q').addEventListener('focus', () => { if (!$('q').value.trim()) picks(); });
+$('askBtn').addEventListener('click', () => { $('q').value = ''; $('q').focus(); picks(); });
+addEventListener('pointerdown', (e) => { if (!$('sug').hidden && !e.target.closest('header, #askBtn')) $('sug').hidden = true; });
 function drawSug() { $('sug').innerHTML = sug.map((x, i) => `<li><button type="button" data-i="${i}"><b>${esc(x.name)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</button></li>`).join(''); $('sug').hidden = !sug.length; }
 $('q').addEventListener('input', () => {
-  const q = $('q').value.trim(); clearTimeout(sugT); sugCtl?.abort();
+  const q = $('q').value.trim(); clearTimeout(sugT); sugCtl?.abort(); if (!q) { picks(); return; }
   const own = q ? [...new Set(S.countries)].filter((c) => c.length === 2 && plain(place(c)).startsWith(plain(q))).slice(0, 3).map((c) => ({ name: place(c), detail: t('country'), code: c })) : [];
   own.push(...known(q)); sug = own; drawSug();
   if (q.length < 2 || /^[-\d.,\s]+$/.test(q)) return;
@@ -325,7 +354,7 @@ $('q').addEventListener('input', () => {
 });
 $('q').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !$('sug').hidden) { e.preventDefault(); $('sug').querySelector('button').focus(); } if (e.key === 'Escape') $('sug').hidden = true; });
 $('sug').addEventListener('keydown', (e) => { const li = e.target.closest('li'); if (e.key === 'ArrowDown') { e.preventDefault(); li.nextElementSibling?.firstElementChild.focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling?.firstElementChild || $('q')).focus(); } if (e.key === 'Escape') { $('sug').hidden = true; $('q').focus(); } });
-$('sug').addEventListener('click', (e) => { const x = sug[e.target.closest('button')?.dataset.i]; if (!x) return; $('q').value = x.name; $('sug').hidden = true; document.activeElement?.blur(); if (x.code) nation(x.code); else if (x.open) x.open(); else around(x.lat, x.lon, x.name); });
+$('sug').addEventListener('click', (e) => { const x = sug[e.target.closest('button')?.dataset.i]; if (!x) return; if (x.detail !== t('recent')) { saved.recent = [x.name, ...(saved.recent || []).filter((n) => n !== x.name)].slice(0, 2); keep({ recent: saved.recent }); } $('q').value = x.name; $('sug').hidden = true; if (x.detail !== t('recent')) document.activeElement?.blur(); if (x.code) nation(x.code); else if (x.open) x.open(); else around(x.lat, x.lon, x.name); });
 
 // ---------- one country ----------
 const NATION = ['solar', 'onshore', 'offshore'], UPTO = { solar: 26, onshore: 26, offshore: 29 }; // the last quarter each source covers
@@ -465,9 +494,9 @@ function ranking(k = 'solar') {
     if (S.t < LAST && d.q[i] > S.t) continue; const c = S.countries[d.c[i]]; if (!c) continue;
     sum.set(c, (sum.get(c) || 0) + (d.w ? d.w[i] / (giga ? 1000 : 1) : k === 'solar' ? hectares(d.s[i]) : 1));
   }
-  const top = [...sum].sort((a, b) => b[1] - a[1]), mine = top.findIndex(([c]) => c === (/-(\w\w)$/.exec(navigator.language || '') || [])[1]?.toUpperCase());
-  const line = ([c, v], i) => `<li><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(k === 'fab' ? v : round(v))}</b></button></li>`;
-  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${RANKED.map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(giga ? 'GW' : t(k === 'solar' ? 'ha' : k === 'fab' ? 'perF' : 'perW'))} · ${esc(t('until', { d: giga ? '2026' : k === 'fab' ? '2026' : S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p><ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t(giga ? 'plantNote' : k === 'fab' ? 'fabNote' : 'roofRank'))}</p>`);
+  const top = [...sum].sort((a, b) => b[1] - a[1]), own = home2(), mine = own ? top.findIndex(([c]) => c === own) : -1;
+  const line = ([c, v], i) => `<li${i === mine ? ' class="own"' : ''}><button type="button" data-c="${esc(c)}"><em>${i + 1}</em><span>${esc(place(c))}<u style="width:${Math.max(1.5, (v / top[0][1]) * 100)}%"></u></span><b>${num(k === 'fab' ? v : round(v))}</b></button></li>`;
+  openCard(`<h2>${esc(t('rankT'))}</h2><div class="seg" role="group">${RANKED.map((x) => `<button type="button" data-r="${x}" aria-pressed="${x === k}" style="--c:${css(x)}">${esc(t(x))}</button>`).join('')}</div><p class="fine">${esc(giga ? 'GW' : t(k === 'solar' ? 'ha' : k === 'fab' ? 'perF' : 'perW'))} · ${esc(t('until', { d: giga ? '2026' : k === 'fab' ? '2026' : S.t >= LAST ? when(k === 'offshore' ? 29 : 26) : S.t < 1 ? t('before') : when(Math.floor(S.t)) }))}${k === 'offshore' ? ` · ${esc(t('seaNote'))}` : ''}</p>${mine >= 0 ? `<p class="lead">${t('yours', { c: esc(place(own)), n: `<b>${mine + 1}</b>` })}</p>` : ''}<ol class="rank" style="--c:${css(k)}">${top.slice(0, 15).map(line).join('')}${mine >= 15 ? line(top[mine], mine) : ''}</ol><p class="fine">${esc(t(giga ? 'plantNote' : k === 'fab' ? 'fabNote' : 'roofRank'))}</p>`);
   $('cardBody').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => ranking(b.dataset.r)));
   $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => nation(b.dataset.c)));
 }
@@ -485,7 +514,7 @@ function words() {
   $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
   $('every').textContent = t('every');
   $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
-  base(S.sat); numbers(); dimWords(); $('fold').firstElementChild.textContent = t($('dock').classList.contains('folded') ? 'unfold' : 'foldIt'); $('tall').textContent = t('tallMw');
+  homeSub(); base(S.sat); numbers(); dimWords(); $('fold').firstElementChild.textContent = t($('dock').classList.contains('folded') ? 'unfold' : 'foldIt'); $('tall').textContent = t('tallMw');
 }
 words();
 
@@ -497,7 +526,7 @@ const ready = (async () => {
     await Promise.all([loadPoints('solar').then((d) => put('solar', d)), loadPoints('offshore').then((d) => put('offshore', d))]); $('load').hidden = true;
     await Promise.all([loadPoints('onshore').then((d) => put('onshore', d)), loadRoofGrid().then((d) => { if (glow) { S.layer.roof = glow.add(d, COLOR.roof, LOOK.roofGrid); S.layer.roof.visible = S.on.roof; } if (globe) globe.set('roof', d, COLOR.roof, LOOK.roofGrid, 1).visible = S.on.roof; })]);
     detail();
-    if (!saved.seen) { keep({ seen: 1 }); toast('tapHint'); if (!calm && !location.hash && !land) setTimeout(() => { if (S.t >= LAST && !S.pick && $('card').hidden) play(true); }, 900); }
+    if (!saved.seen) { keep({ seen: 1 }); if (!globe?.on) toast('tapHint'); }
   } catch { if (glow) fail('offline'); }
 })();
 S.ready = ready;
@@ -579,7 +608,7 @@ $('fold').addEventListener('click', () => fold(!$('dock').classList.contains('fo
 let slide = null;
 $('dock').addEventListener('touchstart', (e) => { slide = shape() === 'tall' && e.touches.length === 1 && e.target.id !== 'time' ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 $('dock').addEventListener('touchend', (e) => { if (!slide) return; const x = e.changedTouches[0].clientX - slide[0], y = e.changedTouches[0].clientY - slide[1]; slide = null; if (Math.abs(y) > 36 && Math.abs(y) > Math.abs(x) * 1.4) { const on = y > 0; if (on !== $('dock').classList.contains('folded')) fold(on); } }, { passive: true });
-fold(saved.fold ?? innerHeight < 660, true); // short phones start folded, so the globe is what one sees
+tab(['go', 'kind', 'time'].includes(saved.tab) ? saved.tab : 'go'); fold(saved.fold ?? innerHeight < 660, true); // short phones start folded, so the globe is what one sees
 // Told once: what the globe can do. It goes away at the first touch.
 if (globe?.on && !saved.hinted) {
   $('hint').textContent = t('hint'); $('hint').hidden = false; const m = room(); $('hint').style.cssText = `left:${m.x}px;top:${m.y + m.r * 0.5}px`; const done = () => { $('hint').hidden = true; keep({ hinted: 1 }); };

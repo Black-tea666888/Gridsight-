@@ -100,7 +100,7 @@ header, .dock, .card, .side > button { box-shadow: 0 18px 44px -14px rgba(0, 0, 
 .ripple { position: fixed; z-index: 4; width: 12px; height: 12px; margin: -6px; border-radius: 50%; border: 2px solid #cfe0ff; pointer-events: none; animation: ripple .6s ease-out forwards } @keyframes ripple { to { transform: scale(6); opacity: 0 } }
 @media (max-width: 899px) and (min-height: 521px), (max-width: 899px) and (orientation: portrait) {
   #fold { display: block; justify-self: center; width: 120px; height: 28px; margin: -12px 0 -10px; padding: 0; position: relative; background: none } #fold::before { content: ""; position: absolute; left: 40px; top: 12px; width: 40px; height: 4px; border-radius: 9px; background: rgba(255, 255, 255, .28) } #fold::after { content: ""; position: absolute; inset: -8px 0 }
-  .folded :is(.layers, .tall) { display: none } .folded #num { font-size: 26px } .folded { gap: 6px }
+  .folded :is(.tabs, #paneKind, #paneTime) { display: none } .folded #paneGo { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) } .folded #paneGo small { display: none } .folded #paneGo button { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 8px 4px; gap: 5px } .folded #paneGo b { font-size: 12.5px } .folded #num { font-size: 26px } .folded { gap: 6px }
 }
 @media (max-width: 899px) { #credit { left: 10px; right: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px } }
 @media (max-width: 379px), (max-height: 640px) and (max-width: 899px) { .side > button { width: 46px; padding: 0; justify-content: center } .side > button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .layers button { font-size: 12px } }
@@ -121,4 +121,16 @@ header, .dock, .card, .side > button { box-shadow: 0 18px 44px -14px rgba(0, 0, 
 .touring :is(.dock, .side, .card) { visibility: hidden }
 @media (max-height: 520px) and (orientation: landscape) { .tour { left: 10px; right: auto; width: 352px; margin: 0; bottom: 14px; padding: 12px 14px } .tour h2 { font-size: 18px } #tourP { font-size: 14.5px; margin-bottom: 10px } .tourB .btn { min-height: 44px } }
 @media (prefers-reduced-motion: reduce) { .tour { animation: none } }
-@media (max-width: 899px) { .has-card #tourBtn { display: none } } /* leaves the satellite key above the card */
+
+/* The panel's three pages */
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 17px; background: rgba(255, 255, 255, .06) } .tabs button { min-height: 42px; padding: 4px 6px; border-radius: 13px; color: var(--soft); font-weight: 600; font-size: 15px } .tabs [aria-selected=true] { background: #eef1ff; color: #0a0e1d }
+.pane[hidden] { display: none } #paneKind { display: grid; gap: 9px } #paneKind[hidden] { display: none } #paneTime { display: grid; gap: 10px } #paneTime[hidden] { display: none } .tall { margin: 0 } .say { margin: 0; color: #cdd3ec; font-size: 15px; line-height: 1.5 }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px } .tiles button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 11px; min-height: 72px; padding: 10px 12px; border-radius: 19px; text-align: start; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 20%, transparent), color-mix(in srgb, var(--c) 8%, transparent)); box-shadow: 0 3px 0 color-mix(in srgb, var(--c) 26%, #000), inset 0 1px 0 color-mix(in srgb, var(--c) 45%, transparent) } .tiles button:active { transform: translateY(3px); box-shadow: 0 0 0 #000 } .tiles button.busy { opacity: .6 }
+.tiles i { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; background: var(--c); color: #0a0e1d } .tiles b { display: block; font-size: 16px; line-height: 1.25 } .tiles small { display: block; color: var(--soft); font-size: 13px; line-height: 1.3; margin-top: 2px }
+@media (min-width: 900px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)) } .tabs { max-width: 460px } }
+@media (max-width: 379px) { .tiles i { width: 34px; height: 34px; border-radius: 11px } .tiles b { font-size: 14px } .tiles button { padding: 8px; gap: 8px } .tabs button { font-size: 13px } }
+@media (max-height: 520px) and (orientation: landscape) { .tiles button { min-height: 54px; padding: 6px 8px } .tiles i { width: 32px; height: 32px } .tiles b { font-size: 14px } .tiles small { font-size: 11.5px } .tabs button { min-height: 36px } }
+.lead { font-size: 17px } .lead b { font-size: 26px; font-variant-numeric: tabular-nums } .seg.three { grid-template-columns: repeat(3, 1fr) } .rank .own button { background: rgba(255, 255, 255, .1); box-shadow: inset 3px 0 0 var(--c) } .sugH { padding: 8px 14px 4px; color: var(--soft); font-size: 13.5px }
+.three + .acts { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px } .three + .acts .btn { flex: 1; min-height: 44px }
+#q::placeholder { text-overflow: ellipsis } #q:placeholder-shown { text-overflow: ellipsis }
+@media (max-width: 379px) { #q::placeholder { font-size: 13.5px } }

@@ -11,16 +11,16 @@ with sync_playwright() as p:
     n = lambda: int(re.sub(r"\D", "", g.text_content("#num")))
     now = n(); assert now > 1_700_000, now
     g.evaluate("window.__energy.setTime(0)"); old = n(); assert old < now and g.text_content("#when") == "By 2017", (old, g.text_content("#when"))
-    g.click("#play"); g.wait_for_timeout(1500); assert n() > old; g.click("#play"); g.evaluate("window.__energy.setTime(29)")
-    g.click('[data-k="offshore"]'); assert n() == 15100 and g.text_content("#numL") == "Wind at sea"
+    g.click("#tabTime"); g.click("#play"); g.wait_for_timeout(1500); assert n() > old; g.click("#play"); g.evaluate("window.__energy.setTime(29)")
+    g.click("#tabKind"); assert n() == now, "leaving the years brings the present back"; g.click('[data-k="offshore"]'); assert "1/8" in g.text_content("#tabKind"); assert n() == 15100 and g.text_content("#numL") == "Wind at sea"
     g.click('[data-k="offshore"]'); assert n() == now, "pressing the last one again shows everything"
     g.fill("#q", "Fangyuan"); g.press("#q", "Enter"); g.wait_for_selector(".near"); assert g.locator("#cardBody h2 b").count() == 0
     counts = [int(x.replace(",", "")) for x in g.locator(".near b").all_text_contents()]; print("nearby", counts); assert counts[0] >= 1 and counts[2] >= 5
     g.click(".near li:nth-child(1) button"); g.wait_for_function("document.querySelector('#cardBody .main')"); href = g.get_attribute("#cardBody .main", "href"); print(href); assert href.startswith("watch.html#analyze?bbox=") and "&go=1" in href
     g.click("#cardX"); g.wait_for_timeout(2200); assert g.evaluate("[...document.querySelectorAll('#glow')].length") == 1 and g.evaluate("window.__energy.sat")
-    g.click("#rankBtn"); assert g.locator(".rank li").count() >= 15 and "China" in g.text_content(".rank li:first-child"); g.click('[data-r="offshore"]'); assert "United Kingdom" in g.text_content(".rank")
+    g.click("#tabGo"); g.click("#rankBtn"); assert "is number" in g.text_content("#cardBody") or "zh" not in g.evaluate("navigator.language"); assert g.locator(".rank li").count() >= 15 and "China" in g.text_content(".rank li:first-child"); g.click('[data-r="offshore"]'); assert "United Kingdom" in g.text_content(".rank")
     g.keyboard.press("Escape"); assert g.is_hidden("#card")
-    g.click("#menuBtn"); g.click('[data-l="zh"]'); assert g.text_content("#nearBtn").strip() == "我家附近"
+    g.click("#menuBtn"); g.click('[data-l="zh"]'); assert "我家附近" in g.text_content("#nearBtn")
     assert g.evaluate("document.documentElement.scrollWidth <= innerWidth")
     # a click on a point picks it
     g.evaluate("window.__energy.map.setView([53.9, 1.6], 9, { animate: false })"); g.wait_for_timeout(500)
@@ -40,10 +40,14 @@ with sync_playwright() as p:
     # power plants and chip factories: search, company page, city card, closed nuclear plants, country page, everything button
     g.click("#q"); g.fill("#q", "台積電"); g.wait_for_selector("#sug button"); g.click("#sug button"); assert "台積電" in g.text_content("#cardBody h2") and "新竹" in g.text_content("#cardBody"), g.text_content("#cardBody")[:200]
     g.locator(".where").first.click(); g.wait_for_timeout(1900); assert g.locator(".fabs li").count() >= 5 and g.locator(".fabm").count() > 5
-    g.locator("[data-spot]").first.click(); g.wait_for_timeout(1700); assert g.evaluate("window.__energy.map.getZoom()") > 15 and g.get_attribute("#satBtn", "aria-pressed") == "true"; g.click("#satBtn"); g.click('#cardX'); g.wait_for_timeout(300); assert n() == 323; g.click('[data-k="every"]'); g.click("#q"); g.fill("#q", "核三"); g.wait_for_selector("#sug button"); g.click("#sug button"); g.wait_for_timeout(1900); assert "已停止發電" in g.text_content("#cardBody") and "1,780" in g.text_content("#cardBody")
+    g.locator("[data-spot]").first.click(); g.wait_for_timeout(1700); assert g.evaluate("window.__energy.map.getZoom()") > 15 and g.get_attribute("#satBtn", "aria-pressed") == "true"; g.click("#satBtn"); g.click('#cardX'); g.wait_for_timeout(300); assert n() == 323; g.click('[data-k="every"]') if g.is_visible('[data-k="every"]') else None; g.click("#q"); g.fill("#q", "核三"); g.wait_for_selector("#sug button"); g.click("#sug button"); g.wait_for_timeout(1900); assert "已停止發電" in g.text_content("#cardBody") and "1,780" in g.text_content("#cardBody")
     g.click("#cardBody .link"); g.wait_for_selector(".mix"); assert "晶片廠" in g.text_content("#cardBody") and g.locator(".key li").count() >= 4; g.click("#cardX"); g.wait_for_timeout(300)
-    g.click('[data-k="fab"]'); assert g.text_content("#num") == "323"; g.click('[data-k="every"]'); assert g.get_attribute('[data-k="every"]', "aria-pressed") == "true"
+    g.click("#tabKind"); g.click('[data-k="fab"]'); assert g.text_content("#num") == "323"; g.click('[data-k="every"]'); assert g.get_attribute('[data-k="every"]', "aria-pressed") == "true"
     g.click("#q"); g.fill("#q", "聯發科"); g.wait_for_selector("#sug button"); g.click("#sug button"); g.wait_for_timeout(1900); assert "晶片設計" in g.text_content("#cardBody"); g.click("#cardBody .link"); g.wait_for_selector("[data-only]"); g.click("[data-only]"); g.wait_for_timeout(400); assert n() > 1000 and g.text_content("#numL") == "其他科技廠"; g.click("#every")
+    # home is remembered on this device, the circle can be made wider, and an empty search offers something
+    g.click("#tabGo"); g.evaluate("window.__energy.around(24.15, 120.67)"); g.wait_for_selector("[data-km]"); few = g.text_content(".lead b"); g.click('[data-km="30"]'); g.wait_for_function("document.querySelector('[data-km=\"30\"]')?.getAttribute('aria-pressed') === 'true'"); assert int(g.text_content(".lead b").replace(",", "")) > int(few.replace(",", ""))
+    g.click("[data-home]"); g.wait_for_timeout(500); g.click("#cardX"); g.wait_for_timeout(300); assert "回到" in g.text_content("#nearBtn"); g.click("#nearBtn"); g.wait_for_selector("[data-here]"); g.click("[data-home]"); g.wait_for_timeout(500); g.click("#cardX"); g.wait_for_timeout(300); assert "回到" not in g.text_content("#nearBtn")
+    g.click("#askBtn"); assert g.locator("#sug button").count() >= 3; g.locator("#sug button", has_text="台積電").click(); assert "台積電" in g.text_content("#cardBody h2"); g.click("#cardX"); g.wait_for_timeout(300); g.click("#every") if g.is_visible("#every") else None
     # old shared links still open the comparison tool
     g.goto(B + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01"); g.wait_for_url("**/watch.html#analyze?bbox=*"); assert g.is_visible("#runBtn")
     assert not errors, errors

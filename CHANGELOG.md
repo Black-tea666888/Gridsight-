@@ -2,6 +2,13 @@
 
 ## 2026-12-25
 
+### Upgrade 78: everything one can do, in plain sight
+- The panel has three pages. Explore holds four large keys that say what they do: near me, search, country ranking, show me around. Kinds and years have pages of their own; leaving the years brings the present back.
+- Near me tells the number of sites in one sentence, lets the circle be 5, 10 or 30 km, and can remember a place as home, on the device only.
+- An empty search offers what was looked for last and things worth a look.
+- The ranking begins with the reader's own country.
+- Choosing one kind says so and how to get the rest back; the page's name shows how many kinds are on.
+
 ### Upgrade 77
 - The tour's solar stop says what a satellite photograph shows: the outline in the data is far larger than the ground covered with panels.
 
