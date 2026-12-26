@@ -48,6 +48,13 @@ with sync_playwright() as p:
     g.click("#tabGo"); g.evaluate("window.__energy.around(24.15, 120.67)"); g.wait_for_selector("[data-km]"); few = g.text_content(".lead b"); g.click('[data-km="30"]'); g.wait_for_function("document.querySelector('[data-km=\"30\"]')?.getAttribute('aria-pressed') === 'true'"); assert int(g.text_content(".lead b").replace(",", "")) > int(few.replace(",", ""))
     g.click("[data-home]"); g.wait_for_timeout(500); g.click("#cardX"); g.wait_for_timeout(300); assert "回到" in g.text_content("#nearBtn"); g.click("#nearBtn"); g.wait_for_selector("[data-here]"); g.click("[data-home]"); g.wait_for_timeout(500); g.click("#cardX"); g.wait_for_timeout(300); assert "回到" not in g.text_content("#nearBtn")
     g.click("#askBtn"); assert g.locator("#sug button").count() >= 3; g.locator("#sug button", has_text="台積電").click(); assert "台積電" in g.text_content("#cardBody h2"); g.click("#cardX"); g.wait_for_timeout(300); g.click("#every") if g.is_visible("#every") else None
+    # two countries side by side: from a country, from a link, either side can be changed or swapped
+    g.goto(B + "/index.html#country=TW"); g.wait_for_selector("[data-vs]"); g.click("[data-vs]"); g.wait_for_selector(".duel"); assert g.input_value("#vsA") == "TW" and g.input_value("#vsB") != "TW"
+    g.select_option("#vsB", "JP"); g.wait_for_function("__energy.versus === 'TW,JP'"); assert g.locator(".duel").count() == 5 and g.locator("#vsA option[value=JP]").count() == 0; one = g.locator(".duel b").all_text_contents()
+    g.click("#vsSwap"); g.wait_for_function("__energy.versus === 'JP,TW'"); two = g.locator(".duel b").all_text_contents(); assert one[0::2] == two[1::2] and one[1::2] == two[0::2]
+    g.locator('.acts [data-nation="TW"]').click(); g.wait_for_selector(".bars"); assert g.evaluate("__energy.versus") == "" and "台灣" in g.text_content("#cardBody h2")
+    g.evaluate("location.hash = 'vs=US,NO'"); g.wait_for_selector(".duel"); assert g.evaluate("__energy.versus") == "US,NO"; g.click("#cardX"); g.wait_for_timeout(700); assert not g.is_visible("#card") and "vs=" not in g.url
+    g.goto("about:blank"); g.goto(B + "/index.html#vs=TW,TW"); g.evaluate("__energy.more.then(()=>1)"); g.wait_for_timeout(500); assert not g.is_visible(".duel")
     # old shared links still open the comparison tool
     g.goto(B + "/index.html#analyze?bbox=120.07,23.11,120.11,23.15&b=2023-11-01&a=2025-11-01"); g.wait_for_url("**/watch.html#analyze?bbox=*"); assert g.is_visible("#runBtn")
     assert not errors, errors

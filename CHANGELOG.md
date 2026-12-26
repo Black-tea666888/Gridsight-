@@ -2,6 +2,12 @@
 
 ## 2026-12-26
 
+### Upgrade 81: two countries side by side
+- From any country, or from the ranking: compare it with another one. Solar, wind on land and at sea, other power plants and chip plants, each with a plain sentence such as "Japan has 17 times as much".
+- Either country can be changed or swapped, and the comparison can be shared as a link.
+- A shared link now also works when the site is already open in that tab.
+- It says what it is not: totals, not per person, and without rooftops, which are mapped too unevenly.
+
 ### Upgrade 80: a sky, a sun and light
 - The site opens with the globe coming near from far away.
 - Behind the globe: the Milky Way, and stars in their own colours that twinkle.
