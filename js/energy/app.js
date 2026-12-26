@@ -1,6 +1,7 @@
 import { TEXT } from './text.js';
 import { Glow } from './glow.js';
 import { Globe, DIVE, vec } from './globe.js';
+import { questions, seedOf, streak, today } from './quiz.js';
 import { rankSuggestions } from '../core/geo.js';
 import { GRID, loadPoints, loadRoofGrid, loadRoofTile, loadPanels, lonOf, latOf, xOf, yOf, metresPerUnit, hectares, quarter, POWER, nearby, totals, plantSet, fabSet, centreSet, factorySet } from './data.js';
 
@@ -530,6 +531,42 @@ function ranking(k = 'solar') {
   $('cardBody').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => ranking(b.dataset.r)));
   $('cardBody').querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => nation(b.dataset.c)));
 }
+// ---------- five questions a day ----------
+// saved.quiz: { day, marks: [1, 0, …] } as far as today's round went; saved.run: { last, n } days in a row.
+const quizToday = () => (saved.quiz?.day === today() ? saved.quiz.marks : []);
+const quizSub = () => { const m = quizToday(); $('quizBtnS').textContent = m.length >= 5 ? t('quizDone', { n: m.reduce((a, b) => a + b, 0) }) : m.length ? t('quizOn', { n: m.length + 1 }) : t('quizS'); };
+async function quiz(free) {
+  $('quizBtn').classList.add('busy'); await Promise.all([ready, more]).catch(() => {}); $('quizBtn').classList.remove('busy'); if (RANKED.some((k) => !S.data[k])) { toast('offline'); return; }
+  const day = today(), list = questions(free ? (Math.random() * 2 ** 32) >>> 0 : seedOf(day), RANKED.map((k) => [k, score(k)])), marks = free ? [] : [...quizToday()];
+  if (playing) play(false);
+  const dots = () => `<div class="dots" role="img" aria-label="${marks.length}/${list.length}">${list.map((_, i) => `<i class="${i < marks.length ? (marks[i] ? 'yes' : 'no') : i === marks.length ? 'now' : ''}"></i>`).join('')}</div>`;
+  const amount = (k, v) => `${num(k === 'fab' ? v : v < 10 && k === 'plant' ? Number(v.toFixed(1)) : round(v), 1)} ${t(k === 'solar' ? 'ha' : k === 'fab' ? 'perF' : k === 'plant' ? 'gw' : 'perW')}`;
+  const put = (html) => { openCard(html); $('cardBody').querySelector('[data-first]')?.focus({ preventScroll: true }); };
+  function ask() {
+    if (marks.length >= list.length) { end(); return; }
+    dropCard(); const q = list[marks.length];
+    put(`<h2>${esc(t(free ? 'quizFree' : 'quiz'))}</h2>${dots()}<p class="ask">${t('quizQ', { k: `<b style="color:${css(q.kind)}">${esc(t(q.kind))}</b>` })}</p><div class="picks">${[q.a, q.b].map((c) => `<button type="button" data-pick="${c}" style="--c:${css(q.kind)}">${esc(place(c))}</button>`).join('')}</div>`);
+    $('cardBody').querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => told(q, b.dataset.pick), { once: true }));
+  }
+  function told(q, picked) {
+    const win = q.va > q.vb ? q.a : q.b, right = picked === win, top = Math.max(q.va, q.vb), times = top / Math.min(q.va, q.vb); marks.push(right ? 1 : 0);
+    if (!free) { saved.quiz = { day, marks }; keep({ quiz: saved.quiz }); if (marks.length >= list.length) { saved.run = { last: day, n: streak(saved.run?.last, saved.run?.n || 0, day) }; keep({ run: saved.run }); } quizSub(); }
+    dropCard(); globe?.choose(win); navigator.vibrate?.(right ? [12, 40, 12] : 30);
+    put(`<h2 class="${right ? 'yes' : 'no'}" role="status">${esc(t(right ? 'quizYes' : 'quizNo', { c: place(win) }))}</h2>${dots()}<div class="picks shown" style="--c:${css(q.kind)}">${[[q.a, q.va], [q.b, q.vb]].map(([c, v]) => `<div class="${c === win ? 'win' : ''}"><b>${esc(place(c))}</b><span>${esc(amount(q.kind, v))}</span><u style="width:${(v / top) * 100}%"></u></div>`).join('')}</div><p>${esc(`${t(q.kind)} · ${t('vsTimes', { c: place(win), n: num(times, times < 10 ? 1 : 0) })}`)}</p><div class="acts"><button type="button" class="btn" data-compare>${esc(t('quizWhy'))}</button><button type="button" class="btn main" data-first data-go>${esc(t(marks.length >= list.length ? 'quizEnd' : 'quizNext'))}</button></div>`);
+    $('cardBody').querySelector('[data-go]').addEventListener('click', ask); $('cardBody').querySelector('[data-compare]').addEventListener('click', () => versus(q.a, q.b, win)); const r = reach(win); if (r) frame(r, 9);
+  }
+  function end() {
+    const n = marks.reduce((a, b) => a + b, 0), run = saved.run?.n || 0; dropCard();
+    put(`<h2>${esc(t(n === 5 ? 'quizAll' : n >= 3 ? 'quizGood' : 'quizTry'))}</h2>${dots()}<p class="lead">${t('quizScore', { n: `<b>${n}</b>` })}${!free && run > 1 ? ` ${esc(t('quizRun', { n: run }))}` : ''}</p>${free ? '' : `<p>${esc(t('quizBack'))}</p>`}<div class="acts"><button type="button" class="btn" data-first data-more>${esc(t('quizAgain'))}</button>${free ? '' : `<button type="button" class="btn main" data-tell>${esc(t('quizTell'))}</button>`}</div><p class="fine">${esc(t('quizNote'))}</p>`);
+    $('cardBody').querySelector('[data-more]').addEventListener('click', () => quiz(true));
+    $('cardBody').querySelector('[data-tell]')?.addEventListener('click', async () => {
+      const url = `${location.origin}${location.pathname}#quiz`, text = `GridSight ${t('quiz')} ${day}\n${marks.map((m) => (m ? '🟩' : '🟥')).join('')} ${n}/5`;
+      try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('quizCopied'); } } catch (err) { if (err?.name !== 'AbortError') toast('copyFail'); }
+    });
+  }
+  ask();
+}
+$('quizBtn').addEventListener('click', () => quiz());
 $('rankBtn').addEventListener('click', () => ranking(RANKED.find((k) => S.on[k]) || 'solar'));
 $('satBtn').addEventListener('click', () => { S.satBy = 'hand'; base(!S.sat); });
 
@@ -544,7 +581,7 @@ function words() {
   $('layers').innerHTML = KINDS.map((k) => `<button type="button" data-k="${k}" style="--c:${css(k)}"><span>${esc(t(k))}</span><i></i></button>`).join('');
   $('every').textContent = t('every');
   $('langs').innerHTML = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['es', 'ES']].map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('');
-  homeSub(); base(S.sat); numbers(); dimWords(); $('fold').firstElementChild.textContent = t($('dock').classList.contains('folded') ? 'unfold' : 'foldIt'); $('tall').textContent = t('tallMw');
+  homeSub(); quizSub(); base(S.sat); numbers(); dimWords(); $('fold').firstElementChild.textContent = t($('dock').classList.contains('folded') ? 'unfold' : 'foldIt'); $('tall').textContent = t('tallMw');
 }
 words();
 
@@ -580,8 +617,8 @@ const h = /^#(-?[\d.]+),(-?[\d.]+),([\d.]+)(,p)?$/.exec(location.hash);
 if (history.state?.card) history.replaceState(null, '', location.href);
 /** #country=TW and #vs=TW,JP open a card. The address is cleared at once, so that closing the card does not open it again. */
 function byLink() {
-  const one = /^#country=([A-Z]{2})$/.exec(location.hash), two = /^#vs=([A-Z]{2}),([A-Z]{2})$/.exec(location.hash); if (!one && !two) return false;
-  history.replaceState(null, '', location.pathname + location.search); if (one) nation(one[1]); else versus(two[1], two[2]); return true;
+  const one = /^#country=([A-Z]{2})$/.exec(location.hash), two = /^#vs=([A-Z]{2}),([A-Z]{2})$/.exec(location.hash); if (!one && !two && location.hash !== '#quiz') return false;
+  history.replaceState(null, '', location.pathname + location.search); if (one) nation(one[1]); else if (two) versus(two[1], two[2]); else quiz(); return true;
 }
 byLink();
 if (h) {
@@ -591,7 +628,7 @@ if (h) {
 map.on('moveend', () => { const c = map.getCenter(), z = map.getZoom(); history.replaceState(history.state, '', z > 3.5 ? `#${c.lat.toFixed(4)},${(((c.lng + 540) % 360) - 180).toFixed(4)},${z}` : location.pathname + location.search); });
 addEventListener('hashchange', () => { if (byLink()) return; if (/^#(analyze|sites|site\?|trends)/.test(location.hash)) location.replace(`watch.html${location.hash}`); }); // links from before the map existed
 if (globe && !S.flat && !h) { space(); globe.arrive(); } dimWords();
-S.map = map; S.around = around; S.setTime = setTime; S.show = show;
+S.boards = () => RANKED.map((k) => [k, score(k)]); S.map = map; S.around = around; S.setTime = setTime; S.show = show;
 // ---------- a tour of the largest there is ----------
 const REST = 9000;
 /** The stops come from the data itself, so they stay right when it changes. */

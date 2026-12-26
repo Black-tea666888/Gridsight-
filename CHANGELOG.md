@@ -2,6 +2,11 @@
 
 ## 2026-12-26
 
+### Upgrade 82: five questions a day
+- Which of two countries has more solar power, wind turbines, power plants or chip plants? Five questions, the same for everybody, new every day; the globe flies to each answer.
+- The days in a row are counted, on the device only; the result can be shared without giving the answers away; more rounds can be played freely.
+- Questions keep to clear differences and to counts large enough to trust.
+
 ### Upgrade 81: two countries side by side
 - From any country, or from the ranking: compare it with another one. Solar, wind on land and at sea, other power plants and chip plants, each with a plain sentence such as "Japan has 17 times as much".
 - Either country can be changed or swapped, and the comparison can be shared as a link.
